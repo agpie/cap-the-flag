@@ -11,7 +11,7 @@
   <body>
     <main id="join" class="join">
       <h1>Cap the Flag</h1>
-      <p class="sub">Street test: can your phones find each other?</p>
+      <p class="sub">A chase across London, on foot and by public transport.</p>
       <form id="join-form" novalidate>
         <label for="name">Your name</label>
         <input id="name" maxlength="24" autocomplete="nickname" required />
@@ -30,23 +30,56 @@
     </main>
 
     <div id="game" class="game" hidden>
-      <div id="map"></div>
+      <div class="map-area">
+        <div id="map"></div>
+        <button id="fit" type="button">Show everyone</button>
+      </div>
       <div id="banner" class="banner" role="status" hidden></div>
       <section class="panel">
-        <div class="row">
-          <div><span class="small">Party code</span><strong id="party"></strong></div>
-          <button id="share" type="button">Invite</button>
+        <div id="view-lobby">
+          <div class="row">
+            <div><span class="small">Party code</span><strong id="party"></strong></div>
+            <button id="share" type="button">Invite</button>
+          </div>
+          <ul id="players" class="players"></ul>
+          <button id="switch" type="button" class="wide"></button>
+          <div class="options">
+            <label>Game <select id="length"></select></label>
+            <label>Capture distance
+              <select id="distance"></select>
+            </label>
+          </div>
+          <p id="advice" class="small"></p>
+          <button id="start" class="main wide" type="button">Start game</button>
         </div>
-        <ul id="players" class="players"></ul>
+
+        <div id="view-game" hidden>
+          <div class="clock"><span id="clock-label" class="small"></span><strong id="clock" role="timer"></strong></div>
+          <p id="orders"></p>
+          <div id="chase" hidden>
+            <div class="row"><span id="runner-state"></span><span id="meter-state" class="small"></span></div>
+            <div id="meter" class="meter" role="progressbar" aria-label="Capture meter" aria-valuemin="0" aria-valuemax="100"><i></i></div>
+          </div>
+          <ul id="mates" class="players"></ul>
+          <button id="caught" type="button" class="danger wide" hidden></button>
+        </div>
+
+        <div id="view-over" hidden>
+          <h2 id="result"></h2>
+          <p id="result-detail"></p>
+          <button id="again" class="main wide" type="button">Back to the lobby</button>
+        </div>
+
         <div class="row actions">
-          <button id="pocket" class="main" type="button">Pocket mode</button>
-          <button id="alert" type="button">Send test alert</button>
+          <button id="pocket" type="button">Pocket mode</button>
+          <button id="cancel" type="button" hidden></button>
         </div>
         <details>
           <summary id="health"></summary>
           <pre id="report"></pre>
           <div class="row actions">
             <button id="copy" type="button">Copy report</button>
+            <button id="alert" type="button">Test alert</button>
             <button id="leave" type="button">Leave party</button>
           </div>
         </details>
@@ -54,7 +87,7 @@
     </div>
 
     <div id="cover" class="cover" hidden>
-      <div id="cover-hint"><span id="cover-clock"></span><span>Hold anywhere to open</span></div>
+      <div id="cover-hint"><span id="cover-clock"></span><span id="cover-note"></span><span>Hold anywhere to open</span></div>
     </div>
     <script type="module" src="/src/main.ts"></script>
   </body>

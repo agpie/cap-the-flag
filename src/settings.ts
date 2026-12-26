@@ -4,7 +4,7 @@
  */
 const MIN = 60_000;
 
-/** Rulebook values. Later stages use these; the street test only uses captureDistanceM. */
+/** Rulebook values. Coins, challenges and cards are used from stage 4 onwards. */
 export const RULES = {
   headStartMs: 10 * MIN,
   timeLimitMs: 120 * MIN,
@@ -27,6 +27,20 @@ export const RULES = {
   maxTrapsSet: 2,
 } as const;
 
+/** Lengths offered in the lobby. */
+export const LENGTHS = {
+  full: { label: 'Full game: 2 hours', headStartMs: RULES.headStartMs, timeLimitMs: RULES.timeLimitMs, captureFillMs: RULES.captureFillMs },
+  quick: { label: 'Quick test: 10 minutes', headStartMs: 1 * MIN, timeLimitMs: 10 * MIN, captureFillMs: RULES.captureFillMs },
+} as const;
+
+/** When a location is good enough for the capture meter. */
+export const TRACKING = {
+  /** Readings older than this are ignored, and newer ones averaged. */
+  averageOverMs: 20_000,
+  /** Readings less accurate than this pause the meter. */
+  maxAccuracyM: 50,
+} as const;
+
 /** How the app talks to other phones. */
 export const NETWORK = {
   /** Public Nostr relays. Every message goes to all of them, so a few can fail. */
@@ -43,6 +57,8 @@ export const NETWORK = {
   heartbeatMs: 15_000,
   /** Moving less than this counts as standing still. */
   minMoveM: 4,
+  /** Update the chasers' meter this often while it is changing. */
+  meterEveryMs: 2_000,
   /** After this long without an update, a player is shown as out of date. */
   staleAfterMs: 30_000,
   /** Ask relays to delete stored messages after this long. */
@@ -53,4 +69,6 @@ export const APP = {
   pocketHoldMs: 1_500,
   mapCentre: [51.5117, -0.1233] as [number, number],
   mapZoom: 14,
+  /** Metres per second in practice mode. Faster than walking, to save time. */
+  practiceSpeed: 6,
 } as const;
