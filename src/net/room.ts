@@ -1,7 +1,9 @@
 import { finalizeEvent, generateSecretKey, getPublicKey, type Event } from 'nostr-tools/pure';
 import type { Filter } from 'nostr-tools/filter';
+import * as nip44 from 'nostr-tools/nip44';
 import type { Closeness, Setup } from '../game';
-import { NETWORK } from '../settings';
+import type { Place } from '../places';
+import { NETWORK, PHOTO } from '../settings';
 import { open, partyKeys, seal, type PartyKeys } from './crypto';
 import { RelayPool, type RelayState, type Transport, type TransportHandlers } from './relays';
 
@@ -22,6 +24,12 @@ export type Body =
   | { type: 'leave' }
   | { type: 'start'; setup: Setup }
   | { type: 'caught'; game: string; how: 'touch' | 'meter'; at: number }
+  /** Flag places, locked so only the runner it is addressed to can read them. */
+  | { type: 'plan'; game: string; for: string; locked: string }
+  | { type: 'flag'; game: string; flag: number; at: number }
+  | { type: 'photo'; game: string; flag: number; jpeg: string }
+  | { type: 'exits'; game: string; exits: Place[]; at: number }
+  | { type: 'escaped'; game: string; at: number }
   | { type: 'cancel'; game: string }
   | { type: 'alert'; text: string };
 
@@ -30,7 +38,9 @@ export interface Message { id: string; from: string; at: number; body: Body }
 // Nostr kinds: 20000-29999 are never stored; 1000-9999 are.
 const LIVE_KIND = 24_517;
 const STORED_KIND = 4_517;
-const STORED: readonly Body['type'][] = ['join', 'leave', 'start', 'caught', 'cancel', 'alert'];
+const STORED: readonly Body['type'][] = [
+  'join', 'leave', 'start', 'plan', 'flag', 'photo', 'exits', 'escaped', 'caught', 'cancel', 'alert',
+];
 const isStored = (b: Body) => STORED.includes(b.type);
 
 export interface RoomStorage {
@@ -59,6 +69,14 @@ const HEX_ID = /^[0-9a-f]{64}$/;
 const isId = (v: unknown): v is string => typeof v === 'string' && HEX_ID.test(v);
 const isIds = (v: unknown): v is string[] => Array.isArray(v) && v.length > 0 && v.length <= 8 && v.every(isId);
 
+export function parsePlaces(v: unknown): Place[] | null {
+  if (!Array.isArray(v) || !v.length || v.length > 6) return null;
+  const ok = v.every((p) => p && str(p.name, 60) && num(p.lat) && num(p.lng) && Math.abs(p.lat) <= 90 && Math.abs(p.lng) <= 180);
+  return ok ? v.map(({ name, lat, lng }) => ({ name, lat, lng })) : null;
+}
+const isFlag = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0 && (v as number) < 10;
+const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/;
+
 function parseSetup(v: unknown): Setup | null {
   if (typeof v !== 'object' || v === null) return null;
   const s = v as Setup;
@@ -67,8 +85,10 @@ function parseSetup(v: unknown): Setup | null {
   if (!isIds(s.runners) || !Array.isArray(s.teams) || !s.teams.length || !s.teams.every(isIds)) return null;
   const all = [...s.runners, ...s.teams.flat()];
   if (new Set(all).size !== all.length) return null;
-  const { startedAt, headStartMs, timeLimitMs, captureM, captureFillMs, runners, teams } = s;
-  return { startedAt, headStartMs, timeLimitMs, captureM, captureFillMs, runners, teams };
+  const start = parsePlaces([s.start])?.[0];
+  if (!start || (s.mode !== 'full' && s.mode !== 'quick')) return null;
+  const { startedAt, headStartMs, timeLimitMs, captureM, captureFillMs, runners, teams, mode } = s;
+  return { mode, start, startedAt, headStartMs, timeLimitMs, captureM, captureFillMs, runners, teams };
 }
 
 /** Checks a decrypted message really has the shape we expect. */
@@ -105,6 +125,20 @@ export function parseBody(v: unknown): Body | null {
       return isId(b.game) && num(b.at) && (b.how === 'touch' || b.how === 'meter')
         ? { type: 'caught', game: b.game, how: b.how, at: b.at }
         : null;
+    case 'plan':
+      return isId(b.game) && isId(b.for) && str(b.locked, 4_000) ? { type: 'plan', game: b.game, for: b.for, locked: b.locked } : null;
+    case 'flag':
+      return isId(b.game) && isFlag(b.flag) && num(b.at) ? { type: 'flag', game: b.game, flag: b.flag, at: b.at } : null;
+    case 'photo':
+      return isId(b.game) && isFlag(b.flag) && str(b.jpeg, PHOTO.maxChars) && BASE64.test(b.jpeg)
+        ? { type: 'photo', game: b.game, flag: b.flag, jpeg: b.jpeg }
+        : null;
+    case 'exits': {
+      const exits = parsePlaces(b.exits);
+      return isId(b.game) && num(b.at) && exits ? { type: 'exits', game: b.game, exits, at: b.at } : null;
+    }
+    case 'escaped':
+      return isId(b.game) && num(b.at) ? { type: 'escaped', game: b.game, at: b.at } : null;
     case 'cancel':
       return isId(b.game) ? { type: 'cancel', game: b.game } : null;
     case 'alert':
@@ -133,7 +167,8 @@ export class Room {
     private on: RoomHandlers,
   ) {
     this.me = getPublicKey(secret);
-    this.log = storage.get<Message[]>(`log:${code}`) ?? [];
+    // Checked again on loading, so messages saved by an older version can't break this one.
+    this.log = (storage.get<Message[]>(`log:${code}`) ?? []).filter((m) => parseBody(m.body));
     this.outbox = storage.get<Event[]>(`outbox:${code}`) ?? [];
     this.known = new Set(this.log.map((m) => m.id));
     this.myJoin = storage.get<Event>(`join:${code}`);
@@ -235,6 +270,19 @@ export class Room {
       this.accept({ id: event.id, from: this.me, at: now * 1000, body });
     }
     this.transport.publish(event);
+  }
+
+  /** Locks something so only one other player can read it. */
+  lockFor(who: string, value: unknown): string {
+    return nip44.encrypt(JSON.stringify(value), nip44.getConversationKey(this.secret, who));
+  }
+  /** Opens something another player locked for this phone, or null. */
+  unlock(from: string, locked: string): unknown | null {
+    try {
+      return JSON.parse(nip44.decrypt(locked, nip44.getConversationKey(this.secret, from)));
+    } catch {
+      return null;
+    }
   }
 
   /** Everything stored for this party, oldest first. */

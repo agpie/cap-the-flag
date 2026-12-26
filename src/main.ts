@@ -1,6 +1,7 @@
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import './style.css';
+import { pretendPhoto, takePhoto } from './camera';
 import { KeepAwake, phoneName, pretendLocation, Sounds, startCompass, watchLocation } from './device';
 import {
   clockEnd, clockStart, closeness, endOf, everyone, pairUp, phaseOf, replay, scoreOf, steadyPosition, stepMeter,
@@ -9,9 +10,11 @@ import {
 import { distanceM } from './geo';
 import { CODE_LENGTH, isPartyCode, newPartyCode, showCode, tidyCode } from './net/crypto';
 import { practiceTransport } from './net/practice';
-import { Room, type Fix, type Message, type Role } from './net/room';
+import { parsePlaces, Room, type Fix, type Message, type Role } from './net/room';
+import { PLACES, STARTS, type Place } from './places';
 import { countFix, duration, newStats, reportText, type Stats } from './report';
-import { APP, LENGTHS, NETWORK, RULES, TRACKING } from './settings';
+import { APP, LENGTHS, NETWORK, RULES, SPREAD, TRACKING, ZONE_EDGE_M } from './settings';
+import { pickExits, pickFlags } from './spawn';
 import { phoneStorage } from './storage';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -38,6 +41,7 @@ interface Live {
   meter?: { game: string; value: number; state: Closeness; at: number };
 }
 interface Pin { marker: L.Marker; circle: L.Circle; look: string }
+interface Spot { key: string; kind: 'flag' | 'exit' | 'start'; place: Place; radius: number }
 
 const live = new Map<string, Live>();
 const pins = new Map<string, Pin>();
@@ -226,9 +230,16 @@ function onMessage(m: Message, replayed: boolean) {
     case 'join':
     case 'leave':
     case 'start':
+    case 'plan':
+    case 'photo':
+    case 'flag':
+    case 'exits':
+    case 'escaped':
     case 'caught':
-    case 'cancel':
+    case 'cancel': {
+      const before = game;
       sync();
+      if (body.type === 'flag' || body.type === 'exits') announceFlags(before);
       if (mine) break;
       if (body.type === 'join' && !known) banner(`${body.name} joined`);
       if (body.type === 'leave' && known) banner(`${nameOf(m.from)} left`);
@@ -237,6 +248,7 @@ function onMessage(m: Message, replayed: boolean) {
         sounds.play([440, 440]);
       }
       break;
+    }
     case 'alert':
       if (!mine) {
         const late = Date.now() - m.at;
@@ -307,6 +319,103 @@ function referee(now: number) {
   if (full) void room.send({ type: 'caught', game: game.id, how: 'meter', at: now });
 }
 
+// ---------- Flags and exits ----------
+
+/** This runner's flags. Null until chosen, or on a chaser's phone. */
+let plan: { game: string; flags: Place[] } | null = null;
+let exitsSentFor = '';
+let escapeSentFor = '';
+
+/** Finds the flags on this phone, or in a message from the other runner. */
+function loadPlan() {
+  if (!room || !game || !amRunner() || plan?.game === game.id) return;
+  const saved = store.get<{ game: string; flags: Place[] }>('plan');
+  if (saved?.game === game.id) { plan = saved; return; }
+  for (const { from, body } of room.messages) {
+    if (body.type !== 'plan' || body.game !== game.id || body.for !== me() || !game.runners.includes(from)) continue;
+    const flags = parsePlaces(room.unlock(from, body.locked));
+    if (flags) { plan = { game: game.id, flags }; store.set('plan', plan); return; }
+  }
+  // The first runner chooses. In a pair, the other is sent a locked copy.
+  if (game.runners[0] !== me() || !playing()) return;
+  plan = { game: game.id, flags: pickFlags(game.start, game.mode) };
+  store.set('plan', plan);
+  for (const id of game.runners) {
+    if (id !== me()) void room.send({ type: 'plan', game: game.id, for: id, locked: room.lockFor(id, plan.flags) });
+  }
+}
+
+/** Where a group of chasers is, taken as the middle of their last locations. */
+function middleOf(team: string[]) {
+  const at = team.map(lastFix).filter((f) => f !== null);
+  if (!at.length) return null;
+  return { lat: at.reduce((t, f) => t + f.lat, 0) / at.length, lng: at.reduce((t, f) => t + f.lng, 0) / at.length };
+}
+
+/** The runner's phone places the exits and notices an escape. */
+function checkEscape(now: number) {
+  if (!room || !game || !amRunner() || !playing()) return;
+  loadPlan();
+  if (game.flags.length < RULES.flags || !myFix) return;
+  if (!game.exits) {
+    if (exitsSentFor === game.id) return;
+    exitsSentFor = game.id;
+    const exits = pickExits(myFix, game.teams.map(middleOf), plan?.flags ?? [], game.mode);
+    return void room.send({ type: 'exits', game: game.id, exits, at: now });
+  }
+  const close = !problem && myFix.acc <= TRACKING.maxAccuracyM &&
+    game.exits.some((e) => distanceM(e, myFix!) <= SPREAD[game!.mode].exitRadiusM);
+  if (close && escapeSentFor !== game.id) {
+    escapeSentFor = game.id;
+    void room.send({ type: 'escaped', game: game.id, at: now });
+  }
+}
+
+/** The flag this runner is standing at, if any. */
+function flagHere(): number | null {
+  if (!game || !plan || !myFix || problem || myFix.acc > TRACKING.maxAccuracyM) return null;
+  const i = plan.flags.findIndex((f, n) => !game!.flags.includes(n) && distanceM(f, myFix!) <= SPREAD[game!.mode].flagRadiusM);
+  return i < 0 ? null : i;
+}
+
+async function collect() {
+  const flag = flagHere();
+  const id = game?.id;
+  if (flag === null || !id || !room) return;
+  let jpeg: string | null;
+  try {
+    jpeg = practice ? pretendPhoto(plan!.flags[flag].name) : await takePhoto($('camera'));
+  } catch (e) {
+    console.error(e);
+    return banner("That photo didn't work. Try again.");
+  }
+  if (!jpeg || game?.id !== id || !playing() || game.flags.includes(flag)) return;
+  // The count goes separately, so it still arrives if a relay refuses the photo.
+  await room.send({ type: 'flag', game: id, flag, at: Date.now() });
+  await room.send({ type: 'photo', game: id, flag, jpeg });
+}
+
+function announceFlags(before: Game | null) {
+  if (!game || before?.id !== game.id || !(amRunner() || amChaser()) || !playing()) return;
+  if (game.exits && !before.exits) {
+    banner(amRunner() ? 'Exits open! Reach one to escape.' : 'The runner is escaping! The exits are on your map.');
+    sounds.play([523, 784, 1047, 784, 1047], [300, 100, 300, 100, 300]);
+    // Wait for the exits to be drawn before zooming to them.
+    setTimeout(showEveryone, 300);
+  } else if (game.flags.length > before.flags.length) {
+    banner(`Flag ${game.flags.length} of ${RULES.flags} collected`);
+    sounds.play([659, 988], [200, 100, 200]);
+  }
+}
+
+function photosOf(g: Game): string[] {
+  const byFlag = new Map<number, string>();
+  for (const { from, body } of room?.messages ?? []) {
+    if (body.type === 'photo' && body.game === g.id && g.runners.includes(from)) byFlag.set(body.flag, body.jpeg);
+  }
+  return g.flags.map((f) => byFlag.get(f)).filter((p) => p !== undefined);
+}
+
 // ---------- Map ----------
 
 function startMap() {
@@ -344,8 +453,46 @@ function shownRunner(): string | null {
 const roleOf = (id: string): Role =>
   playing() && game ? (game.runners.includes(id) ? 'runner' : 'chaser') : people.get(id)?.role ?? 'chaser';
 
+/** Fixed points to show on this phone. Only runners are ever given flags. */
+function spots(): Spot[] {
+  if (!game || !playing() || !(amRunner() || amChaser())) return [];
+  const s = SPREAD[game.mode];
+  const out: Spot[] = [];
+  if (phase() === 'head') out.push({ key: 'start', kind: 'start', place: { ...game.start, name: 'Start' }, radius: 0 });
+  if (amRunner() && plan?.game === game.id) {
+    plan.flags.forEach((place, i) => {
+      if (!game!.flags.includes(i)) out.push({ key: `flag${i}`, kind: 'flag', place, radius: s.flagRadiusM });
+    });
+  }
+  game.exits?.forEach((place, i) => out.push({ key: `exit${i}`, kind: 'exit', place, radius: s.exitRadiusM }));
+  return out;
+}
+
+const spotPins = new Map<string, L.LayerGroup>();
+function drawSpots() {
+  const wanted = new Map(spots().map((s) => [`${game!.id}${s.key}`, s]));
+  for (const [key, layer] of spotPins) if (!wanted.has(key)) { layer.remove(); spotPins.delete(key); }
+  for (const [key, { kind, place, radius }] of wanted) {
+    if (spotPins.has(key)) continue;
+    const el = document.createElement('div');
+    el.className = `pin ${kind}`;
+    const label = document.createElement('span');
+    label.textContent = place.name;
+    el.append(document.createElement('b'), label);
+    const color = { flag: '#b45309', exit: '#15803d', start: '#55607a' }[kind];
+    spotPins.set(key, L.layerGroup([
+      L.circle(place, { radius, weight: 2, color, fillOpacity: 0.15, interactive: false }),
+      L.marker(place, {
+        keyboard: false, interactive: false, zIndexOffset: -500,
+        icon: L.divIcon({ html: el, className: '', iconSize: [120, 44], iconAnchor: [60, 11] }),
+      }),
+    ]).addTo(map!));
+  }
+}
+
 function drawMap() {
   if (!map) return;
+  drawSpots();
   const ids = new Set([me(), ...live.keys()].filter((id) => id && onMap(id)));
   for (const [id, pin] of pins) {
     if (ids.has(id)) continue;
@@ -382,10 +529,10 @@ function drawMap() {
   }
 }
 
-/** Zooms so everyone this phone can see is on screen. */
+/** Zooms so everything this phone can see is on screen. */
 function showEveryone() {
-  const spots = [...pins.values()].map((p) => p.marker.getLatLng());
-  if (map && spots.length) map.fitBounds(L.latLngBounds(spots), { padding: [50, 50], maxZoom: 17 });
+  const all = [...[...pins.values()].map((p) => p.marker.getLatLng()), ...spots().map((s) => L.latLng(s.place))];
+  if (map && all.length) map.fitBounds(L.latLngBounds(all), { paddingTopLeft: [60, 60], paddingBottomRight: [60, 75], maxZoom: 17 });
 }
 
 // ---------- Screen ----------
@@ -475,14 +622,33 @@ function lineUp() {
   return { runners, chasers, teams, pairs };
 }
 
+const chosenMode = () => $<HTMLSelectElement>('length').value as keyof typeof LENGTHS;
+
+/** Where a new game would start, or null if that isn't possible. */
+function startPlace(): Place | null {
+  const value = $<HTMLSelectElement>('start-at').value;
+  if (value !== 'here') return STARTS[Number(value)];
+  if (!myFix) return null;
+  const inZone = PLACES.some((p) => distanceM(p, myFix!) <= ZONE_EDGE_M);
+  if (chosenMode() === 'full' && !inZone) return null;
+  return { name: 'Where you were', lat: myFix.lat, lng: myFix.lng };
+}
+
+function startProblem(): string | null {
+  const place = startPlace();
+  if (!place) return myFix ? 'A full game has to start in Zone 1. The 10-minute test works anywhere.' : 'Waiting for your location before you can start here.';
+  const away = myFix ? distanceM(place, myFix) : 0;
+  return away > 500 ? `You're ${(away / 1000).toFixed(1)} km from ${place.name}. Everyone should be there before you start.` : null;
+}
+
 function drawLobby() {
   const { runners, chasers, teams, pairs } = lineUp();
   drawList($('players'), [...people.keys()], pairs);
   setText($('switch'), people.get(me())?.role === 'runner' ? 'Be a chaser instead' : 'Be a runner instead');
   const busy = playing();
   const uneven = pairs && teams.some((t) => t.length !== 2) ? 'Each pair needs two chasers. Tap Pair A or B to move someone.' : null;
-  setText($('advice'), busy ? 'A game is on. You can join the next one.' : teamAdvice(runners.length, chasers.length) ?? uneven ?? '');
-  $<HTMLButtonElement>('start').disabled = busy || !runners.length || !chasers.length || runners.length > 2 || chasers.length > 4;
+  setText($('advice'), busy ? 'A game is on. You can join the next one.' : startProblem() ?? teamAdvice(runners.length, chasers.length) ?? uneven ?? '');
+  $<HTMLButtonElement>('start').disabled = busy || !startPlace() || !runners.length || !chasers.length || runners.length > 2 || chasers.length > 4;
 }
 
 function drawGame(now: number) {
@@ -492,8 +658,10 @@ function drawGame(now: number) {
   setText($('clock-label'), head ? 'Head start' : 'Time left');
   setText($('clock'), timeText((head ? clockStart(g) : clockEnd(g)) - now));
   setText($('orders'), runner
-    ? head ? "Get away. The chasers can't see you yet." : 'The chasers can see you. Keep your distance.'
-    : head ? "Stay at the start. You'll see the runner when this reaches zero." : 'Find the runner, and stay with your partner.');
+    ? g.exits ? 'Get to an exit without being caught.'
+      : head ? "Get away. The chasers can't see you yet." : 'The chasers can see you. Collect flags, and keep your distance.'
+    : head ? "Stay at the start. You'll see the runner when this reaches zero." : g.exits ? 'Stop the runner reaching an exit.' : 'Find the runner, and stay with your partner.');
+  drawFlags(g, runner);
   show('caught', runner);
   show('chase', !runner && !head);
   // Runners are never told anything about where the chasers are.
@@ -521,16 +689,72 @@ function drawGame(now: number) {
     : `Everyone must be within ${g.captureM} m`);
 }
 
+function drawSpotList(list: HTMLElement, rows: { kind: string; name: string; state: string; done: boolean }[]) {
+  while (list.children.length > rows.length) list.lastElementChild!.remove();
+  rows.forEach((r, i) => {
+    let li = list.children[i];
+    if (!li) {
+      li = document.createElement('li');
+      li.append(...['dot', 'who', 'state'].map((c) => Object.assign(document.createElement('span'), { className: c })));
+      list.append(li);
+    }
+    li.className = r.done ? 'done' : '';
+    li.children[0].className = `dot ${r.kind}`;
+    setText(li.children[1], r.name);
+    setText(li.children[2], r.state);
+  });
+}
+
+const awayFrom = (p: Place) => {
+  if (!myFix) return '';
+  const d = distanceM(p, myFix);
+  return d < 1000 ? `${Math.round(d / 10) * 10} m away` : `${(d / 1000).toFixed(1)} km away`;
+};
+
+function drawFlags(g: Game, runner: boolean) {
+  const flags = runner && plan?.game === g.id ? plan.flags : null;
+  show('flags', runner || !!g.exits || g.flags.length > 0);
+  setText($('flags-title'), g.exits ? 'Exits' : `Flags: ${g.flags.length} of ${RULES.flags}`);
+  drawSpotList($('spots'), g.exits
+    ? g.exits.map((e) => ({ kind: 'exit', name: e.name, state: awayFrom(e), done: false }))
+    : (flags ?? []).map((f, i) => {
+        const done = g.flags.includes(i);
+        return { kind: 'flag', name: f.name, state: done ? 'Collected' : awayFrom(f), done };
+      }));
+  const here = runner ? flagHere() : null;
+  show('collect', here !== null);
+  if (here !== null) setText($('collect'), `Photograph ${plan!.flags[here].name}`);
+
+  const photos = runner ? [] : photosOf(g);
+  const box = $('photos');
+  if (box.dataset.shown === `${g.id}${photos.length}`) return;
+  box.dataset.shown = `${g.id}${photos.length}`;
+  box.replaceChildren(...photos.map((jpeg, i) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    const img = document.createElement('img');
+    img.src = `data:image/jpeg;base64,${jpeg}`;
+    img.alt = `Photo of flag ${i + 1}`;
+    button.append(img);
+    button.addEventListener('click', () => {
+      $('viewer').querySelector('img')!.src = img.src;
+      $('viewer').hidden = false;
+    });
+    return button;
+  }));
+}
+
 function drawOver(now: number) {
   const g = game!;
   const end = endOf(g, now)!;
   const score = duration(scoreOf(g, now));
   const title: Record<Ending, string> = {
-    touch: 'Caught!', meter: 'Caught!', survived: 'The runner survived!', cancelled: 'Game cancelled',
+    touch: 'Caught!', meter: 'Caught!', escaped: 'The runner escaped!', survived: 'The runner survived!', cancelled: 'Game cancelled',
   };
   const detail: Record<Ending, string> = {
     touch: `Touched by a chaser. Score: ${score}`,
     meter: `The capture meter filled up. Score: ${score}`,
+    escaped: `They collected every flag and reached an exit. Score: ${score}`,
     survived: `They lasted the whole game. Score: ${score}`,
     cancelled: 'Everyone agreed to stop.',
   };
@@ -562,7 +786,8 @@ function onPhaseChange(from: Phase | null, to: Phase) {
     sounds.play([784, 784, 1047], [200, 100, 200, 100, 400]);
     banner(amRunner() ? 'The chasers can see you now' : 'The chase is on!');
   } else if (to === 'over') {
-    $('cover').hidden = true;
+    for (const id of ['cover', 'viewer']) $(id).hidden = true;
+    $('camera').querySelector<HTMLButtonElement>('[data-back]')!.click();
     sounds.play([784, 659, 523, 392], [500, 150, 500, 150, 800]);
     shareFix(true);
   }
@@ -645,6 +870,11 @@ tapTwice('cancel', 'Tap again to confirm', () => {
 for (const [value, l] of Object.entries(LENGTHS)) $<HTMLSelectElement>('length').add(new Option(l.label, value));
 for (const m of [RULES.captureDistanceM, RULES.captureFallbackM]) $<HTMLSelectElement>('distance').add(new Option(`${m} m`, String(m)));
 
+$<HTMLSelectElement>('start-at').add(new Option('Where we are now', 'here'));
+STARTS.forEach((p, i) => $<HTMLSelectElement>('start-at').add(new Option(p.name, String(i))));
+$('collect').addEventListener('click', () => void collect());
+$('viewer').addEventListener('click', () => { $('viewer').hidden = true; });
+
 $('fit').addEventListener('click', showEveryone);
 $('switch').addEventListener('click', () => {
   if (!room || !session) return;
@@ -654,9 +884,12 @@ $('switch').addEventListener('click', () => {
 });
 $('start').addEventListener('click', () => {
   const { runners, teams } = lineUp();
-  if (!room || playing() || !runners.length || !teams.length) return;
-  const { headStartMs, timeLimitMs, captureFillMs } = FAST ?? LENGTHS[$<HTMLSelectElement>('length').value as keyof typeof LENGTHS];
+  const start = startPlace();
+  if (!room || playing() || !start || !runners.length || !teams.length) return;
+  const mode = chosenMode();
+  const { headStartMs, timeLimitMs, captureFillMs } = FAST ?? LENGTHS[mode];
   const setup: Setup = {
+    mode, start,
     startedAt: Date.now(), headStartMs, timeLimitMs, captureFillMs,
     captureM: Number($<HTMLSelectElement>('distance').value), runners, teams,
   };
@@ -736,6 +969,7 @@ function tick() {
   $('cover-clock').textContent = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   if (!room) return;
   referee(Date.now());
+  checkEscape(Date.now());
   shareFix(false);
   render();
 }

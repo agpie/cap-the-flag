@@ -13,6 +13,13 @@ export function distanceM(a: LatLng, b: LatLng): number {
   return 2 * R * Math.asin(Math.min(1, Math.sqrt(h)));
 }
 
+/** Compass bearing from one point to another, in degrees. */
+export function bearingDeg(a: LatLng, b: LatLng): number {
+  const y = Math.sin(rad(b.lng - a.lng)) * Math.cos(rad(b.lat));
+  const x = Math.cos(rad(a.lat)) * Math.sin(rad(b.lat)) - Math.sin(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.cos(rad(b.lng - a.lng));
+  return ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360;
+}
+
 /** The point `metres` from `from`, along a compass bearing in degrees. */
 export function travel(from: LatLng, bearing: number, metres: number): LatLng {
   const north = metres * Math.cos(rad(bearing));

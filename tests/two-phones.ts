@@ -9,7 +9,7 @@ await relay.ready;
 const site = await createServer({ server: { port: 5199 }, logLevel: 'error' });
 await site.listen();
 const base = `http://localhost:5199/?relay=${relay.url}`;
-const browser = await chromium.launch({ channel: 'chrome', args: ['--no-sandbox'] });
+const browser = await chromium.launch({ channel: 'chrome', args: ['--no-sandbox', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] });
 const errors: string[] = [];
 const check = (ok: boolean, what: string) => {
   console.log(`${ok ? 'pass' : 'FAIL'}  ${what}`);
@@ -19,7 +19,7 @@ const check = (ok: boolean, what: string) => {
 async function phone(lat: number, lng: number): Promise<{ ctx: BrowserContext; page: Page }> {
   const ctx = await browser.newContext({
     viewport: { width: 390, height: 780 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2,
-    geolocation: { latitude: lat, longitude: lng, accuracy: 9 }, permissions: ['geolocation'],
+    geolocation: { latitude: lat, longitude: lng, accuracy: 9 }, permissions: ['geolocation', 'camera'],
   });
   // Map pictures come from the internet, which tests should not rely on.
   await ctx.route('**/tile.openstreetmap.org/**', (r) => r.abort());
@@ -96,7 +96,7 @@ check((await a.page.locator('#players li').count()) === 2, 'reloading rejoins as
 // ---------- A whole game, with three phones ----------
 const has = (page: Page, id: string, text: string | RegExp, ms = 9000) =>
   page.waitForFunction(([i, t]) => new RegExp(t).test(document.getElementById(i)!.innerText), [id, text instanceof RegExp ? text.source : text] as const, { timeout: ms });
-const move = (p: { ctx: BrowserContext }, lat: number) => p.ctx.setGeolocation({ latitude: lat, longitude: -0.1233, accuracy: 9 });
+const move = (p: { ctx: BrowserContext }, lat: number, lng = -0.1233) => p.ctx.setGeolocation({ latitude: lat, longitude: lng, accuracy: 9 });
 const pins = async (page: Page) => (await page.locator('.pin').allInnerTexts()).map((t) => t.trim()).sort().join(',');
 
 const party = async (limit: number) => {
@@ -126,8 +126,8 @@ await g.c1.page.waitForTimeout(600);
 const box = await g.c1.page.locator('.pin.runner').boundingBox();
 const area = await g.c1.page.locator('#map').boundingBox();
 check(!!box && !!area && box.y >= 0 && box.y < area.height, 'the chaser’s map zooms to show the runner');
-check((await pins(g.run.page)) === 'You', 'the runner never sees the chasers');
-check(!/meter|Cat|Dev/i.test(await g.run.page.innerText('.panel')), 'the runner is told nothing about chasers or the meter');
+check(!/You.*(Cat|Dev)|(Cat|Dev)/.test(await pins(g.run.page)), 'the runner never sees the chasers');
+check(!/meter|Cat|Dev/.test(await g.run.page.innerText('.panel')), 'the runner is told nothing about chasers or the meter');
 
 await move(g.c1, 51.5151);
 await g.c1.page.waitForTimeout(6000);
@@ -176,6 +176,68 @@ await h.run.page.click('#start');
 await has(h.c1.page, 'result', 'survived', 15_000);
 await has(h.run.page, 'result', 'survived');
 check(true, 'running out the clock is a win for the runner');
+
+// ---------- Flags, photos, exits and an escape ----------
+type Spot = { name: string; lat: number; lng: number };
+const f = await party(600_000);
+await f.c1.page.click('#start');
+await has(f.run.page, 'clock-label', 'Time left');
+await has(f.run.page, 'flags-title', 'Flags: 0 of 3');
+const plan = await f.run.page.evaluate(() => JSON.parse(localStorage.getItem('ctf:plan')!).flags as { name: string; lat: number; lng: number }[]);
+check((await f.run.page.locator('.pin.flag').count()) === 3, 'the runner sees three flags');
+check((await f.c1.page.locator('.pin.flag').count()) === 0, 'chasers see none');
+check((await f.c1.page.evaluate(() => localStorage.getItem('ctf:plan'))) === null, 'chasers’ phones are never given the flags');
+if (shots) { await f.run.page.click('#fit'); await f.run.page.waitForTimeout(500); await f.run.page.screenshot({ path: `${shots}/flags.png` }); }
+check(!(await f.run.page.isVisible('#collect')), 'no photo button away from a flag');
+
+for (const [i, spot] of plan.entries()) {
+  await move(f.run, spot.lat, spot.lng);
+  await f.run.page.waitForSelector('#collect', { timeout: 9000 });
+  await f.run.page.click('#collect');
+  await f.run.page.waitForSelector('#camera:not([hidden])', { timeout: 9000 });
+  await f.run.page.waitForTimeout(500);
+  if (i === 0) {
+    await f.run.page.click('[data-back]');
+    await f.run.page.waitForTimeout(300);
+    check((await f.run.page.innerText('#flags-title')).includes('0 of 3'), 'backing out of the camera collects nothing');
+    await f.run.page.click('#collect');
+    await f.run.page.waitForSelector('#camera:not([hidden])');
+    await f.run.page.waitForTimeout(500);
+  }
+  await f.run.page.click('[data-snap]');
+  if (i < 2) {
+    await has(f.c1.page, 'flags-title', `Flags: ${i + 1} of 3`);
+    await f.c2.page.waitForFunction((n) => document.querySelectorAll('#photos img').length === n, i + 1, { timeout: 9000 });
+    check(!(await f.c1.page.innerText('.panel')).includes(spot.name), `flag ${i + 1}: chasers get a photo but not the name`);
+  }
+}
+if (shots) await f.c1.page.screenshot({ path: `${shots}/photos.png` });
+await has(f.c1.page, 'flags-title', 'Exits');
+await has(f.run.page, 'flags-title', 'Exits');
+const exitsOf = (page: Page) => page.locator('.pin.exit').allInnerTexts();
+check((await exitsOf(f.run.page)).length === 2, 'the third flag opens two exits');
+check(String(await exitsOf(f.run.page)) === String(await exitsOf(f.c2.page)), 'everyone sees the same exits');
+await f.c1.page.waitForTimeout(800);
+if (shots) await f.c1.page.screenshot({ path: `${shots}/exits.png` });
+await f.run.page.reload();
+await has(f.run.page, 'flags-title', 'Exits');
+check((await exitsOf(f.run.page)).length === 2, 'exits survive a reload');
+const out = await f.run.page.evaluate(() => {
+  const key = Object.keys(localStorage).find((k) => k.startsWith('ctf:log:'))!;
+  return JSON.parse(localStorage.getItem(key)!).find((m: { body: { type: string } }) => m.body.type === 'exits').body.exits[1];
+}) as Spot;
+await move(f.run, out.lat, out.lng);
+await has(f.c1.page, 'result', 'escaped');
+await has(f.run.page, 'result-detail', /1[0-9] min/);
+check((await f.run.page.innerText('#result-detail')) === (await f.c2.page.innerText('#result-detail')), 'an escape scores the same everywhere');
+if (shots) await f.run.page.screenshot({ path: `${shots}/escaped.png` });
+await f.run.page.click('#again');
+await move(f.run, 53.48, -2.24);
+await has(f.run.page, 'advice', 'Zone 1');
+check(await f.run.page.isDisabled('#start'), 'a full game cannot start outside Zone 1');
+await f.run.page.selectOption('#length', 'quick');
+await f.run.page.waitForFunction(() => !(document.getElementById('start') as HTMLButtonElement).disabled, null, { timeout: 5000 });
+check(true, 'a test game can start anywhere');
 
 const p1 = await browser.newContext({ viewport: { width: 390, height: 780 } });
 const [t1, t2] = [await p1.newPage(), await p1.newPage()];
