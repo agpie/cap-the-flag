@@ -1,0 +1,9 @@
+{
+ "facts": "Error: page.evaluate: ReferenceError: __name is not defined\n    at eval (eval at evaluate (:377:30), <anonymous>:1:40)\n    at UtilityScript.evaluate (<anonymous>:379:16)\n    at UtilityScript.<anonymous> (<anonymous>:1:47)",
+ "log": [
+  "[vite] connecting...",
+  "[vite] connected.",
+  "[vite] connecting...",
+  "[vite] connected."
+ ]
+}
