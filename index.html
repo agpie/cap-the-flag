@@ -26,6 +26,10 @@
         <button class="main" type="submit">Join party</button>
       </form>
       <ul id="checks" class="checks"></ul>
+      <details class="debug">
+        <summary>Debug menu</summary>
+        <label class="toggle"><input id="practice" type="checkbox" /><span><strong>Practice mode</strong><br />Uses fake GPS in central London. Works between devices, as long as they all turn it on.</span></label>
+      </details>
       <p class="small">Your location is encrypted with the party code, so only people with the code can see it. Leaving the party stops sharing.</p>
     </main>
 
@@ -36,6 +40,10 @@
       </div>
       <div id="banner" class="banner" role="status" hidden></div>
       <section class="panel">
+        <div id="practice-bar" class="practice" hidden>
+          <span>Practice mode: tap the map to move</span>
+          <select id="speed" aria-label="How to move"></select>
+        </div>
         <div id="view-lobby">
           <div class="row">
             <div><span class="small">Party code</span><strong id="party"></strong></div>

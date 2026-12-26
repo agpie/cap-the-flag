@@ -9,7 +9,6 @@ import {
 } from './game';
 import { distanceM } from './geo';
 import { CODE_LENGTH, isPartyCode, newPartyCode, showCode, tidyCode } from './net/crypto';
-import { practiceTransport } from './net/practice';
 import { parsePlaces, Room, type Fix, type Message, type Role } from './net/room';
 import { PLACES, STARTS, type Place } from './places';
 import { countFix, duration, newStats, reportText, type Stats } from './report';
@@ -19,7 +18,7 @@ import { phoneStorage } from './storage';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
-/** Add ?practice to the address to try the app with fake GPS and no internet. */
+/** Practice mode uses fake GPS. The debug menu switches it on by adding ?practice to the address, so invites carry it too. */
 const params = new URLSearchParams(location.search);
 const practice = params.has('practice');
 /** Development only: ?fast plays a whole game in under a minute. */
@@ -69,6 +68,10 @@ let framed = '';
 const pairOf = new Map<string, number>();
 const awake = new KeepAwake(() => render());
 const sounds = new Sounds();
+
+/** What others are told this device is, so a mix of real and fake GPS can be spotted. */
+const PRACTISING = ' (practice)';
+const phoneLabel = () => phoneName() + (practice ? PRACTISING : '');
 
 const me = () => room?.me ?? '';
 const nameOf = (id: string) => (id === me() ? 'You' : people.get(id)?.name ?? names.get(id) ?? 'Someone');
@@ -141,18 +144,20 @@ async function enter(next: Session, announce: boolean) {
     const walker = pretendLocation(onMyFix);
     stopLocation = walker.stop;
     map!.on('click', (e) => walker.walkTo(e.latlng));
+    $('speed').onchange = () => walker.setSpeed(APP.practiceSpeeds[Number($<HTMLSelectElement>('speed').value)].speed);
+    $('practice-bar').hidden = false;
   } else {
     stopLocation = watchLocation(onMyFix, (why) => { problem = why; render(); });
   }
   try {
-    room = await Room.join(next.code, store, { onMessage, onNetwork: render, onConnected: () => shareFix(true) }, practice ? practiceTransport : undefined);
+    room = await Room.join(next.code, store, { onMessage, onNetwork: render, onConnected: () => shareFix(true) });
   } catch (e) {
     problem = 'Could not join the party. Reload the page to try again.';
     console.error(e);
     return render();
   }
   sync();
-  if (announce || !people.has(room.me)) await room.send({ type: 'join', name: next.name, role: next.role, phone: phoneName() });
+  if (announce || !people.has(room.me)) await room.send({ type: 'join', name: next.name, role: next.role, phone: phoneLabel() });
   shareFix(true);
   render();
 }
@@ -630,11 +635,17 @@ function startPlace(): Place | null {
   if (value !== 'here') return STARTS[Number(value)];
   if (!myFix) return null;
   const inZone = PLACES.some((p) => distanceM(p, myFix!) <= ZONE_EDGE_M);
-  if (chosenMode() === 'full' && !inZone) return null;
+  if (chosenMode() !== 'quick' && !inZone) return null;
   return { name: 'Where you were', lat: myFix.lat, lng: myFix.lng };
 }
 
 function startProblem(): string | null {
+  const other = [...people].find(([id, p]) => id !== me() && isHere(id) && p.phone.endsWith(PRACTISING) !== practice);
+  if (other) {
+    return practice
+      ? `${nameOf(other[0])} isn't in practice mode, so you're in different places. Send them your invite link, which turns it on.`
+      : `${nameOf(other[0])} is in practice mode and you aren't, so you're in different places. Use their invite link, or the debug menu on the join screen.`;
+  }
   const place = startPlace();
   if (!place) return myFix ? 'A full game has to start in Zone 1. The 10-minute test works anywhere.' : 'Waiting for your location before you can start here.';
   const away = myFix ? distanceM(place, myFix) : 0;
@@ -835,7 +846,7 @@ function draw() {
     (room?.unsent ? ` · ${room.unsent} waiting to send` : ''));
   setText($('report'), reportText(
     stats,
-    { phone: phoneName(), awake: awake.on, heading, relays, unsent: room?.unsent ?? 0 },
+    { phone: phoneLabel(), awake: awake.on, heading, relays, unsent: room?.unsent ?? 0 },
     now,
   ));
   setText($('cover-note'), on ? `${at === 'head' ? 'Head start' : 'Time left'} ${timeText((at === 'head' ? clockStart(game!) : clockEnd(game!)) - now)}` : '');
@@ -867,7 +878,7 @@ tapTwice('cancel', 'Tap again to confirm', () => {
   if (game && playing()) void room?.send({ type: 'cancel', game: game.id });
 });
 
-for (const [value, l] of Object.entries(LENGTHS)) $<HTMLSelectElement>('length').add(new Option(l.label, value));
+for (const [value, l] of Object.entries(LENGTHS)) if (practice || value !== 'practice') $<HTMLSelectElement>('length').add(new Option(l.label, value));
 for (const m of [RULES.captureDistanceM, RULES.captureFallbackM]) $<HTMLSelectElement>('distance').add(new Option(`${m} m`, String(m)));
 
 $<HTMLSelectElement>('start-at').add(new Option('Where we are now', 'here'));
@@ -880,14 +891,15 @@ $('switch').addEventListener('click', () => {
   if (!room || !session) return;
   session.role = people.get(me())?.role === 'runner' ? 'chaser' : 'runner';
   store.set('session', session);
-  void room.send({ type: 'join', name: session.name, role: session.role, phone: phoneName() });
+  void room.send({ type: 'join', name: session.name, role: session.role, phone: phoneLabel() });
 });
 $('start').addEventListener('click', () => {
   const { runners, teams } = lineUp();
   const start = startPlace();
   if (!room || playing() || !start || !runners.length || !teams.length) return;
-  const mode = chosenMode();
-  const { headStartMs, timeLimitMs, captureFillMs } = FAST ?? LENGTHS[mode];
+  const length = chosenMode();
+  const mode = length === 'quick' ? 'quick' : 'full';
+  const { headStartMs, timeLimitMs, captureFillMs } = FAST ?? LENGTHS[length];
   const setup: Setup = {
     mode, start,
     startedAt: Date.now(), headStartMs, timeLimitMs, captureFillMs,
@@ -976,6 +988,36 @@ function tick() {
 setInterval(tick, 1_000);
 setInterval(() => { if (session) store.set(`stats:${session.code}`, stats); }, 15_000);
 
+APP.practiceSpeeds.forEach((s, i) => $<HTMLSelectElement>('speed').add(new Option(s.label, String(i))));
+const toggle = $<HTMLInputElement>('practice');
+toggle.checked = practice;
+toggle.closest('details')!.open = practice;
+toggle.addEventListener('change', () => {
+  // Practice mode keeps its own saved party, so carry over what's been typed.
+  const draft = {
+    name: $<HTMLInputElement>('name').value,
+    role: document.querySelector<HTMLInputElement>('input[name="role"]:checked')!.value,
+  };
+  try { sessionStorage.setItem('ctf-draft', JSON.stringify(draft)); } catch { /* storage blocked */ }
+  const next = new URLSearchParams(location.search);
+  if (toggle.checked) next.set('practice', ''); else next.delete('practice');
+  const query = next.toString().replace('practice=', 'practice');
+  const code = tidyCode($<HTMLInputElement>('code').value);
+  location.replace(`${location.pathname}${query ? `?${query}` : ''}${isPartyCode(code) ? `#${code}` : ''}`);
+});
+
+/** Puts back a name and side typed just before practice mode was switched. */
+function restoreDraft() {
+  try {
+    const draft = JSON.parse(sessionStorage.getItem('ctf-draft') ?? 'null') as { name: string; role: string } | null;
+    sessionStorage.removeItem('ctf-draft');
+    if (!draft) return;
+    $<HTMLInputElement>('name').value = draft.name;
+    document.querySelector<HTMLInputElement>(`input[name="role"][value="${draft.role === 'runner' ? 'runner' : 'chaser'}"]`)!.checked = true;
+  } catch { /* storage blocked */ }
+}
+
 showChecks();
 const resume = prefill();
+restoreDraft();
 if (resume) void enter(resume, false);

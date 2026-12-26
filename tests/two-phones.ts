@@ -239,13 +239,44 @@ await f.run.page.selectOption('#length', 'quick');
 await f.run.page.waitForFunction(() => !(document.getElementById('start') as HTMLButtonElement).disabled, null, { timeout: 5000 });
 check(true, 'a test game can start anywhere');
 
-const p1 = await browser.newContext({ viewport: { width: 390, height: 780 } });
-const [t1, t2] = [await p1.newPage(), await p1.newPage()];
-await join(t1, 'http://localhost:5199/?practice', 'One', 'Runner');
-await join(t2, t1.url(), 'Two', 'Chaser');
-await t1.waitForFunction(() => /\d+ m away/.test(document.getElementById('players')!.innerText), null, { timeout: 8000 });
-await t2.waitForFunction(() => /\d+ m away/.test(document.getElementById('players')!.innerText), null, { timeout: 8000 });
-check(true, 'practice mode links two tabs');
+// ---------- Practice mode, on two separate devices ----------
+const [p1, p2, p3] = [await phone(53.48, -2.24), await phone(53.48, -2.24), await phone(53.48, -2.24)];
+await p1.page.goto(base);
+await p1.page.fill('#name', 'One');
+await p1.page.getByText('Runner', { exact: true }).click();
+await p1.page.click('.debug summary');
+await p1.page.click('#practice');
+await p1.page.waitForURL(/practice/);
+check((await p1.page.inputValue('#name')) === 'One' && await p1.page.isChecked('input[value=runner]'), 'switching practice mode on keeps your name and side');
+check(await p1.page.isChecked('#practice'), 'the debug menu shows practice mode is on');
+if (shots) await p1.page.screenshot({ path: `${shots}/debug.png`, fullPage: true });
+await p1.page.click('button[type=submit]');
+await p1.page.waitForSelector('#game:not([hidden])');
+await join(p2.page, p1.page.url(), 'Two', 'Chaser');
+for (const p of [p1, p2]) await p.page.waitForFunction(() => /\d+ m away/.test(document.getElementById('players')!.innerText) && !(document.getElementById('start') as HTMLButtonElement).disabled, null, { timeout: 9000 });
+check(true, 'two devices in practice mode find each other and can start');
+
+const code = new URL(p1.page.url()).hash;
+await join(p3.page, base + code, 'Three', 'Chaser');
+await has(p3.page, 'advice', "practice mode and you aren't");
+await has(p1.page, 'advice', "Three isn't in practice mode");
+check(true, 'a device with real GPS in a practice party is explained');
+await p3.ctx.close();
+
+await p1.page.selectOption('#length', 'practice');
+await p1.page.selectOption('#speed', { label: 'Jump' });
+await p1.page.click('#start');
+await has(p2.page, 'clock-label', 'Head start');
+await p1.page.locator('#map').click({ position: { x: 200, y: 60 } });
+await has(p2.page, 'clock-label', 'Time left', 20_000);
+await has(p2.page, 'runner-state', /m away/);
+check(true, 'a practice game runs between two devices');
+if (shots) await p1.page.screenshot({ path: `${shots}/practice.png` });
+const [t1, t2] = [await p1.ctx.newPage(), await p1.ctx.newPage()];
+await join(t1, `${base}&practice`, 'Tab', 'Runner');
+await join(t2, t1.url(), 'Window', 'Chaser');
+await t1.waitForFunction(() => document.querySelectorAll('#players li').length === 2, null, { timeout: 9000 });
+check(true, 'two tabs in one browser still count as two players');
 
 check(errors.length === 0, `no page errors ${errors.join(' | ')}`);
 await browser.close();

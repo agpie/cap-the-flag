@@ -40,7 +40,7 @@ npm test             # logic and relay tests
 npm run test:phones  # plays whole games with simulated phones (needs Chrome)
 ```
 
-Add `?practice` to the address for fake GPS and no internet. Open the invite link in more tabs to add players, and tap the map to walk. While developing, `?fast` shortens a game to under a minute.
+To try a game without going outside, turn on **Practice mode** in the debug menu on the join screen. It gives each device fake GPS in central London, and you tap the map to move. Invite links from practice mode turn it on for others too. While developing, `?fast` shortens a game to under a minute.
 
 Every number that affects the game is in `src/settings.ts`. **Spoilers:** `src/places.ts` lists where flags and exits can appear.
 

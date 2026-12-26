@@ -33,19 +33,20 @@ export function watchLocation(onFix: (f: Fix) => void, onProblem: (why: string) 
 export function pretendLocation(onFix: (f: Fix) => void) {
   let at = travel({ lat: APP.mapCentre[0], lng: APP.mapCentre[1] }, Math.random() * 360, Math.random() * 60);
   let target: LatLng | null = null;
+  let speed: number = APP.practiceSpeeds[0].speed;
   const step = () => {
     if (target) {
       const left = distanceM(at, target);
-      at = left <= APP.practiceSpeed ? target : {
-        lat: at.lat + ((target.lat - at.lat) * APP.practiceSpeed) / left,
-        lng: at.lng + ((target.lng - at.lng) * APP.practiceSpeed) / left,
+      at = left <= speed ? target : {
+        lat: at.lat + ((target.lat - at.lat) * speed) / left,
+        lng: at.lng + ((target.lng - at.lng) * speed) / left,
       };
     }
     onFix({ ...at, acc: 8, at: Date.now() });
   };
   step();
   const id = setInterval(step, 1_000);
-  return { stop: () => clearInterval(id), walkTo: (to: LatLng) => { target = to; } };
+  return { stop: () => clearInterval(id), walkTo: (to: LatLng) => { target = to; }, setSpeed: (s: number) => { speed = s; } };
 }
 
 type OrientationWithPermission = typeof DeviceOrientationEvent & { requestPermission?: () => Promise<string> };
