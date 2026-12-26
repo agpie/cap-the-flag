@@ -1,5 +1,6 @@
 import { finalizeEvent, generateSecretKey, getPublicKey, type Event } from 'nostr-tools/pure';
 import type { Filter } from 'nostr-tools/filter';
+import type { Closeness, Setup } from '../game';
 import { NETWORK } from '../settings';
 import { open, partyKeys, seal, type PartyKeys } from './crypto';
 import { RelayPool, type RelayState, type Transport, type TransportHandlers } from './relays';
@@ -14,6 +15,14 @@ export type Body =
   | { type: 'hello' }
   | { type: 'status'; hidden: boolean }
   | { type: 'join'; name: string; role: Role; phone: string }
+  /** Still connected, but with no location to share. */
+  | { type: 'here' }
+  /** From a runner's phone to the chasers. Runners are never shown this. */
+  | { type: 'meter'; game: string; value: number; state: Closeness }
+  | { type: 'leave' }
+  | { type: 'start'; setup: Setup }
+  | { type: 'caught'; game: string; how: 'touch' | 'meter'; at: number }
+  | { type: 'cancel'; game: string }
   | { type: 'alert'; text: string };
 
 export interface Message { id: string; from: string; at: number; body: Body }
@@ -21,7 +30,8 @@ export interface Message { id: string; from: string; at: number; body: Body }
 // Nostr kinds: 20000-29999 are never stored; 1000-9999 are.
 const LIVE_KIND = 24_517;
 const STORED_KIND = 4_517;
-const isStored = (b: Body) => b.type === 'join' || b.type === 'alert';
+const STORED: readonly Body['type'][] = ['join', 'leave', 'start', 'caught', 'cancel', 'alert'];
+const isStored = (b: Body) => STORED.includes(b.type);
 
 export interface RoomStorage {
   get<T>(key: string): T | null;
@@ -45,6 +55,22 @@ function relayList(): readonly string[] {
 const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 const str = (v: unknown, max: number): v is string => typeof v === 'string' && v.length <= max;
 
+const HEX_ID = /^[0-9a-f]{64}$/;
+const isId = (v: unknown): v is string => typeof v === 'string' && HEX_ID.test(v);
+const isIds = (v: unknown): v is string[] => Array.isArray(v) && v.length > 0 && v.length <= 8 && v.every(isId);
+
+function parseSetup(v: unknown): Setup | null {
+  if (typeof v !== 'object' || v === null) return null;
+  const s = v as Setup;
+  const times = [s.startedAt, s.headStartMs, s.timeLimitMs, s.captureM, s.captureFillMs];
+  if (!times.every((n) => num(n) && n >= 0) || s.captureFillMs === 0) return null;
+  if (!isIds(s.runners) || !Array.isArray(s.teams) || !s.teams.length || !s.teams.every(isIds)) return null;
+  const all = [...s.runners, ...s.teams.flat()];
+  if (new Set(all).size !== all.length) return null;
+  const { startedAt, headStartMs, timeLimitMs, captureM, captureFillMs, runners, teams } = s;
+  return { startedAt, headStartMs, timeLimitMs, captureM, captureFillMs, runners, teams };
+}
+
 /** Checks a decrypted message really has the shape we expect. */
 export function parseBody(v: unknown): Body | null {
   if (typeof v !== 'object' || v === null) return null;
@@ -64,6 +90,23 @@ export function parseBody(v: unknown): Body | null {
       return str(b.name, 24) && str(b.phone, 40) && (b.role === 'runner' || b.role === 'chaser')
         ? { type: 'join', name: b.name, role: b.role, phone: b.phone }
         : null;
+    case 'here':
+    case 'leave':
+      return { type: b.type };
+    case 'meter':
+      return isId(b.game) && num(b.value) && (b.state === 'near' || b.state === 'far' || b.state === 'unknown')
+        ? { type: 'meter', game: b.game, value: b.value, state: b.state }
+        : null;
+    case 'start': {
+      const setup = parseSetup(b.setup);
+      return setup && { type: 'start', setup };
+    }
+    case 'caught':
+      return isId(b.game) && num(b.at) && (b.how === 'touch' || b.how === 'meter')
+        ? { type: 'caught', game: b.game, how: b.how, at: b.at }
+        : null;
+    case 'cancel':
+      return isId(b.game) ? { type: 'cancel', game: b.game } : null;
     case 'alert':
       return str(b.text, 200) ? { type: 'alert', text: b.text } : null;
     default:
@@ -185,12 +228,17 @@ export class Room {
       if (body.type === 'join') {
         this.myJoin = event;
         this.storage.set(`join:${this.code}`, event);
+      } else if (body.type === 'leave') {
+        this.myJoin = null;
+        this.storage.set(`join:${this.code}`, null);
       }
       this.accept({ id: event.id, from: this.me, at: now * 1000, body });
     }
     this.transport.publish(event);
   }
 
+  /** Everything stored for this party, oldest first. */
+  get messages(): readonly Message[] { return this.log; }
   get unsent() { return this.outbox.length; }
   relays(): { url: string; state: RelayState; lastError?: string }[] { return this.transport?.states() ?? []; }
   wake() { this.transport.wake(); }

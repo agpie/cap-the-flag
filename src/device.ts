@@ -1,4 +1,4 @@
-import { travel } from './geo';
+import { distanceM, travel, type LatLng } from './geo';
 import { APP } from './settings';
 import type { Fix } from './net/room';
 
@@ -29,18 +29,23 @@ export function watchLocation(onFix: (f: Fix) => void, onProblem: (why: string) 
   return () => navigator.geolocation.clearWatch(id);
 }
 
-/** Practice mode: strolls around central London at walking pace. */
-export function pretendLocation(onFix: (f: Fix) => void): () => void {
-  let at = travel({ lat: APP.mapCentre[0], lng: APP.mapCentre[1] }, Math.random() * 360, 150 + Math.random() * 250);
-  let bearing = Math.random() * 360;
+/** Practice mode: stand near the middle of the map, and walk wherever you tap. */
+export function pretendLocation(onFix: (f: Fix) => void) {
+  let at = travel({ lat: APP.mapCentre[0], lng: APP.mapCentre[1] }, Math.random() * 360, Math.random() * 60);
+  let target: LatLng | null = null;
   const step = () => {
-    bearing += (Math.random() - 0.5) * 50;
-    at = travel(at, bearing, 1.4);
+    if (target) {
+      const left = distanceM(at, target);
+      at = left <= APP.practiceSpeed ? target : {
+        lat: at.lat + ((target.lat - at.lat) * APP.practiceSpeed) / left,
+        lng: at.lng + ((target.lng - at.lng) * APP.practiceSpeed) / left,
+      };
+    }
     onFix({ ...at, acc: 8, at: Date.now() });
   };
   step();
   const id = setInterval(step, 1_000);
-  return () => clearInterval(id);
+  return { stop: () => clearInterval(id), walkTo: (to: LatLng) => { target = to; } };
 }
 
 type OrientationWithPermission = typeof DeviceOrientationEvent & { requestPermission?: () => Promise<string> };
@@ -91,5 +96,46 @@ export class KeepAwake {
       lock.addEventListener('release', () => this.onChange());
     } catch { /* refused; shown in the status panel */ }
     this.onChange();
+  }
+}
+
+/**
+ * Short tunes for moments that matter. Phones only allow sound after a tap, so
+ * unlock() runs on every one.
+ */
+export class Sounds {
+  private ctx: AudioContext | null = null;
+
+  constructor() {
+    document.addEventListener('pointerdown', () => this.unlock());
+  }
+
+  private unlock() {
+    if (typeof AudioContext === 'undefined') return;
+    try {
+      // Lets iPhones play sound even when the silent switch is on.
+      const session = (navigator as Navigator & { audioSession?: { type: string } }).audioSession;
+      if (session) session.type = 'playback';
+      this.ctx ??= new AudioContext();
+      if (this.ctx.state !== 'running') void this.ctx.resume();
+    } catch { /* no sound on this phone */ }
+  }
+
+  play(notes: readonly number[], vibrate: number[] = [200]) {
+    navigator.vibrate?.(vibrate);
+    const ctx = this.ctx;
+    if (!ctx || ctx.state !== 'running') return;
+    notes.forEach((hz, i) => {
+      const from = ctx.currentTime + i * 0.22;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'square';
+      osc.frequency.value = hz;
+      gain.gain.setValueAtTime(0.25, from);
+      gain.gain.exponentialRampToValueAtTime(0.001, from + 0.2);
+      osc.connect(gain).connect(ctx.destination);
+      osc.start(from);
+      osc.stop(from + 0.21);
+    });
   }
 }
