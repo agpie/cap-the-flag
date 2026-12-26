@@ -26,7 +26,8 @@ const isArea: ExpressionSpecification = ['match', ['geometry-type'], ['Polygon',
 const all = (...f: ExpressionSpecification[]) => ['all', ...f] as FilterSpecification;
 /** A width that grows with zoom: pairs of zoom, pixels. */
 const grow = (...stops: number[]) => ['interpolate', ['exponential', 1.5], ['zoom'], ...stops] as unknown as ExpressionSpecification;
-const name: ExpressionSpecification = ['coalesce', ['get', 'name:en'], ['get', 'name']];
+// The plain name says "Holborn". The English one says "Holborn tube station".
+const name: ExpressionSpecification = ['get', 'name'];
 
 const fill = (id: string, layer: string, color: string, filter?: FilterSpecification, minzoom = 0): LayerSpecification => ({
   id, type: 'fill', source: 'map', 'source-layer': layer, minzoom, ...(filter && { filter }), paint: { 'fill-color': color },
@@ -99,15 +100,16 @@ export const MAP_STYLE: StyleSpecification = {
     label('water-line-names', 'water_name', 11, all(isLine, ['has', 'name']), {
       'text-font': ['Noto Sans Italic'], 'text-letter-spacing': 0.15, 'text-size': 13, 'symbol-placement': 'line', 'symbol-spacing': 500,
     }, C.waterText, 0),
-    label('river-names', 'waterway', 12, all(isLine, ['has', 'name']), {
+    // Not the buried ones, such as the Fleet.
+    label('river-names', 'waterway', 12, all(isLine, notTunnel, ['has', 'name']), {
       'text-font': ['Noto Sans Italic'], 'text-letter-spacing': 0.15, 'text-size': 13, 'symbol-placement': 'line', 'symbol-spacing': 500,
     }, C.waterText, 0),
     label('park-names', 'poi', 13.5, all(oneOf('class', 'park'), ['has', 'name'], ['<=', ['get', 'rank'], 12]), { 'text-size': 11.5 }, C.parkText),
-    label('sights', 'poi', 14.5, all(oneOf('class', 'attraction', 'museum', 'castle', 'theatre', 'stadium', 'monument'), ['has', 'name'], ['<=', ['get', 'rank'], 8]), {
+    label('sights', 'poi', 14.5, all(oneOf('class', 'museum', 'castle', 'theatre', 'stadium'), ['has', 'name'], ['<=', ['get', 'rank'], 8]), {
       'text-size': 11, 'text-padding': 8,
     }, C.text),
     label('areas', 'place', 11, all(oneOf('class', 'suburb', 'quarter', 'neighbourhood', 'borough')), {
-      'text-size': ['interpolate', ['linear'], ['zoom'], 11, 10.5, 15, 13], 'text-letter-spacing': 0.08, 'text-transform': 'uppercase', 'text-padding': 12,
+      'text-size': ['interpolate', ['linear'], ['zoom'], 11, 10, 15, 13], 'text-letter-spacing': 0.08, 'text-transform': 'uppercase', 'text-padding': 12,
     }, C.area),
     {
       id: 'station-dots', type: 'circle', source: 'map', 'source-layer': 'poi', minzoom: 12, filter: isStation,
@@ -117,8 +119,8 @@ export const MAP_STYLE: StyleSpecification = {
         'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 12, 1, 16, 2],
       },
     },
-    label('stations', 'poi', 12.6, isStation, {
-      'text-font': ['Noto Sans Bold'], 'text-size': ['interpolate', ['linear'], ['zoom'], 12.6, 10.5, 16, 13],
+    label('stations', 'poi', 11.9, isStation, {
+      'text-font': ['Noto Sans Bold'], 'text-size': ['interpolate', ['linear'], ['zoom'], 12, 10, 16, 13],
       'text-anchor': 'left', 'text-justify': 'left', 'text-offset': [0.75, 0], 'text-optional': true, 'text-padding': 3,
     }, C.station, 1.8),
   ],
