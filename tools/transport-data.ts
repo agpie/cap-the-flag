@@ -5,8 +5,12 @@
  * Run by the "Transport data" job on GitHub. Takes about 15 minutes, because
  * TfL allows 50 requests a minute without a key.
  */
-import { writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { distanceM } from '../src/geo';
+
+// Checked first, so a long download can't fail at the last step.
+mkdirSync('public', { recursive: true });
+writeFileSync('tools/transport-report.txt', 'download not finished\n');
 
 const API = 'https://api.tfl.gov.uk';
 let calls = 0;
