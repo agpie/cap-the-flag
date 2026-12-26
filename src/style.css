@@ -119,3 +119,12 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--soft); p
 #cover-hint { display: grid; gap: 6px; }
 #cover-clock { font-size: 2rem; }
 .cover.holding #cover-hint { color: #fff; }
+
+.debug { border-top: 1px solid var(--line); margin-bottom: 8px; }
+.toggle { display: flex; gap: 12px; align-items: flex-start; padding: 4px 0 12px; }
+.toggle input { width: 24px; height: 24px; flex: none; margin: 2px 0 0; accent-color: var(--ink); }
+.practice {
+  display: flex; gap: 8px; align-items: center; justify-content: space-between; margin-bottom: 10px;
+  padding: 8px 10px; background: #fdf0d5; border-radius: 8px; font-size: 0.9rem;
+}
+.practice select { width: auto; }

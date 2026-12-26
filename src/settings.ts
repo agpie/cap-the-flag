@@ -68,6 +68,8 @@ export const PHOTO = {
 export const LENGTHS = {
   full: { label: 'Full game: 2 hours', headStartMs: RULES.headStartMs, timeLimitMs: RULES.timeLimitMs, captureFillMs: RULES.captureFillMs },
   quick: { label: 'Quick test: 10 minutes', headStartMs: 1 * MIN, timeLimitMs: 10 * MIN, captureFillMs: RULES.captureFillMs },
+  /** Only offered in practice mode. */
+  practice: { label: 'Practice: full map, short head start', headStartMs: 15_000, timeLimitMs: 30 * MIN, captureFillMs: 20_000 },
 } as const;
 
 /** When a location is good enough for the capture meter. */
@@ -106,6 +108,10 @@ export const APP = {
   pocketHoldMs: 1_500,
   mapCentre: [51.5117, -0.1233] as [number, number],
   mapZoom: 14,
-  /** Metres per second in practice mode. Faster than walking, to save time. */
-  practiceSpeed: 6,
+  /** Metres per second in practice mode. */
+  practiceSpeeds: [
+    { label: 'Fast', speed: 15 },
+    { label: 'Walking pace', speed: 1.4 },
+    { label: 'Jump', speed: Infinity },
+  ],
 } as const;
