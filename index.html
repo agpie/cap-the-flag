@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#14213d" />
+    <meta name="robots" content="noindex" />
+    <title>Cap the Flag</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2314213d'/%3E%3Cpath d='M10 6v20' stroke='%23fff' stroke-width='3' stroke-linecap='round'/%3E%3Cpath d='M11 7h13l-4 5 4 5H11z' fill='%23ff7a1a'/%3E%3C/svg%3E" />
+  </head>
+  <body>
+    <main id="join" class="join">
+      <h1>Cap the Flag</h1>
+      <p class="sub">Street test: can your phones find each other?</p>
+      <form id="join-form" novalidate>
+        <label for="name">Your name</label>
+        <input id="name" maxlength="24" autocomplete="nickname" required />
+        <fieldset>
+          <legend>You are a</legend>
+          <label class="pick"><input type="radio" name="role" value="chaser" checked /><span>Chaser</span></label>
+          <label class="pick"><input type="radio" name="role" value="runner" /><span>Runner</span></label>
+        </fieldset>
+        <label for="code">Party code</label>
+        <input id="code" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="Leave empty to start a new party" />
+        <p id="join-error" class="error" role="alert"></p>
+        <button class="main" type="submit">Join party</button>
+      </form>
+      <ul id="checks" class="checks"></ul>
+      <p class="small">Your location is encrypted with the party code, so only people with the code can see it. Leaving the party stops sharing.</p>
+    </main>
+
+    <div id="game" class="game" hidden>
+      <div id="map"></div>
+      <div id="banner" class="banner" role="status" hidden></div>
+      <section class="panel">
+        <div class="row">
+          <div><span class="small">Party code</span><strong id="party"></strong></div>
+          <button id="share" type="button">Invite</button>
+        </div>
+        <ul id="players" class="players"></ul>
+        <div class="row actions">
+          <button id="pocket" class="main" type="button">Pocket mode</button>
+          <button id="alert" type="button">Send test alert</button>
+        </div>
+        <details>
+          <summary id="health"></summary>
+          <pre id="report"></pre>
+          <div class="row actions">
+            <button id="copy" type="button">Copy report</button>
+            <button id="leave" type="button">Leave party</button>
+          </div>
+        </details>
+      </section>
+    </div>
+
+    <div id="cover" class="cover" hidden>
+      <div id="cover-hint"><span id="cover-clock"></span><span>Hold anywhere to open</span></div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

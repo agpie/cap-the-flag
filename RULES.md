@@ -1,0 +1,242 @@
+# London tag game: rulebook
+
+
+## The game in short
+
+One side runs and the other side chases, on foot and by public transport across central London. Chasers can see the runner on a live map. The runner can’t see the chasers.
+
+**The runner wins** by surviving for 2 hours, or by collecting three secret flags and reaching an exit before then. Escaping early scores more.
+
+**The chasers win** by touching the runner, or by staying close enough for long enough to fill the capture meter.
+
+The runner completes challenges to earn coins. Every coin is a choice: spend it on travel, or on a random card that could slow the chasers or help the runner.
+
+## Scoring
+
+Every run ends with a score in time, and more time is always better. The clock starts when the head start ends.
+
+| How the run ends | Score | Example |
+| --- | --- | --- |
+| Caught | Time survived | Caught after 1 h 10 min: 1 h 10 min |
+| Survived | 2 hours | 2 h |
+| Escaped | 2 hours, plus the time left on the clock | Escaped after 1 h 30 min: 2 h 30 min |
+
+The highest possible score is 4 hours. Any debt penalties are then taken off the score.
+
+## Game settings
+
+These are starting values, and playtesting will change them. Numbers for individual challenges and cards are in their own sections.
+
+| Setting | Value |
+| --- | --- |
+| Head start | 10 minutes |
+| Time limit | 2 hours, starting after the head start |
+| Flags | 3 |
+| Exits | One more than the number of chasing pairs |
+| Distance between exits | At least 15 minutes’ travel |
+| Exit safe zone | 100 m radius |
+| Capture distance | 40 m, or 60 m if GPS is unreliable |
+| Time to fill the capture meter | 1 minute in total |
+| Capture meter drain | A quarter of the speed it fills |
+| Starting coins | 1,000 |
+| Starting cards | 1, at random |
+| Deep Tube and Elizabeth line fare | 80 coins per timetabled minute |
+| Circle, District, Hammersmith & City and Metropolitan line fare | 50 coins per timetabled minute |
+| DLR and Overground fare | 50 coins per timetabled minute |
+| Bus fare | 35 coins per stop |
+| Debt penalty | 10 seconds off the score per coin overspent |
+| Challenge reward | 200 to 1,000 coins, including bonuses |
+| Penalty for failing or vetoing a challenge | 5 minutes with no transport and no new challenge |
+| Power-up price | 200 coins |
+| Trap price | 250 coins |
+| Curse price | 350 coins |
+| Most cards held | 3 |
+| Most traps set at once | 2 |
+
+## Setting up
+
+### Teams
+
+| Players | Runner | Chasers |
+| --- | --- | --- |
+| 3 | 1 | One pair |
+| 4 | One pair | One pair |
+| 5 | 1 | Two pairs |
+
+Pairs stay together for the whole game. In these rules, “the runner” also means a pair of runners, who share coins, cards and flags.
+
+### Map and transport
+
+The map is Zone 1. Five players can choose Zones 1 and 2 instead.
+
+Everyone can walk or use buses, the Tube, the DLR, the Overground and the Elizabeth line. The adult daily cap for these zones is £8.90 as of December 2026. Travel from further out costs more.
+
+### Before you start
+
+1. Everyone opens the game page, joins the same party and allows location access.
+2. Choose who runs and who chases.
+3. Choose a start: King’s Cross, Oxford Circus, Bank, Waterloo, Charing Cross, or the group’s current location inside the map.
+4. Check that everyone appears on the map, then switch on pocket mode.
+5. Start the game. The chasers stay at the start and can’t see the runner’s location until the head start ends.
+
+One run is one game. Play again from a fixed start or from wherever the last game ended.
+
+## Playing as the runner
+
+### Flags
+
+Three flags appear on the runner’s map, spread well apart. Collect them in any order by going to each one and taking a photo of the place.
+
+The chasers get the photo and the count, such as “1 of 3”. They never see where the remaining flags are.
+
+### Coins and travel
+
+Walking is free. For everything else, the fare map shows each destination and its price: green if the runner can afford it, red if not. Trains and buses can be switched on and off separately.
+
+The app works out each trip from the runner’s location and charges for it afterwards. Train fares use timetabled minutes, so delays cost nothing extra. If there is more than one route between two stations, the app charges for the cheapest.
+
+### Debt
+
+The app won’t stop the runner from overspending. A runner in debt:
+
+- loses score for every coin they overspend, even if they clear the debt later, down to a minimum score of zero
+- can’t take a bus or train
+- can’t collect flags or buy cards
+- can’t escape, even at an exit
+
+The only way out of debt is to complete challenges until the balance is back to zero or above.
+
+### Leaving the map
+
+- A runner who leaves the map loses all their coins and must come straight back.
+- If a bus strays outside, the runner can stay on without penalty. They can only get off once it is back inside.
+- If that bus ends its route outside, the runner loses their coins and must come straight back.
+
+## Playing as the chasers
+
+### Tracking
+
+Once the head start ends, the runner is always on the chasers’ map unless a card says otherwise. If signal drops, the map shows their last known position and how old it is. For a pair of runners, it shows whichever phone updated most recently.
+
+Chasers travel without spending coins.
+
+### Catching
+
+There are two ways to catch the runner. Catching one of a pair catches both.
+
+- **Touch:** touch the runner or their bag, at walking pace. The catch is instant, and the runner presses “I’ve been caught” to end the game.
+- **Capture meter:** the meter fills while both chasers in a pair are within the capture distance. When it is full, the runner’s phone announces the catch.
+
+The meter drains slowly when the chasers fall back, so a close call still counts later. It pauses whenever a location is old or inaccurate, including underground. Touch still works there.
+
+Only the chasers can see the meter. The runner gets no warning without a power-up.
+
+## The final escape
+
+The third flag reveals the exits to everyone. The runner escapes by entering the safe zone of any exit without being in debt, and the clock stops at that moment. Until then they can still be caught, or can choose to survive until time runs out.
+
+A runner who arrives in debt can still be caught, even inside the safe zone. They must clear the debt with challenges and be in a safe zone to escape.
+
+### Where exits appear
+
+The app works out a spawn zone for each exit from every team’s position, then picks a random location in each one.
+
+- **One chasing pair:** both exits are beyond the chasers, so the runner has to get past them.
+- **Two chasing pairs:** one exit is beyond each pair, and the third is off to the side, away from both.
+- **No room beyond the chasers:** exits go as far to either side of them as possible.
+
+Exits are never close to the chasers. The runner can head for one and switch to another at any time.
+
+## Challenges
+
+When the runner asks for a challenge, the app gives them one at random and checks the result. Challenges can be started anywhere above ground, and the runner can be caught during one.
+
+- **Vetoing:** the runner can turn down a challenge they don’t like or don’t have time for. This carries the same penalty as failing.
+- **Failing or vetoing:** the runner can’t use transport or start another challenge until the penalty ends, so it pays to keep walking.
+- **Double or nothing:** after winning a challenge with a fixed reward, the runner can try a harder version. Winning doubles the reward. Failing loses it and carries the usual penalty.
+- **Maximum:** one challenge can never earn more than 1,000 coins, including any bonus.
+
+| Challenge | How to pass | Coins |
+| --- | --- | --- |
+| Blank map | Place eight landmarks with an average error under 300 m | 300 |
+| True bearing | Point your phone within 15° of five landmarks you can’t see | 300 |
+| Call your shot | Predict how long a walk of at least 500 m will take, then arrive within 10 seconds of your guess with no clock | 400 |
+| Warmer, colder | Get within 25 m of a hidden point 400 m away in 7 minutes, seeing only the distance | 500 |
+| Perfect loop | Walk 570 to 630 m and finish within 25 m of your start, with no distance shown | 500 |
+| Minefield | Cross 400 m in 9 minutes without stepping on a hidden mine, seeing only how many are nearby | 500 |
+| Shrinking circle | Stay inside a moving, shrinking circle for 8 minutes | 500 |
+| Midpoint | Stand within 40 m of the point equally far from three named places, without seeing your location | 500 |
+| Hold the zone | Solve quick puzzles within an 80 m zone for up to 8 minutes. Puzzles get harder, and you can leave any time after solving two | 100 per puzzle, up to 1,000 |
+| Higher or lower | Compare facts about London places. One mistake loses everything, and you can cash out after two right answers | 100 per right answer, up to 1,000 |
+
+A mistake in *Higher or lower* counts as a failure.
+
+## Curses, traps and power-ups
+
+The runner can buy a card at any time unless they are in debt or already hold the maximum. They choose a deck, curse, trap or power-up, then draw at random. Every card in a deck costs the same. No card repeats until its deck runs out.
+
+Chasers are told that a card was bought, but not which deck it came from.
+
+### Curses
+
+Curses affect every chaser. They can be played back to back or at the same time. They can’t be played after the third flag.
+
+| Curse | Effect on the chasers |
+| --- | --- |
+| Blackout | No map for 4 minutes |
+| Blur | The runner’s dot becomes a 500 m circle for 8 minutes |
+| Echo | The runner’s location shows 3 minutes late for 8 minutes |
+| Decoy | A second dot appears for 8 minutes |
+| Detour | They must walk to a point 300 m away to get the map back |
+| Closed stations | Two stations of the runner’s choice are off limits for 15 minutes |
+| Surface only | No trains for 6 minutes. Anyone already on one gets off at the next stop |
+
+Blackout, Blur, Echo and Decoy also hide the capture meter, but it still works.
+
+### Traps
+
+The runner sets a trap at the station they are at. It stays hidden until a chaser enters or leaves that station at street level, then affects every chaser.
+
+- The runner gets an alert when a trap goes off, which also reveals where the chasers are.
+- A set trap no longer counts towards the cards the runner is holding.
+- New traps can’t be set after the third flag, but traps already set still work.
+
+| Trap | Effect |
+| --- | --- |
+| Pickpocket | The runner gains 400 coins |
+| Tail | The runner sees the chasers live for 10 minutes |
+| False trail | The runner’s dot is replaced by a fake that heads the wrong way for 4 minutes |
+| Upside down | The chasers’ map is flipped for 10 minutes |
+| Slippery | The capture meter fills at half speed for 15 minutes |
+| Rail replacement | The chasers can’t take a train until they have ridden a bus for at least three stops |
+| Signal failure | Each train trip the chasers take can be two stops at most for 15 minutes |
+
+False trail also hides the capture meter, but it still works. Rail replacement and Signal failure rely partly on trust.
+
+### Power-ups
+
+Power-ups can be played at any time, including during the final escape. Chasers aren’t told when one is used.
+
+| Power-up | Effect for the runner |
+| --- | --- |
+| Spyglass | See the chasers live for 3 minutes |
+| Footprints | See the chasers’ route over the last 15 minutes |
+| Early warning | Get one alert if chasers come within 200 m in the next 20 minutes |
+| Gut check | See the capture meter for 10 minutes |
+| Free ride | The next train trip costs up to 400 coins less |
+| Flag swap | Replace one uncollected flag with a closer one |
+| Clean slate | Empty the capture meter |
+
+## Safety and fair play
+
+- **Walk, never run.** This applies to everyone, everywhere, for the whole game.
+- **Look up near roads and platforms.** No challenge or catch is worth a risk.
+- **Stay in public places,** and follow instructions from transport staff.
+- **Delays and closures are part of the game.**
+- **Call each other in exceptional circumstances.** The game can be cancelled at any time if everyone agrees.
+
+## Phones
+
+The game page has to stay open, because it can’t track location while a phone is locked. Pocket mode turns the page black and ignores stray taps until it is held to open.
+
+If a phone locks, unlock it and reopen the page. The game picks up where it left off. While the runner’s phone is locked, chasers see “runner offline”, and the runner is trusted to reopen it as soon as they notice.
