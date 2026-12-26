@@ -37,6 +37,7 @@ export async function addBasemap(map: L.Map): Promise<void> {
     ours = layer.getContainer();
     map.attributionControl.addAttribution(MAP_CREDIT);
     const inner = layer.getMaplibreMap();
+    if (import.meta.env.DEV) (window as unknown as { ourMap: unknown }).ourMap = inner;
     const timer = setTimeout(() => giveUp('took too long'), 12_000);
     inner.once('load', () => { clearTimeout(timer); settled = true; });
     // One missing tile is fine; failing to get the tile list means no map at all.
