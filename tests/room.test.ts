@@ -92,6 +92,14 @@ describe('a party over relays', () => {
     await vi.waitFor(() => expect(b.alerts()).toEqual(['still here']));
   });
 
+  it('locks flag places so only the other runner can read them', async () => {
+    const r = await relay();
+    const [one, two, chaser] = [await phone([r.url]), await phone([r.url]), await phone([r.url])];
+    const locked = one.room.lockFor(two.room.me, [{ name: 'Secret spot' }]);
+    expect(two.room.unlock(one.room.me, locked)).toEqual([{ name: 'Secret spot' }]);
+    expect(chaser.room.unlock(one.room.me, locked)).toBeNull();
+  });
+
   it('keeps other parties out', async () => {
     const r = await relay();
     const a = await phone([r.url]);

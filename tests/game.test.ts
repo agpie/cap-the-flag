@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { closeness, endOf, pairUp, phaseOf, replay, scoreOf, steadyPosition, stepMeter, teamAdvice, type Setup } from '../src/game';
 import { travel } from '../src/geo';
 import { parseBody, type Body, type Message } from '../src/net/room';
+import { STARTS } from '../src/places';
 import { LENGTHS, RULES } from '../src/settings';
 
 const id = (c: string) => c.repeat(64);
@@ -9,7 +10,7 @@ const [R, A, B, C, D] = ['1', 'a', 'b', 'c', 'd'].map(id);
 const T0 = 1_000_000;
 const MIN = 60_000;
 const setup: Setup = {
-  startedAt: T0, ...LENGTHS.full, captureM: RULES.captureDistanceM, runners: [R], teams: [[A, B]],
+  mode: 'full', start: STARTS[0], startedAt: T0, ...LENGTHS.full, captureM: RULES.captureDistanceM, runners: [R], teams: [[A, B]],
 };
 let n = 0;
 const msg = (from: string, at: number, body: Body): Message => ({ id: (++n).toString(16).padStart(64, '0'), from, at, body });
@@ -76,6 +77,42 @@ describe('a game', () => {
     const vote = (from: string) => msg(from, T0 + 20 * MIN, { type: 'cancel', game: s.id });
     expect(replay([s, vote(R), vote(A), vote(A), vote(D)]).game!.end).toBeNull();
     expect(replay([s, vote(R), vote(A), vote(B)]).game!.end?.how).toBe('cancelled');
+  });
+});
+
+describe('flags and escaping', () => {
+  const run = (s: Message, ...after: [string, number, Body][]) => replay([s, ...after.map(([f, m, b]) => msg(f, T0 + m * MIN, b))]).game!;
+  const flag = (g: string, n: number, m: number): Body => ({ type: 'flag', game: g, flag: n, at: T0 + m * MIN });
+  const exits = (g: string, m: number): Body => ({ type: 'exits', game: g, exits: [...STARTS.slice(0, 2)], at: T0 + m * MIN });
+
+  it('adds the time left when the runner escapes', () => {
+    const s = start();
+    const g = run(s, [R, 30, flag(s.id, 0, 30)], [R, 50, flag(s.id, 2, 50)], [R, 70, flag(s.id, 1, 70)], [R, 71, exits(s.id, 71)],
+      [R, 100, { type: 'escaped', game: s.id, at: T0 + 100 * MIN }]);
+    expect(g.flags).toEqual([0, 2, 1]);
+    // 1 h 30 on the clock leaves 30 minutes: 2 h 30 in total.
+    expect(scoreOf(g, T0 + 999 * MIN)).toBe(150 * MIN);
+  });
+  it('needs three different flags before exits open or an escape counts', () => {
+    const s = start();
+    const g = run(s, [R, 20, flag(s.id, 0, 20)], [R, 21, flag(s.id, 0, 21)], [R, 22, flag(s.id, 1, 22)], [R, 23, exits(s.id, 23)],
+      [R, 24, { type: 'escaped', game: s.id, at: T0 + 24 * MIN }]);
+    expect(g.flags).toEqual([0, 1]);
+    expect(g.exits).toBeNull();
+    expect(g.end).toBeNull();
+  });
+  it('ignores flags from chasers, and anything after a catch', () => {
+    const s = start();
+    const g = run(s, [A, 20, flag(s.id, 0, 20)], [R, 30, { type: 'caught', game: s.id, how: 'touch', at: T0 + 30 * MIN }], [R, 31, flag(s.id, 1, 31)]);
+    expect(g.flags).toEqual([]);
+    expect(g.end?.how).toBe('touch');
+  });
+  it('can still be caught, or survive, on the way out', () => {
+    const s = start();
+    const out: [string, number, Body][] = [[R, 20, flag(s.id, 0, 20)], [R, 30, flag(s.id, 1, 30)], [R, 40, flag(s.id, 2, 40)], [R, 41, exits(s.id, 41)]];
+    expect(scoreOf(run(s, ...out), T0 + 200 * MIN)).toBe(120 * MIN);
+    const caught = run(s, ...out, [R, 60, { type: 'caught', game: s.id, how: 'meter', at: T0 + 60 * MIN }]);
+    expect(scoreOf(caught, T0 + 200 * MIN)).toBe(50 * MIN);
   });
 });
 

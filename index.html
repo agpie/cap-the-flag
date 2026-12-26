@@ -32,7 +32,7 @@
     <div id="game" class="game" hidden>
       <div class="map-area">
         <div id="map"></div>
-        <button id="fit" type="button">Show everyone</button>
+        <button id="fit" type="button">Show all</button>
       </div>
       <div id="banner" class="banner" role="status" hidden></div>
       <section class="panel">
@@ -45,6 +45,7 @@
           <button id="switch" type="button" class="wide"></button>
           <div class="options">
             <label>Game <select id="length"></select></label>
+            <label>Start <select id="start-at"></select></label>
             <label>Capture distance
               <select id="distance"></select>
             </label>
@@ -60,6 +61,12 @@
             <div class="row"><span id="runner-state"></span><span id="meter-state" class="small"></span></div>
             <div id="meter" class="meter" role="progressbar" aria-label="Capture meter" aria-valuemin="0" aria-valuemax="100"><i></i></div>
           </div>
+          <div id="flags" hidden>
+            <h3 id="flags-title"></h3>
+            <ul id="spots" class="players"></ul>
+            <button id="collect" class="main wide" type="button" hidden></button>
+          </div>
+          <div id="photos" class="photos"></div>
           <ul id="mates" class="players"></ul>
           <button id="caught" type="button" class="danger wide" hidden></button>
         </div>
@@ -85,6 +92,15 @@
         </details>
       </section>
     </div>
+
+    <div id="camera" class="camera" hidden>
+      <video playsinline muted></video>
+      <div class="row actions">
+        <button type="button" data-back>Back</button>
+        <button type="button" class="main" data-snap>Take photo</button>
+      </div>
+    </div>
+    <button id="viewer" class="viewer" type="button" aria-label="Close photo" hidden><img alt="" /></button>
 
     <div id="cover" class="cover" hidden>
       <div id="cover-hint"><span id="cover-clock"></span><span id="cover-note"></span><span>Hold anywhere to open</span></div>

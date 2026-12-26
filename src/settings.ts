@@ -10,8 +10,6 @@ export const RULES = {
   timeLimitMs: 120 * MIN,
   flags: 3,
   extraExits: 1,
-  exitGapMs: 15 * MIN,
-  exitRadiusM: 100,
   captureDistanceM: 40,
   captureFallbackM: 60,
   captureFillMs: 1 * MIN,
@@ -25,6 +23,45 @@ export const RULES = {
   prices: { powerUp: 200, trap: 250, curse: 350 },
   maxCardsHeld: 3,
   maxTrapsSet: 2,
+} as const;
+
+/** A full game uses real places in Zone 1. A test uses spots near the players. */
+export type Mode = 'full' | 'quick';
+
+/** How flags and exits are spread out, in metres. */
+export const SPREAD: Record<Mode, {
+  /** How close to a flag its photo must be taken. */
+  flagRadiusM: number;
+  flagFromStartM: number;
+  flagGapM: number;
+  /** The safe zone around an exit. */
+  exitRadiusM: number;
+  /** 2 km is about 15 minutes across central London. */
+  exitGapM: number;
+  /** No exit is this close to the chasers or the runner. */
+  exitClearM: number;
+  /** How much further away than the chasers an exit must be, and can be. */
+  exitBeyondM: number;
+  exitReachM: number;
+}> = {
+  full: {
+    flagRadiusM: 75, flagFromStartM: 1_300, flagGapM: 1_800,
+    exitRadiusM: 100, exitGapM: 2_000, exitClearM: 700, exitBeyondM: 500, exitReachM: 4_000,
+  },
+  quick: {
+    flagRadiusM: 40, flagFromStartM: 120, flagGapM: 120,
+    exitRadiusM: 40, exitGapM: 180, exitClearM: 90, exitBeyondM: 60, exitReachM: 350,
+  },
+};
+
+/** A full game has to start within this distance of a Zone 1 place. */
+export const ZONE_EDGE_M = 900;
+
+export const PHOTO = {
+  /** Longest side in pixels, trying the biggest first. */
+  sizes: [480, 360, 240],
+  /** Relays often refuse messages over 64 KB, and encryption adds a third. */
+  maxChars: 30_000,
 } as const;
 
 /** Lengths offered in the lobby. */

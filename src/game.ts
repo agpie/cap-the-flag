@@ -5,9 +5,12 @@
  */
 import { distanceM, type LatLng } from './geo';
 import type { Fix, Message, Role } from './net/room';
-import { RULES, TRACKING } from './settings';
+import type { Place } from './places';
+import { RULES, TRACKING, type Mode } from './settings';
 
 export interface Setup {
+  mode: Mode;
+  start: Place;
   /** When the head start began, in milliseconds. */
   startedAt: number;
   headStartMs: number;
@@ -19,9 +22,17 @@ export interface Setup {
   teams: string[][];
 }
 
-export type Ending = 'touch' | 'meter' | 'survived' | 'cancelled';
+export type Ending = 'touch' | 'meter' | 'escaped' | 'survived' | 'cancelled';
 export interface End { how: Ending; at: number }
-export interface Game extends Setup { id: string; end: End | null; cancelVotes: string[] }
+export interface Game extends Setup {
+  id: string;
+  end: End | null;
+  cancelVotes: string[];
+  /** Which flags have been collected, in order. */
+  flags: number[];
+  /** Everyone sees these once the third flag is collected. */
+  exits: Place[] | null;
+}
 export interface Person { name: string; role: Role; phone: string }
 
 export const everyone = (g: Setup) => [...g.runners, ...g.teams.flat()];
@@ -41,10 +52,14 @@ export function phaseOf(g: Game | null, now: number): Phase {
   return now < clockStart(g) ? 'head' : 'run';
 }
 
-/** The runner's score in milliseconds. More is always better. */
+/**
+ * The runner's score in milliseconds. More is always better: the time survived
+ * or, after an escape, the full time limit plus whatever was left on the clock.
+ */
 export function scoreOf(g: Game, now: number): number {
-  const end = endOf(g, now)?.at ?? now;
-  return Math.max(0, Math.min(end - clockStart(g), g.timeLimitMs));
+  const end = endOf(g, now);
+  const survived = Math.max(0, Math.min((end?.at ?? now) - clockStart(g), g.timeLimitMs));
+  return end?.how === 'escaped' ? 2 * g.timeLimitMs - survived : survived;
 }
 
 /**
@@ -53,7 +68,7 @@ export function scoreOf(g: Game, now: number): number {
  */
 function timeOf({ at, body }: Message): number {
   if (body.type === 'start') return body.setup.startedAt;
-  if (body.type === 'caught') return body.at;
+  if (body.type === 'caught' || body.type === 'escaped' || body.type === 'flag' || body.type === 'exits') return body.at;
   return at + 999;
 }
 
@@ -68,10 +83,14 @@ export function replay(messages: readonly Message[]): { people: Map<string, Pers
       people.delete(from);
     } else if (body.type === 'start') {
       // Two people can press start together. The first one counts.
-      if (!game || endOf(game, body.setup.startedAt)) game = { ...body.setup, id, end: null, cancelVotes: [] };
-    } else if (body.type === 'caught' && game?.id === body.game) {
-      if (!game.runners.includes(from) || body.at >= clockEnd(game) || body.at < game.startedAt) continue;
-      if (!game.end || body.at < game.end.at) game.end = { how: body.how, at: body.at };
+      if (!game || endOf(game, body.setup.startedAt)) game = { ...body.setup, id, end: null, cancelVotes: [], flags: [], exits: null };
+    } else if (body.type === 'flag' || body.type === 'exits' || body.type === 'escaped' || body.type === 'caught') {
+      if (game?.id !== body.game || !game.runners.includes(from)) continue;
+      if (body.at >= clockEnd(game) || body.at < game.startedAt || game.end) continue;
+      if (body.type === 'caught') game.end = { how: body.how, at: body.at };
+      else if (body.type === 'escaped') { if (game.exits) game.end = { how: 'escaped', at: body.at }; }
+      else if (body.type === 'exits') { if (game.flags.length >= RULES.flags) game.exits ??= body.exits; }
+      else if (body.flag < RULES.flags && !game.flags.includes(body.flag)) game.flags.push(body.flag);
     } else if (body.type === 'cancel' && game?.id === body.game) {
       const all = everyone(game);
       if (!all.includes(from) || game.cancelVotes.includes(from) || endOf(game, at)) continue;
