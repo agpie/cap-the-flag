@@ -46,4 +46,4 @@ Every number that affects the game is in `src/settings.ts`. **Spoilers:** `src/p
 
 Merging to `main` publishes the site. In the repository's Settings → Pages, the source must be set to **GitHub Actions**.
 
-Map data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors.
+The map is drawn from [OpenFreeMap](https://openfreemap.org) tiles, © [OpenMapTiles](https://www.openmaptiles.org/), with data from [OpenStreetMap](https://www.openstreetmap.org/copyright). Its colours and labels are in `src/map-style.ts`.
