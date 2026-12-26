@@ -1,0 +1,8 @@
+calls 491
+stations 69
+edges 135
+bus stops 1443
+bus route directions 342
+planner: Hoxton-Shoreditch High Street (windrush)
+estimate: Liverpool Street-Farringdon (elizabeth), Tottenham Court Road-Farringdon (elizabeth), Bond Street-Tottenham Court Road (elizabeth), Bond Street-Paddington (H&C Line)-Underground (elizabeth)
+problems: none
