@@ -135,14 +135,16 @@ describe('the capture meter', () => {
     expect(near(setup, { [A]: at(500), [B]: null })).toBe('far');
     expect(closeness(setup, null, () => here)).toBe('unknown');
   });
-  it('fills in one minute, drains four times slower, and pauses', () => {
+  it('fills in ten seconds, drains four times slower, and pauses', () => {
     const fill = RULES.captureFillMs;
     let v = 0;
-    for (let i = 0; i < 60; i++) v = stepMeter(v, 1000, 'near', fill);
+    for (let i = 0; i < 9; i++) v = stepMeter(v, 1000, 'near', fill);
+    expect(v).toBeLessThan(fill);
+    v = stepMeter(v, 1000, 'near', fill);
     expect(v).toBe(fill);
-    for (let i = 0; i < 60; i++) v = stepMeter(v, 1000, 'far', fill);
-    expect(v).toBe(45_000);
-    expect(stepMeter(v, 9_000, 'unknown', fill)).toBe(45_000);
+    for (let i = 0; i < 20; i++) v = stepMeter(v, 1000, 'far', fill);
+    expect(v).toBe(5_000);
+    expect(stepMeter(v, 9_000, 'unknown', fill)).toBe(5_000);
     expect(stepMeter(100, 9_000, 'far', fill)).toBe(0);
   });
   it('averages out GPS jumps and ignores old or poor readings', () => {
@@ -150,6 +152,9 @@ describe('the capture meter', () => {
     const fix = (m: number, acc: number, age: number) => ({ ...at(m), acc, at: now - age });
     expect(steadyPosition([fix(0, 10, 25_000)], now)).toBeNull();
     expect(steadyPosition([fix(0, 90, 0)], now)).toBeNull();
+    // Someone who has just walked 100 m is judged by where they are now.
+    const moved = steadyPosition([fix(100, 5, 15_000), fix(0, 5, 0)], now)!;
+    expect(Math.abs(moved.lat - here.lat) * 111_000).toBeLessThan(1);
     const p = steadyPosition([fix(0, 5, 0), fix(0, 5, 4_000), fix(60, 30, 2_000)], now)!;
     expect(Math.abs(p.lat - here.lat) * 111_000).toBeLessThan(2);
   });

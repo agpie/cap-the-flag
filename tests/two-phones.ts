@@ -22,7 +22,7 @@ async function phone(lat: number, lng: number): Promise<{ ctx: BrowserContext; p
     geolocation: { latitude: lat, longitude: lng, accuracy: 9 }, permissions: ['geolocation', 'camera'],
   });
   // Map pictures come from the internet, which tests should not rely on.
-  await ctx.route('**/tile.openstreetmap.org/**', (r) => r.abort());
+  await ctx.route(/tile\.openstreetmap\.org|openfreemap\.org/, (r) => r.abort());
   const page = await ctx.newPage();
   page.on('pageerror', (e) => errors.push(String(e)));
   return { ctx, page };
@@ -58,6 +58,8 @@ await join(b.page, invite, '<img src=x onerror=alert(1)>', 'Chaser');
 await a.page.waitForFunction(() => /\d+ m away/.test(document.getElementById('players')!.innerText), null, { timeout: 8000 });
 await b.page.waitForFunction(() => /\d+ m away/.test(document.getElementById('players')!.innerText), null, { timeout: 8000 });
 check(/\b100 m away/.test(await players(b.page)), 'phones see each other 100 m apart');
+await a.page.waitForSelector('.leaflet-tile-pane .leaflet-tile', { state: 'attached', timeout: 20000 });
+check(true, 'falls back to the standard map when ours cannot load');
 check((await a.page.locator('#players img, .pin img').count()) === 0, 'names are shown as plain text');
 
 await a.ctx.setGeolocation({ latitude: 51.5122, longitude: -0.1233, accuracy: 9 });
@@ -277,6 +279,18 @@ await join(t1, `${base}&practice`, 'Tab', 'Runner');
 await join(t2, t1.url(), 'Window', 'Chaser');
 await t1.waitForFunction(() => document.querySelectorAll('#players li').length === 2, null, { timeout: 9000 });
 check(true, 'two tabs in one browser still count as two players');
+
+// ---------- Our own map, with a stand-in for the map service ----------
+const m = await phone(51.5117, -0.1233);
+await m.ctx.route(/openfreemap\.org/, (r) =>
+  r.request().url().endsWith('/planet')
+    ? r.fulfill({ json: { tilejson: '3.0.0', tiles: ['https://tiles.openfreemap.org/t/{z}/{x}/{y}.pbf'], minzoom: 0, maxzoom: 14 }, headers: { 'access-control-allow-origin': '*' } })
+    : r.fulfill({ status: 200, body: '', headers: { 'access-control-allow-origin': '*' } }));
+await join(m.page, base, 'Mapper', 'Runner');
+await m.page.waitForSelector('.maplibregl-canvas', { state: 'attached', timeout: 15_000 });
+await m.page.waitForTimeout(13_000);
+check((await m.page.locator('.leaflet-tile-pane .leaflet-tile').count()) === 0 && (await m.page.innerText('.leaflet-control-attribution')).includes('OpenFreeMap'), 'our own map loads, and is credited');
+await m.page.setViewportSize({ width: 380, height: 760 });
 
 check(errors.length === 0, `no page errors ${errors.join(' | ')}`);
 await browser.close();

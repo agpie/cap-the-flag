@@ -1,6 +1,7 @@
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import './style.css';
+import { addBasemap } from './basemap';
 import { pretendPhoto, takePhoto } from './camera';
 import { KeepAwake, phoneName, pretendLocation, Sounds, startCompass, watchLocation } from './device';
 import {
@@ -193,7 +194,7 @@ function onMyFix(fix: Fix) {
 
 function keepFix(l: Live, fix: Fix) {
   l.fixes.push(fix);
-  const oldest = Date.now() - TRACKING.averageOverMs;
+  const oldest = Date.now() - TRACKING.freshForMs;
   while (l.fixes.length > 1 && l.fixes[0].at < oldest) l.fixes.shift();
 }
 
@@ -425,11 +426,8 @@ function photosOf(g: Game): string[] {
 
 function startMap() {
   if (map) return;
-  map = L.map('map', { zoomControl: true }).setView(APP.mapCentre, APP.mapZoom);
-  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-    maxZoom: 19,
-    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-  }).addTo(map);
+  map = L.map('map', { zoomControl: true, maxZoom: 19 }).setView(APP.mapCentre, APP.mapZoom);
+  void addBasemap(map);
   new ResizeObserver(() => map?.invalidateSize()).observe($('map'));
 }
 

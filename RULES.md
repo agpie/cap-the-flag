@@ -36,7 +36,7 @@ These are starting values, and playtesting will change them. Numbers for individ
 | Distance between exits | At least 15 minutes’ travel |
 | Exit safe zone | 100 m radius |
 | Capture distance | 40 m, or 60 m if GPS is unreliable |
-| Time to fill the capture meter | 1 minute in total |
+| Time to fill the capture meter | 10 seconds in total |
 | Capture meter drain | A quarter of the speed it fills |
 | Starting coins | 1,000 |
 | Starting cards | 1, at random |

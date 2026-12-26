@@ -105,15 +105,18 @@ export function replay(messages: readonly Message[]): { people: Map<string, Pers
 
 /** Smooths GPS jumps by averaging recent readings. Null if none can be trusted. */
 export function steadyPosition(fixes: readonly Fix[], now: number): LatLng | null {
+  const good = fixes.filter((f) => f.acc <= TRACKING.captureAccuracyM);
+  const newest = Math.max(0, ...good.map((f) => f.at));
+  if (now - newest > TRACKING.freshForMs) return null;
   let lat = 0, lng = 0, total = 0;
-  for (const f of fixes) {
-    if (now - f.at > TRACKING.averageOverMs || f.acc > TRACKING.maxAccuracyM) continue;
+  for (const f of good) {
+    if (newest - f.at > TRACKING.averageOverMs) continue;
     const weight = 1 / Math.max(f.acc, 3) ** 2;
     lat += f.lat * weight;
     lng += f.lng * weight;
     total += weight;
   }
-  return total ? { lat: lat / total, lng: lng / total } : null;
+  return { lat: lat / total, lng: lng / total };
 }
 
 export type Closeness = 'near' | 'far' | 'unknown';

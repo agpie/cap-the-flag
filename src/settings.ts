@@ -12,7 +12,7 @@ export const RULES = {
   extraExits: 1,
   captureDistanceM: 40,
   captureFallbackM: 60,
-  captureFillMs: 1 * MIN,
+  captureFillMs: 10_000,
   /** The meter empties at this fraction of the speed it fills. */
   captureDrainRate: 0.25,
   startingCoins: 1000,
@@ -69,14 +69,18 @@ export const LENGTHS = {
   full: { label: 'Full game: 2 hours', headStartMs: RULES.headStartMs, timeLimitMs: RULES.timeLimitMs, captureFillMs: RULES.captureFillMs },
   quick: { label: 'Quick test: 10 minutes', headStartMs: 1 * MIN, timeLimitMs: 10 * MIN, captureFillMs: RULES.captureFillMs },
   /** Only offered in practice mode. */
-  practice: { label: 'Practice: full map, short head start', headStartMs: 15_000, timeLimitMs: 30 * MIN, captureFillMs: 20_000 },
+  practice: { label: 'Practice: full map, short head start', headStartMs: 15_000, timeLimitMs: 30 * MIN, captureFillMs: RULES.captureFillMs },
 } as const;
 
 /** When a location is good enough for the capture meter. */
 export const TRACKING = {
-  /** Readings older than this are ignored, and newer ones averaged. */
-  averageOverMs: 20_000,
+  /** If the newest reading is older than this, the meter pauses. */
+  freshForMs: 20_000,
+  /** Readings this close to the newest are averaged, to smooth out jumps. */
+  averageOverMs: 8_000,
   /** Readings less accurate than this pause the meter. */
+  captureAccuracyM: 40,
+  /** The same for collecting flags and reaching exits. */
   maxAccuracyM: 50,
 } as const;
 
@@ -91,13 +95,13 @@ export const NETWORK = {
     'wss://relay.snort.social',
   ],
   /** Send a location at most this often while moving. */
-  locationEveryMs: 4_000,
+  locationEveryMs: 3_000,
   /** Send one at least this often, even when standing still. */
   heartbeatMs: 15_000,
   /** Moving less than this counts as standing still. */
   minMoveM: 4,
   /** Update the chasers' meter this often while it is changing. */
-  meterEveryMs: 2_000,
+  meterEveryMs: 1_000,
   /** After this long without an update, a player is shown as out of date. */
   staleAfterMs: 30_000,
   /** Ask relays to delete stored messages after this long. */
