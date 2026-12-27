@@ -149,9 +149,9 @@ Exits are never close to the chasers. The runner can head for one and switch to 
 
 ## Challenges
 
-When the runner asks for a challenge, the app gives them one at random and checks the result. Challenges can be started anywhere above ground, and the runner can be caught during one.
+When the runner asks for a challenge, the app starts one at random straight away and checks the result. Challenges can be started anywhere above ground, and the runner can be caught during one.
 
-- **Vetoing:** the runner can turn down a challenge they don’t like or don’t have time for. This carries the same penalty as failing.
+- **Vetoing:** the runner can drop a challenge at any time while it’s active. This carries the same penalty as failing.
 - **Failing or vetoing:** the runner can’t use transport or start another challenge until the penalty ends, so it pays to keep walking.
 - **Double or nothing:** after winning a challenge with a fixed reward, the runner can try a harder version. Winning doubles the reward. Failing loses it and carries the usual penalty.
 - **Maximum:** one challenge can never earn more than 1,000 coins, including any bonus.
@@ -167,7 +167,7 @@ When the runner asks for a challenge, the app gives them one at random and check
 | Shrinking circle | Stay inside a moving, shrinking circle for 8 minutes | 500 |
 | Midpoint | Stand within 40 m of the point equally far from three named places in 10 minutes, without seeing your location | 500 |
 | Hold the zone | Solve quick puzzles within an 80 m zone for up to 8 minutes. Puzzles get harder, and you can leave any time after solving two | 100 per puzzle, up to 1,000 |
-| Higher or lower | Compare facts about London places. You have 12 seconds per question, one mistake loses everything, and you can cash out after two right answers | 100 per right answer, up to 1,000 |
+| Higher or lower | Compare facts about London places. You have 30 seconds for the first question and 12 for the rest, one mistake loses everything, and you can cash out after two right answers | 100 per right answer, up to 1,000 |
 
 A mistake in *Higher or lower* counts as a failure.
 

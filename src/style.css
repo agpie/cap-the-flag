@@ -179,3 +179,6 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--soft); p
 .no-clock .clock:not(.purse) { visibility: hidden; }
 .in-challenge .challenge { padding-bottom: 14px; margin-bottom: 14px; border-bottom: 1px solid var(--line, #d5dbe6); }
 .challenge > * + button, .challenge > .row { margin-top: 8px; }
+.challenge .rules summary { color: var(--muted); padding: 6px 0; cursor: pointer; }
+.challenge .rules p { margin: 0 0 8px; }
+.challenge .note:empty { display: none; }

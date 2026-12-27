@@ -1,9 +1,60 @@
-/** Quick puzzles for Hold the zone. They get harder as you go. */
+import { challenge, distanceM, MINUTE, pickOne, SECOND, type LatLng, type Outcome, type Run } from '../kit/challenge';
+
+const PER_PUZZLE = 100;
+const MOST = 10;
+const LEAST = 2;
+const ZONE_M = 80;
+const WRONG_MS = 8 * SECOND;
+
+interface State { centre: LatLng; solved: number; puzzle: Puzzle; lockedUntil: number }
+
+/** Takes what has been earned so far, if it's enough to count. */
+const bank = ({ state }: Run<State>): Outcome => (state.solved < LEAST ? 'lost' : { won: state.solved * PER_PUZZLE });
+
+export function answer(run: Run<State>, typed: string) {
+  const { state, now, world } = run;
+  if (now < state.lockedUntil) return null;
+  if (sameAnswer(typed, state.puzzle.answer)) state.solved++;
+  else state.lockedUntil = now + WRONG_MS;
+  state.puzzle = makePuzzle(world.random, state.solved + 1, state.puzzle.question);
+  return state.solved >= MOST ? bank(run) : null;
+}
+
+export default challenge<State>({
+  title: 'Hold the zone',
+  rules: () => `Stay within ${ZONE_M} m of here and solve puzzles for ${PER_PUZZLE} coins each. They get harder. Leave whenever you dare, but you need at least ${LEAST}.`,
+  upTo: MOST * PER_PUZZLE,
+  limitMs: 8 * MINUTE,
+
+  setUp: ({ at, random }) => ({ centre: at, solved: 0, puzzle: makePuzzle(random, 1), lockedUntil: 0 }),
+
+  tick: (run) => (run.at && distanceM(run.at, run.state.centre) > ZONE_M + 15 ? bank(run) : null),
+  timeUp: bank,
+
+  screen(screen, run) {
+    const { state } = run;
+    screen.text(`Solved: ${state.solved}. Worth ${state.solved * PER_PUZZLE} coins.`);
+    screen.big(state.puzzle.question);
+    screen.answer({ numeric: /^\d+$/.test(state.puzzle.answer), submit: (typed) => answer(run, typed), locked: () => run.now < state.lockedUntil });
+    screen.text(() => {
+      const wait = Math.ceil((state.lockedUntil - run.now) / SECOND);
+      if (wait > 0) return `Wrong. Next one in ${wait}…`;
+      return run.at ? `${Math.max(0, Math.round(ZONE_M - distanceM(run.at, state.centre)))} m from the edge` : '';
+    });
+    if (state.solved >= LEAST) screen.buttons({ label: `Leave with ${state.solved * PER_PUZZLE} coins`, press: () => bank(run) });
+  },
+  map: (marks, { state }) => marks.circle(state.centre, ZONE_M),
+
+  story: ({ state }, won) => `You solved ${state.solved}.${won ? '' : ` You needed at least ${LEAST}.`}`,
+});
+
+// ---------- The puzzles ----------
+
 export interface Puzzle { question: string; answer: string }
 type Random = () => number;
 
 const int = (r: Random, from: number, to: number) => from + Math.floor(r() * (to - from + 1));
-const pick = <T>(r: Random, items: readonly T[]) => items[Math.floor(r() * items.length)];
+const pick = <T>(r: Random, items: readonly T[]) => pickOne(items, r);
 const WORDS = ['PICCADILLY', 'EMBANKMENT', 'FARRINGDON', 'BLACKFRIARS', 'MARYLEBONE', 'WESTMINSTER', 'KENSINGTON', 'WHITECHAPEL', 'PADDINGTON', 'SHOREDITCH'];
 
 const makers: ((r: Random, level: number) => Puzzle)[] = [

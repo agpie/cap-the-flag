@@ -24,7 +24,7 @@ Cards aren't in yet, so for now coins only buy travel.
 5. The runner has three secret flags. At each one, a button appears to photograph it. Chasers get the photo and the count, but not the place.
 6. The runner pays for travel in coins. **Trains** and **Buses** on the map show what they can afford, in green, and what they can't, in red. Trips are charged automatically from GPS. If one is wrong, open **Coins so far** and press **Wrong?**.
 7. Overspending puts the runner in debt: no flags, no exits, and 10 seconds off the score for every coin.
-8. To earn coins, the runner presses **Get a challenge**. Failing or vetoing one means 5 minutes with no transport and no new challenge.
+8. To earn coins, the runner presses **Get a challenge**, which starts one straight away. It can be vetoed at any time, but failing or vetoing means 5 minutes with no transport and no new challenge.
 9. In a full game, leaving the dashed line around Zone 1 loses all the runner's coins.
 10. The third flag shows everyone the exits. The runner escapes by reaching one, and scores 2 hours plus the time left.
 11. Chasers fill the capture meter by keeping everyone in their pair within the capture distance. If they touch the runner, the runner presses **I've been caught**.
@@ -46,7 +46,7 @@ npm run test:phones  # plays whole games with simulated phones (needs Chrome)
 
 To try a game without going outside, turn on **Practice mode** in the debug menu on the join screen. It gives each device fake GPS in central London, and you tap the map to move. Invite links from practice mode turn it on for others too. While developing, `?fast` shortens a game to under a minute.
 
-Every number that affects the game is in `src/settings.ts`. **Spoilers:** `src/places.ts` lists where flags and exits can appear.
+Each challenge is one file in `src/challenges`. Delete a file to remove a challenge, or add one to create it: [the guide](src/challenges/README.md) shows how. Every other number that affects the game is in `src/settings.ts`. **Spoilers:** `src/places.ts` lists where flags and exits can appear.
 
 Merging to `main` publishes the site. In the repository's Settings → Pages, the source must be set to **GitHub Actions**.
 
