@@ -7,7 +7,7 @@ import type { Place } from '../places';
 import type { World } from './challenge';
 
 export {
-  along, bearingDeg, capital, compassPoint, closeEnough, distanceM, duration, MINUTE, pickOne, SECOND, travel, wander,
+  along, bearingDeg, capital, openDirection, progressAlong, compassPoint, closeEnough, distanceM, duration, MINUTE, pickOne, SECOND, travel, wander,
   type LatLng, type Place, type World,
 } from './challenge';
 
@@ -130,11 +130,12 @@ export interface CardFile<Data> {
     /** Taken off the next train trip. */
     trainDiscount?: number;
     emptiesMeter?: boolean;
-    /** Handicaps: longer penalties, no map, every fare at the highest rate, or no transport. */
+    /** Handicaps: longer penalties, no map, every fare at the highest rate, no transport, or just no trains. */
     penaltyTimes?: number;
     hidesMap?: boolean;
     topFares?: boolean;
     noTransport?: boolean;
+    noTrains?: boolean;
     /** What the runner must do to be free of it. */
     until?: (card: Active<Data>) => boolean;
     /** Moves a flag. `setUp` must return `{ flag, place }`. */

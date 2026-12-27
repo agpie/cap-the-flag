@@ -306,8 +306,8 @@ const clickMapAt = async (to: { lat: number; lng: number }) => {
   // Practice players move by tapping, so centre the map there and tap the middle.
   await r.evaluate(([lat, lng]) => (window as unknown as { gameMap: { setView(c: [number, number], z: number): void } }).gameMap.setView([lat, lng], 17), [to.lat, to.lng] as const);
   await r.waitForTimeout(500);
-  const box = (await r.locator('#map').boundingBox())!;
-  await r.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  // Straight there, because the map can be hidden.
+  await r.evaluate(([a, b]) => (window as unknown as { walkTo(a: number, b: number): void }).walkTo(a, b), [to.lat, to.lng] as const);
   await r.waitForTimeout(1200);
 };
 const ask = async (id: string) => {
@@ -319,7 +319,6 @@ const ask = async (id: string) => {
   return (await r.locator('#challenge h2').count()) > 0;
 };
 const press = (name: string | RegExp) => r.locator('#challenge').getByRole('button', { name }).click();
-const veto = async () => { await press('Veto'); await press(/Tap again to veto/); };
 const all = await r.locator('#ask-kind option').evaluateAll((o) => o.map((x) => (x as HTMLOptionElement).value).filter(Boolean));
 
 await clickMapAt({ lat: 51.5145, lng: -0.1240 });
@@ -374,7 +373,7 @@ await only('midpoint', async () => {
 await only('blank-map', async () => {
   await ask('blank-map');
   await r.waitForSelector('.blank-map');
-  for (let i = 0; i < 8; i++) {
+  for (let i = 0; i < 4; i++) {
     await r.mouse.click(120 + i * 15, 150);
     await press('Place it here');
   }
@@ -397,21 +396,15 @@ await only('cursed:triple-penalty', async () => {
   await has(r, 'ask-note', "can't be set up");
   check(true, 'a handicap can only be taken once');
 });
-await only('hold-the-zone', async () => {
-  await ask('hold-the-zone');
-  await r.fill('#challenge input', (await savedC()).puzzle.answer);
-  await press('Answer');
-  await has(r, 'challenge', 'Solved: 1');
-  check(true, 'typed answers are checked');
-  await veto();
-});
-
 await only('cursed:dead-phone', async () => {
   await ask('cursed:dead-phone');
   await press(/^Accept/);
   await has(r, 'map-cover', 'Your phone is dead');
+  const was = await r.evaluate(() => getComputedStyle(document.getElementById('map-cover')!).opacity);
+  check(was === '1' && await r.isVisible('#walk-pad'), 'the map is fully covered, and practice players get buttons to walk with');
+  if (shots) await r.screenshot({ path: `${shots}/dead-phone.png` });
   check(await r.isVisible('#coins') && await r.isHidden('#fares'), 'a dead phone hides the map and prices, but not your coins');
-  await r.selectOption('#ask-kind', 'hold-the-zone');
+  await r.selectOption('#ask-kind', 'hold-your-ground');
   await r.click('#ask');
   await has(r, 'ask-note', "can't be set up");
   check(true, 'challenges that need the map are not given without one');

@@ -2,6 +2,9 @@ import { challenge, distanceM, MINUTE, SECOND, travel, type LatLng } from '../ki
 
 const RADIUS_M = 300;
 const LIMIT_MS = 10 * MINUTE;
+/** It only comes up when a chaser is this close, and has been seen this recently. */
+const CHASER_WITHIN_M = 1_000;
+const FRESH_MS = 2 * MINUTE;
 const GRACE_MS = 15 * SECOND;
 
 interface State { centre: LatLng; outSince: number | null }
@@ -12,8 +15,8 @@ export default challenge<State>({
   reward: 1000,
   limitMs: LIMIT_MS,
 
-  // Hiding means nothing before the chase starts. You begin somewhere inside the circle, not at the middle.
-  setUp: ({ at, chasers, random }) => (chasers.length ? { centre: travel(at, random() * 360, Math.sqrt(random()) * RADIUS_M * 0.6), outSince: null } : null),
+  // Hiding from someone far away is no challenge. You begin somewhere inside the circle, not at the middle.
+  setUp: ({ at, now, chasers, random }) => (chasers.some((c) => now - c.at < FRESH_MS && distanceM(c, at) <= CHASER_WITHIN_M) ? { centre: travel(at, random() * 360, Math.sqrt(random()) * RADIUS_M * 0.6), outSince: null } : null),
 
   tick({ state, at, now }) {
     if (!at) return null;

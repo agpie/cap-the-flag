@@ -202,7 +202,6 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--soft); p
 .pin.area b { display: none; }
 .pin.closed b { background: var(--bad); border-radius: 5px; }
 .buy button { white-space: pre-line; line-height: 1.25; }
-.map-cover.see-through { opacity: 0.8; pointer-events: none; }
 #caught { margin: 14px 0; }
 .pin.trap b { background: #b45309; border-radius: 3px; transform: rotate(45deg) scale(0.8); }
 .pin.trap.sprung b { background: var(--bad); }
@@ -215,3 +214,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--soft); p
 /* While choosing where a trap goes, taps pass through pins to the map. */
 #map.choosing .leaflet-marker-icon, #map.choosing .leaflet-marker-icon * { pointer-events: none !important; }
 .challenge .curse-effect { font-size: 1.2rem; font-weight: 600; padding: 12px; background: var(--soft); border-left: 4px solid #7c3aed; border-radius: 8px; }
+
+.walk-pad { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; grid-column: 1 / -1; flex-basis: 100%; }
+.walk-pad[hidden] { display: none; }
+.practice { flex-wrap: wrap; }

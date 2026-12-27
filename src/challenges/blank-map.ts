@@ -1,7 +1,13 @@
 import { average, challenge, distanceM, MINUTE, shuffled, type LatLng, type Place, type Run } from '../kit/challenge';
 
-const LANDMARKS = 8;
-const AVERAGE_M = 300;
+const LANDMARKS = 4;
+const AVERAGE_M = 500;
+/** Only ones most people could picture on a map. */
+const FAMOUS = [
+  'Trafalgar Square', 'Piccadilly Circus', 'Leicester Square', 'Tower Bridge', 'Marble Arch', 'Royal Albert Hall', 'Parliament Square',
+  "St Paul's Cathedral steps", 'BT Tower', 'Covent Garden Piazza', 'London Eye', "Shakespeare's Globe", 'Borough Market', 'The Shard',
+  'Natural History Museum entrance', 'Harrods', 'The Gherkin', 'Victoria Memorial, Buckingham Palace', 'Madame Tussauds',
+];
 
 interface State { places: Place[]; guesses: LatLng[] }
 const misses = (s: State) => s.guesses.map((g, i) => distanceM(g, s.places[i]));
@@ -16,10 +22,13 @@ export default challenge<State>({
   title: 'Blank map',
   rules: `Place ${LANDMARKS} landmarks on a map with no names. Your average miss must be under ${AVERAGE_M} m.`,
   reward: 300,
-  limitMs: 6 * MINUTE,
+  limitMs: 4 * MINUTE,
   needsMap: true,
 
-  setUp: (world) => (world.landmarks.length < 30 ? null : { places: shuffled(world.landmarks, world.random).slice(0, LANDMARKS), guesses: [] }),
+  setUp(world) {
+    const known = world.landmarks.filter((p) => FAMOUS.includes(p.name));
+    return known.length < LANDMARKS ? null : { places: shuffled(known, world.random).slice(0, LANDMARKS), guesses: [] };
+  },
 
   screen(screen, run) {
     const { places, guesses } = run.state;

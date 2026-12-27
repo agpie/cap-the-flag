@@ -30,3 +30,21 @@ export function along(path: readonly LatLng[], metres: number): LatLng {
   }
   return at;
 }
+
+/** How far someone has gone in a direction, ignoring any distance sideways. */
+export const progressAlong = (from: LatLng, bearing: number, at: LatLng) =>
+  Math.max(0, distanceM(from, at) * Math.cos(((bearingDeg(from, at) - bearing) * Math.PI) / 180));
+
+/**
+ * A random direction, out of eight, with streets most of the way and the end inside the map.
+ * That avoids sending people across the river or out of Zone 1.
+ */
+export function openDirection(world: { streets: readonly LatLng[]; inside: (p: LatLng) => boolean; random: () => number }, from: LatLng, metres: number): number {
+  const ways = Array.from({ length: 8 }, (_, i) => i * 45);
+  const slack = Math.max(110, metres * 0.12);
+  const open = ways.filter((way) => world.inside(travel(from, way, metres))
+    && [0.3, 0.6, 1].every((share) => { const p = travel(from, way, metres * share); return world.streets.some((s) => distanceM(s, p) < slack); }));
+  const pool = open.length ? open : ways.filter((way) => world.inside(travel(from, way, metres)));
+  const from8 = pool.length ? pool : ways;
+  return from8[Math.floor(world.random() * from8.length)];
+}

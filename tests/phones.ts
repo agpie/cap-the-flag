@@ -41,7 +41,12 @@ export const setVisible = (page: Page, state: string) =>
     document.dispatchEvent(new Event('visibilitychange'));
   }, state);
 export const has = (page: Page, id: string, text: string | RegExp, ms = 9000) =>
-  page.waitForFunction(([i, t]) => new RegExp(t).test(document.getElementById(i)!.innerText), [id, text instanceof RegExp ? text.source : text] as const, { timeout: ms });
+  page.waitForFunction(([i, t]) => new RegExp(t).test(document.getElementById(i)!.innerText), [id, text instanceof RegExp ? text.source : text] as const, { timeout: ms })
+    .catch(async (e) => {
+      // Says what was on screen instead, since that's usually the answer.
+      console.log(`stuck  waiting for "${text}" in #${id}. On screen:\n${await page.innerText('body')}`);
+      throw e;
+    });
 export const move = (p: { ctx: BrowserContext }, lat: number, lng = -0.1233) => p.ctx.setGeolocation({ latitude: lat, longitude: lng, accuracy: 9 });
 export const pins = async (page: Page) => (await page.locator('.pin').allInnerTexts()).map((t) => t.trim()).sort().join(',');
 
