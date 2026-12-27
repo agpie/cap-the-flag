@@ -1,46 +1,8 @@
 /** Drives the real app as two phones: `npm run test:phones` (needs Chrome). */
 import { readFileSync } from 'node:fs';
-import { chromium, type BrowserContext, type Page } from 'playwright-core';
-import { createServer } from 'vite';
-import { fakeRelay } from './fake-relay';
+import type { Page } from 'playwright-core';
+import { base, browser, check, errors, has, join, move, phone, pins, relay, setVisible, shots, site } from './phones';
 
-const shots = process.env.SHOTS;
-const relay = fakeRelay();
-await relay.ready;
-const site = await createServer({ server: { port: 5199 }, logLevel: 'error' });
-await site.listen();
-const base = `http://localhost:5199/?relay=${relay.url}`;
-const browser = await chromium.launch({ channel: 'chrome', args: ['--no-sandbox', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] });
-const errors: string[] = [];
-const check = (ok: boolean, what: string) => {
-  console.log(`${ok ? 'pass' : 'FAIL'}  ${what}`);
-  if (!ok) process.exitCode = 1;
-};
-
-async function phone(lat: number, lng: number): Promise<{ ctx: BrowserContext; page: Page }> {
-  const ctx = await browser.newContext({
-    viewport: { width: 390, height: 780 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2,
-    geolocation: { latitude: lat, longitude: lng, accuracy: 9 }, permissions: ['geolocation', 'camera'],
-  });
-  // Map pictures come from the internet, which tests should not rely on.
-  await ctx.route(/tile\.openstreetmap\.org|openfreemap\.org/, (r) => r.abort());
-  const page = await ctx.newPage();
-  page.on('pageerror', (e) => errors.push(String(e)));
-  return { ctx, page };
-}
-async function join(page: Page, url: string, name: string, role: string) {
-  await page.goto(url);
-  await page.fill('#name', name);
-  await page.getByText(role, { exact: true }).click();
-  if (shots && name === 'Sam') await page.screenshot({ path: `${shots}/join.png` });
-  await page.click('button[type=submit]');
-  await page.waitForSelector('#game:not([hidden])');
-}
-const setVisible = (page: Page, state: string) =>
-  page.evaluate((s) => {
-    Object.defineProperty(document, 'visibilityState', { value: s, configurable: true });
-    document.dispatchEvent(new Event('visibilitychange'));
-  }, state);
 const players = (page: Page) => page.locator('#players').innerText();
 
 const a = await phone(51.5117, -0.1233);
@@ -97,11 +59,6 @@ await a.page.waitForFunction(() => /\d+ m away/.test(document.getElementById('pl
 check((await a.page.locator('#players li').count()) === 2, 'reloading rejoins as the same player');
 
 // ---------- A whole game, with three phones ----------
-const has = (page: Page, id: string, text: string | RegExp, ms = 9000) =>
-  page.waitForFunction(([i, t]) => new RegExp(t).test(document.getElementById(i)!.innerText), [id, text instanceof RegExp ? text.source : text] as const, { timeout: ms });
-const move = (p: { ctx: BrowserContext }, lat: number, lng = -0.1233) => p.ctx.setGeolocation({ latitude: lat, longitude: lng, accuracy: 9 });
-const pins = async (page: Page) => (await page.locator('.pin').allInnerTexts()).map((t) => t.trim()).sort().join(',');
-
 const party = async (limit: number, fares = false) => {
   const run = await phone(51.5117, -0.1233);
   // Jumping about looks like taking trains, so most tests play without fares.

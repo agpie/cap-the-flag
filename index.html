@@ -79,6 +79,7 @@
           </div>
           <div id="challenge" class="challenge"></div>
           <p id="orders"></p>
+          <ul id="working" class="working"></ul>
           <div id="chase" hidden>
             <div class="row"><span id="runner-state"></span><span id="meter-state" class="small"></span></div>
             <div id="meter" class="meter" role="progressbar" aria-label="Capture meter" aria-valuemin="0" aria-valuemax="100"><i></i></div>
@@ -93,13 +94,17 @@
             <select id="ask-kind" aria-label="Which challenge" hidden></select>
           </div>
           <p id="ask-note" class="small" hidden></p>
+          <button id="caught" type="button" class="danger wide" hidden></button>
+          <details id="cards" class="cards" open hidden>
+            <summary id="cards-title"></summary>
+            <div id="hand"></div>
+          </details>
           <details id="spending" hidden>
             <summary id="spending-title"></summary>
             <ul id="entries" class="players"></ul>
           </details>
           <div id="photos" class="photos"></div>
           <ul id="mates" class="players"></ul>
-          <button id="caught" type="button" class="danger wide" hidden></button>
         </div>
 
         <div id="view-over" hidden>

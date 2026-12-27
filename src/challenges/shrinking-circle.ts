@@ -1,4 +1,4 @@
-import { bearingDeg, challenge, distanceM, MINUTE, pickOne, SECOND, streetsBetween, travel, turnBetween, type LatLng, type Run } from '../kit/challenge';
+import { along, challenge, distanceM, MINUTE, SECOND, wander, type LatLng, type Run } from '../kit/challenge';
 
 const LIMIT_MS = 8 * MINUTE;
 const RADIUS_M = [90, 40];
@@ -12,14 +12,7 @@ interface State { path: LatLng[]; outSince: number | null }
 export function circleNow({ state, elapsed, hard }: Pick<Run<State>, 'state' | 'elapsed' | 'hard'>) {
   const share = Math.max(0, Math.min(1, elapsed / LIMIT_MS));
   const [from, to] = hard ? HARD_RADIUS_M : RADIUS_M;
-  let left = (SPEED_MPS * LIMIT_MS * share) / SECOND;
-  let centre = state.path[0];
-  for (const next of state.path.slice(1)) {
-    const d = distanceM(centre, next);
-    if (d >= left) { if (d) centre = travel(centre, bearingDeg(centre, next), left); break; }
-    left -= d;
-    centre = next;
-  }
+  const centre = along(state.path, (SPEED_MPS * LIMIT_MS * share) / SECOND);
   return { centre, radius: from + (to - from) * share };
 }
 
@@ -30,20 +23,10 @@ export default challenge<State>({
   limitMs: LIMIT_MS,
 
   /** The circle drifts from here towards one street point after another. */
-  setUp(world) {
-    const path: LatLng[] = [world.at];
-    let left = (SPEED_MPS * LIMIT_MS) / SECOND, at = world.at, heading = world.random() * 360;
-    while (left > 0) {
-      const ahead = streetsBetween(world, at, 60, 220).filter((p) => turnBetween(bearingDeg(at, p), heading) < 80);
-      const to = ahead.length ? pickOne(ahead, world.random) : travel(at, heading + (world.random() - 0.5) * 90, 120);
-      heading = bearingDeg(at, to);
-      const far = distanceM(at, to);
-      at = left < far ? travel(at, heading, left) : { lat: to.lat, lng: to.lng };
-      path.push(at);
-      left -= Math.max(far, 1);
-    }
-    return { path, outSince: null };
-  },
+  setUp: (world) => ({
+    path: wander(world.streets, world.at, (SPEED_MPS * LIMIT_MS) / SECOND, world.random() * 360, world.random),
+    outSince: null,
+  }),
 
   tick(run) {
     const { state, at, now } = run;

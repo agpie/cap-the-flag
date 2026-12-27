@@ -1,0 +1,226 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { purse, replay, type Setup } from '../src/game';
+import { distanceM, travel, type LatLng } from '../src/geo';
+import type { Active, Dot, Table, World } from '../src/kit/card';
+import { CARDS, drawCard, seeded, working, wordsOf, type Held } from '../src/kit/card-engine';
+import { TrapWatch } from '../src/kit/trap-watch';
+import { parseBody, type Body, type Message } from '../src/net/room';
+import { PLACES, STARTS } from '../src/places';
+import { Network } from '../src/transport';
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+const net = new Network(JSON.parse(readFileSync('public/transport.json', 'utf8')));
+const here = STARTS[4], MIN = 60_000;
+const london: World = { now: 0, at: here, landmarks: PLACES, stations: net.stations, streets: [...net.stops, ...net.stations], hasCompass: true, random: seeded('test') };
+const away: World = { ...london, landmarks: [], stations: [], streets: [] };
+const flags = PLACES.filter((p) => distanceM(p, here) > 1500).slice(0, 3).map((place, index) => ({ place, index }));
+const dot = (p: LatLng, at = 0): Dot => ({ lat: p.lat, lng: p.lng, acc: 9, at });
+const table = (world: World, chosen: string[] = []): Table => ({ world, runner: world.at, runnerHeading: 90, flags, chosen });
+const active = (over: Partial<Active<any>> = {}): Active<any> => ({
+  data: null, now: 1000, playedAt: 0, elapsed: 1000, me: here, world: london, runnerAt: () => dot(here), busStops: 0, notes: {}, random: seeded('card'), ...over,
+});
+const set = (id: string, world = london) => {
+  const { file } = CARDS.get(id)!;
+  const chosen = file.choices?.(table(world)).map((c) => c.options[0]?.value) ?? [];
+  return file.setUp ? file.setUp(table(world, chosen)) : null;
+};
+
+// ---------- Every file in the folders, whatever is in them ----------
+
+describe.each([...CARDS.keys()])('card: %s', (id) => {
+  const { deck, file } = CARDS.get(id)!;
+  it('has everything it needs', () => {
+    expect(file, 'the file must have "export default card({ ... })"').toBeTruthy();
+    expect(file.title).toBeTruthy();
+    expect(file.effect.length).toBeGreaterThan(10);
+    expect([...CARDS.values()].filter((c) => c.file.title === file.title), 'two cards have the same title').toHaveLength(1);
+    expect(file.chasers || file.runner || file.meterSpeed, 'the card does nothing').toBeTruthy();
+    if (deck === 'curse') expect(file.chasers?.told, 'chasers must be told about a curse').toBeTruthy();
+    if (deck === 'trap') expect(file.choices, 'nobody can choose when a trap goes off').toBeUndefined();
+  });
+  it('can be played, sent to other phones and shown', () => {
+    for (const world of file.needsStations || deck === 'trap' ? [london] : [london, away]) {
+      const data = set(id, world);
+      expect(data && typeof data === 'object' && 'say' in data, `refused: ${JSON.stringify(data)}`).toBeFalsy();
+      expect(JSON.parse(JSON.stringify(data)), 'data must be plain').toEqual(data);
+      expect(JSON.stringify(data).length, 'too much data to send').toBeLessThan(8_000);
+      for (const me of [here, null]) for (const elapsed of [0, 60_000, file.lastsMs ?? 0]) {
+        const a = () => active({ data, me, world, elapsed, now: elapsed });
+        for (const words of [file.chasers?.told, file.runner?.told]) if (words) expect(typeof words === 'function' ? words(a()) : words).toBeTruthy();
+        for (const real of [dot(here, elapsed), null]) for (const s of file.chasers?.sees?.(real, a()) ?? []) expect(Number.isFinite(s.lat + s.lng + s.acc + s.at)).toBe(true);
+        file.chasers?.marks?.(a()).forEach((m) => expect(m.name).toBeTruthy());
+        file.chasers?.until?.done(a());
+      }
+    }
+  });
+});
+
+describe('the decks', () => {
+  it('use every card before repeating one', () => {
+    for (const deck of ['curse', 'trap', 'power-up'] as const) {
+      const all = [...CARDS].filter(([, c]) => c.deck === deck).map(([id]) => id);
+      const held: Held[] = [];
+      for (let i = 0; i < all.length * 2; i++) held.push({ id: drawCard(deck, held, true, Math.random)! } as Held);
+      for (const id of all) expect(held.filter((h) => h.id === id)).toHaveLength(2);
+    }
+  });
+  it('leave out cards that need stations when there are none', () => {
+    expect(drawCard('trap', [], false, Math.random)).toBeNull();
+    for (let i = 0; i < 100; i++) for (const d of ['curse', 'power-up'] as const) {
+      const id = drawCard(d, [], false, Math.random);
+      if (id) expect(CARDS.get(id)!.file.needsStations).toBeFalsy();
+    }
+  });
+});
+
+// ---------- Cards in a game ----------
+
+const [R, A, B] = ['a', 'b', 'c'].map((c) => c.repeat(64));
+const setup: Setup = { mode: 'full', start: here, startedAt: 0, headStartMs: 0, timeLimitMs: 120 * MIN, captureM: 40, captureFillMs: 10_000, runners: [R], teams: [[A, B]] };
+const G = 'g'.repeat(64);
+let n = 0;
+const msg = (from: string, body: any): Message => ({ id: String(n++).padStart(4, '0'), from, at: Math.floor((body.at ?? body.sent ?? 0) / 1000) * 1000, body });
+const step = (from: string, key: string, card: string, s: string, at: number, more = {}) =>
+  msg(from, { type: 'card', game: G, key, step: s, deck: CARDS.get(card)?.deck ?? 'curse', card, cost: 0, place: null, data: null, locked: null, at, ...more });
+const trip = (id: string, at: number, cost: number, undone = false) => msg(R, { type: 'trip', game: G, trip: id, mode: 'train', label: id, cost, undone, at, sent: at });
+const play = (...m: Message[]) => replay([{ id: G, from: R, at: 0, body: { type: 'start', setup } as Body }, ...m]).game!;
+
+/** Any card will do for the general rules, so deleting one can't break these. */
+const any = (deck: string, ok = (_: any) => true) => [...CARDS].find(([, c]) => c.deck === deck && ok(c.file))?.[0] ?? '';
+const CURSE = any('curse', (f) => f.lastsMs && !f.setUp);
+const TRAP = any('trap', (f) => !f.setUp);
+
+describe('cards in a game', () => {
+  it.skipIf(!CURSE)('are paid for, held, played and run out', () => {
+    const buy = step(R, 'k', CURSE, 'bought', 1000, { cost: 350 });
+    expect(purse(play(buy)).coins).toBe(650);
+    expect(play(buy).cards[0].state).toBe('held');
+    const g = play(buy, step(R, 'k', CURSE, 'played', 2000));
+    expect(working(g.cards, 2001)).toHaveLength(1);
+    expect(working(g.cards, 2000 + CARDS.get(CURSE)!.file.lastsMs!)).toHaveLength(0);
+  });
+  it.skipIf(!TRAP)('only do what each side is allowed to do', () => {
+    const buy = step(R, 'k', TRAP, 'bought', 1000);
+    expect(play(step(A, 'k', TRAP, 'bought', 1000)).cards).toHaveLength(0);
+    expect(play(buy, step(R, 'k', TRAP, 'played', 2000)).cards[0].state).toBe('held');
+    const setIt = step(R, 'k', TRAP, 'set', 2000, { place: { name: 'Bank', lat: 51.51, lng: -0.09 } });
+    expect(play(buy, setIt, step(R, 'k', TRAP, 'sprung', 3000)).cards[0].state).toBe('set');
+    const g = play(buy, setIt, step(A, 'k', TRAP, 'sprung', 3000), step(B, 'k', TRAP, 'sprung', 3500));
+    expect(g.cards[0]).toMatchObject({ state: 'played', playedAt: 3000, place: { name: 'Bank' } });
+    expect(play(buy, buy).cards).toHaveLength(1);
+  });
+  it.skipIf(!CARDS.has('pickpocket'))('pickpocket pays once', () => {
+    const g = play(step(R, 'k', 'pickpocket', 'bought', 1000, { cost: 250 }), step(R, 'k', 'pickpocket', 'set', 2000), step(A, 'k', 'pickpocket', 'sprung', 3000), step(B, 'k', 'pickpocket', 'sprung', 3001));
+    expect(purse(g).coins).toBe(1150);
+  });
+  it.skipIf(!CARDS.has('rail-replacement'))('rail replacement lasts until every chaser is free of it', () => {
+    const base = [step(R, 'k', 'rail-replacement', 'bought', 1000), step(R, 'k', 'rail-replacement', 'set', 2000), step(A, 'k', 'rail-replacement', 'sprung', 3000)];
+    expect(working(play(...base, step(A, 'k', 'rail-replacement', 'freed', 4000)).cards, 60 * MIN)).toHaveLength(1);
+    expect(working(play(...base, step(A, 'k', 'rail-replacement', 'freed', 4000), step(B, 'k', 'rail-replacement', 'freed', 5000)).cards, 6000)).toHaveLength(0);
+  });
+  it.skipIf(!CARDS.has('free-ride'))('free ride covers the next train trip, even if one is cancelled', () => {
+    const ride = [step(R, 'k', 'free-ride', 'bought', 1000), step(R, 'k', 'free-ride', 'played', 5000)];
+    expect(purse(play(...ride, trip('early', 4000, 300))).coins).toBe(700);
+    expect(working(play(...ride).cards, 60 * MIN)).toHaveLength(1);
+    expect(purse(play(...ride, trip('t1', 6000, 500), trip('t2', 7000, 200))).coins).toBe(700);
+    expect(purse(play(...ride, trip('t1', 6000, 500, true), trip('t2', 7000, 200))).coins).toBe(1000);
+    expect(working(play(...ride, trip('t1', 6000, 500)).cards, 8000)).toHaveLength(0);
+  });
+  it('from a newer or broken version are ignored', () => {
+    const g = play(step(R, 'k', 'not-a-card', 'bought', 1000), step(R, 'k', 'not-a-card', 'played', 2000));
+    expect(working(g.cards, 3000)).toHaveLength(0);
+    expect(parseBody({ type: 'card', game: 'a'.repeat(64), key: 'k', step: 'stolen', deck: 'curse', card: 'blur', cost: 0, place: null, data: null, locked: null, at: 1 })).toBeNull();
+  });
+});
+
+// ---------- The cards we have now. Each is skipped if its file has gone. ----------
+
+const about = (id: string, title: string, test: (file: any) => void) => it.skipIf(!CARDS.has(id))(`${id}: ${title}`, () => test(CARDS.get(id)?.file));
+describe('what they do', () => {
+  about('blur', 'the runner is always in the circle, which is the same for everyone', (f) => {
+    for (let i = 0; i < 300; i++) {
+      const see = () => f.chasers.sees(dot(here), active({ random: seeded(`k${i}`) }))[0];
+      expect(distanceM(see(), here)).toBeLessThan(see().areaM);
+      expect(see()).toEqual(see());
+    }
+  });
+  about('echo', 'shows three minutes ago', (f) => {
+    const old = travel(here, 0, 200);
+    const [s] = f.chasers.sees(dot(here, 500_000), active({ now: 500_000, runnerAt: (t: number) => (t === 320_000 ? dot(old, 319_000) : null) }));
+    expect(distanceM(s, old)).toBeLessThan(1);
+    expect(s.at).toBe(499_000);
+  });
+  about('decoy', 'starts on the runner and walks off, and stops when the real dot goes quiet', (f) => {
+    const data = set('decoy');
+    const at = (t: number) => f.chasers.sees(dot(here, t), active({ data, now: t + 60_000 }));
+    expect(distanceM(at(0)[1], here)).toBeLessThan(1);
+    expect(distanceM(at(4 * MIN)[1], here)).toBeGreaterThan(80);
+    expect(at(MIN)[1].at).toBe(at(MIN)[0].at);
+  });
+  about('false-trail', 'heads away from where the runner is going', (f) => {
+    let west = 0;
+    for (let i = 0; i < 40; i++) { const data = set('false-trail'); if (f.chasers.sees(null, active({ data, elapsed: MIN }))[0].lng < here.lng) west++; }
+    expect(west).toBeGreaterThan(35); // the runner is going east
+  });
+  about('detour', 'is about 300 m away, stays put, and ends on arrival', (f) => {
+    for (const p of [...STARTS, ...PLACES]) for (const seed of ['a', 'b', 'c']) {
+      const notes: any = {};
+      const go = (me: LatLng, use = notes) => f.chasers.until.done(active({ me, notes: use, random: seeded(seed) }));
+      expect(go(p)).toBe(false);
+      const { target } = notes;
+      expect(distanceM(target, p)).toBeGreaterThan(149);
+      expect(distanceM(target, p)).toBeLessThan(451);
+      expect(go(travel(p, 0, 50))).toBe(false);
+      expect(notes.target).toBe(target);
+      expect(go(target)).toBe(true);
+    }
+  });
+  about('closed-stations', 'refuses the same one twice', (f) => {
+    expect(f.setUp(table(london, ['Bank', 'Bank']))).toHaveProperty('say');
+    expect(f.setUp(table(london, [net.stations[0].name, net.stations[5].name])).stations).toHaveLength(2);
+  });
+  about('flag-swap', 'finds a closer flag', (f) => {
+    const out = f.setUp(table(london, ['1']));
+    expect(out.flag).toBe(1);
+    expect(distanceM(out.place, here)).toBeLessThan(distanceM(flags[1].place, here) * 0.7);
+  });
+  about('rail-replacement', 'three stops frees them', (f) => {
+    expect([2, 3].map((busStops) => f.chasers.until.done(active({ busStops })))).toEqual([false, true]);
+  });
+  it('one broken card does not stop the game', () => expect(wordsOf(() => { throw new Error('broken on purpose'); }, active(), 'x')).toBe(''));
+});
+
+describe('springing a trap', () => {
+  const bank = net.stations.find((s) => s.name.startsWith('Angel'))!;
+  const nearest = (p: LatLng) => { const i = net.nearestStation(p, 400); return i === null ? null : net.stations[i].name; };
+  const at = (m: number, t: number) => ({ ...travel(bank, 0, m), at: t });
+  const touched = (w: TrapWatch, now: number, lost = false, setAt = 0) => w.touched(bank, setAt, now, lost, nearest);
+  it('happens on going in, and on waiting beside it', () => {
+    const w = new TrapWatch();
+    w.feed(at(90, 1_000));
+    expect(touched(w, 20_000, true)).toBe(false);
+    expect(touched(w, 27_000, true)).toBe(true);
+    const v = new TrapWatch();
+    v.feed(at(20, 1_000));
+    expect(touched(v, 5_000)).toBe(false);
+    expect(touched(v, 77_000)).toBe(true);
+  });
+  it('happens on a train trip to or from it', () => {
+    const w = new TrapWatch();
+    w.trip('Oval', bank.name, 1_000, 300_000);
+    expect(touched(w, 300_001)).toBe(true);
+    const early = new TrapWatch();
+    early.trip(bank.name, 'Oval', 1_000, 300_000);
+    expect(touched(early, 300_001, false, 100_000)).toBe(false); // left before it was set
+  });
+  it('does not happen on walking or riding past, or standing still further off', () => {
+    for (const mps of [1.1, 1.4, 6]) {
+      const w = new TrapWatch();
+      for (let m = -300; m <= 300; m += mps) { const t = ((m + 300) / mps) * 1000; w.feed(at(m, t)); expect(touched(w, t)).toBe(false); }
+    }
+    const s = new TrapWatch();
+    s.feed(at(90, 1_000));
+    expect(touched(s, 600_000)).toBe(false);
+  });
+});

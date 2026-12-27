@@ -1,0 +1,73 @@
+# Cards
+
+Each `.ts` file in these folders is one card. The folder is its deck: [`curses`](curses), [`traps`](traps) or [`power-ups`](power-ups). Nothing else lists them, so:
+
+- **To remove a card**, delete its file.
+- **To add one**, create a new file in the right folder. The name must be unique across all three.
+- **To move one to another deck**, move its file.
+
+The game picks up the change the next time the site is published. Every card in a deck costs the same, so prices are in `src/settings.ts`. If you've changed the decks, update the tables in [RULES.md](../../RULES.md) too.
+
+## A complete example
+
+This is a whole curse. It hides the capture meter and slows it down.
+
+```ts
+import { card, MINUTE } from '../../kit/card';
+
+export default card({
+  title: 'Fog',
+  effect: 'The capture meter is hidden and fills at half speed for 5 minutes.',
+  lastsMs: 5 * MINUTE,
+  chasers: { told: 'Your capture meter is lost in the fog.', hides: ['meter'] },
+  meterSpeed: 0.5,
+});
+```
+
+## The parts
+
+| Part | What it does |
+| --- | --- |
+| `title` | The name players see. Always needed |
+| `effect` | What the runner reads before playing it. Always needed |
+| `lastsMs` | How long it works for. Leave it out if it happens at once, or lasts until something is done |
+| `needsStations` | Leaves the card out of games away from Zone 1. Traps always are |
+| `choices` | Things the runner picks first, such as a station. Not for traps |
+| `setUp` | Works out anything the card must remember. Return `{ say: '...' }` to refuse, and the runner keeps the card |
+| `secret` | Keeps what `setUp` returned from the chasers' phones |
+| `meterSpeed` | How fast the capture meter fills. `0.5` is half speed |
+
+What it does to the chasers goes in `chasers`:
+
+| Part | What it does |
+| --- | --- |
+| `told` | What they read while it works. Always needed for a curse |
+| `hides` | `'map'`, `'meter'` or both |
+| `turnsMapOver` | Turns their map upside down |
+| `sees` | Changes the runner's dot. It gets the real one and returns a list of dots to show |
+| `replacesDot` | Set this if `sees` ignores the real dot |
+| `marks` | Places to mark on their map |
+| `until` | Something each chaser must do to be free of it, with an optional button to say it's done |
+
+What it does for the runner goes in `runner`:
+
+| Part | What it does |
+| --- | --- |
+| `told` | What they read while it works |
+| `seesChasers` | Shows the chasers live |
+| `seesTrailMs` | Shows where the chasers went, going back this long |
+| `seesMeter` | Shows the capture meter |
+| `warnsWithinM` | Sounds one alert if a chaser comes this close |
+| `coins` | Coins gained at once |
+| `trainDiscount` | Coins off the next train trip |
+| `emptiesMeter` | Empties the capture meter |
+| `movesFlag` | Moves a flag to the place `setUp` chose |
+
+A card can use any mix of these. One that needs something new, such as changing bus fares, needs a new part added to [`src/kit/card.ts`](../kit/card.ts) and to the game itself.
+
+## Good to know
+
+- **Cards can overlap.** Two curses that change the dot are combined, in the order they were played.
+- **Data must be plain:** numbers, text, lists and simple objects, because it is sent to every phone.
+- **Checks:** `npm test` tries every file here, including new ones, and the site is only published if it passes.
+- **Practice mode** lets the runner take any card for free, which is the quickest way to try a new one.

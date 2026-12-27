@@ -1,0 +1,110 @@
+/** Finds the card files, and works out what they are doing. There are no screens here. */
+import { RULES } from '../settings';
+import type { Place } from '../places';
+import type { Active, CardFile, Deck } from './card';
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export type AnyCard = CardFile<any>;
+
+/** Every file in src/cards. The folder is the deck, and nothing else lists them. */
+const files = import.meta.glob<{ default: AnyCard }>('../cards/*/*.ts', { eager: true });
+const FOLDERS: Record<string, Deck> = { curses: 'curse', traps: 'trap', 'power-ups': 'power-up' };
+export const CARDS: ReadonlyMap<string, { deck: Deck; file: AnyCard }> = new Map(
+  Object.entries(files).flatMap(([path, { default: file }]) => {
+    const [folder, name] = path.split('/').slice(-2);
+    return FOLDERS[folder] ? [[name.replace(/\.ts$/, ''), { deck: FOLDERS[folder], file }] as const] : [];
+  }),
+);
+export const DECKS: { deck: Deck; name: string; price: number }[] = [
+  { deck: 'curse', name: 'Curse', price: RULES.prices.curse },
+  { deck: 'trap', name: 'Trap', price: RULES.prices.trap },
+  { deck: 'power-up', name: 'Power-up', price: RULES.prices.powerUp },
+];
+/** The decks that make sense here. One with no files in its folder is left out. */
+export const decksFor = (stations: boolean): Deck[] => DECKS.map((d) => d.deck).filter((d) => drawCard(d, [], stations, () => 0) !== null);
+export const deckName = (deck: Deck) => DECKS.find((d) => d.deck === deck)!.name;
+
+/** One card in this game, from being bought to being used. */
+export interface Held {
+  key: string;
+  id: string;
+  deck: Deck;
+  state: 'held' | 'set' | 'played' | 'done';
+  /** When it was played, or a trap went off. */
+  playedAt: number;
+  /** The station a trap is set at. */
+  place: Place | null;
+  data: unknown;
+  /** The data, locked for each runner in turn, when the chasers mustn't have it. */
+  locked: string[] | null;
+  /** Who played it. */
+  by: string;
+  /** Chasers who have done what it asked of them. */
+  freed: string[];
+  /** When it last changed. The next change must be later, even if phones' clocks disagree. */
+  changedAt: number;
+}
+
+/** Draws at random. No card repeats until its deck runs out. */
+export function drawCard(deck: Deck, cards: readonly Held[], stations: boolean, random: () => number): string | null {
+  const ids = [...CARDS].filter(([, c]) => c.deck === deck && (stations || (deck !== 'trap' && !c.file.needsStations))).map(([id]) => id);
+  if (!ids.length) return null;
+  const times = (id: string) => cards.filter((c) => c.id === id).length;
+  const least = Math.min(...ids.map(times));
+  const left = ids.filter((id) => times(id) === least);
+  return left[Math.floor(random() * left.length)];
+}
+
+export const inHand = (cards: readonly Held[]) => cards.filter((c) => c.state === 'held' && CARDS.has(c.id));
+export const trapsSet = (cards: readonly Held[]) => cards.filter((c) => c.state === 'set' && CARDS.has(c.id));
+
+/** Cards at work now. Those with no time limit work until something ends them. */
+export function working(cards: readonly Held[], now: number): { held: Held; file: AnyCard; until: number | null }[] {
+  return cards.flatMap((held) => {
+    const file = CARDS.get(held.id)?.file;
+    if (!file || held.state !== 'played') return [];
+    const until = file.lastsMs === undefined ? null : held.playedAt + file.lastsMs;
+    const lasting = until !== null ? now < until : !!file.chasers?.until || file.runner?.trainDiscount !== undefined;
+    return lasting ? [{ held, file, until }] : [];
+  });
+}
+
+/** Numbers that look random, but come out the same on every phone. */
+export function seeded(key: string): () => number {
+  let h = 2166136261;
+  for (const c of key) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+  return () => {
+    h = Math.imul(h ^ (h >>> 15), 2246822507) + 0x9e3779b9;
+    h = Math.imul(h ^ (h >>> 13), 3266489909);
+    return ((h ^ (h >>> 16)) >>> 0) / 2 ** 32;
+  };
+}
+
+/** One card going wrong mustn't stop the game. */
+export function safely<T>(id: string, fallback: T, f: () => T): T {
+  try {
+    return f();
+  } catch (e) {
+    console.error(`The card ${id} went wrong`, e);
+    return fallback;
+  }
+}
+export const wordsOf = (words: string | ((c: Active<unknown>) => string) | undefined, active: Active<unknown>, id: string) =>
+  typeof words === 'function' ? safely(id, '', () => words(active)) : words ?? '';
+
+/** Takes card discounts off train trips: each covers the first one after it was played. */
+export function takeDiscounts(cards: readonly Held[], trips: { at: number; cost: number; off: number }[]) {
+  const inOrder = [...trips].sort((a, b) => a.at - b.at);
+  const used = new Set<object>();
+  const left: Held[] = [];
+  for (const held of [...cards].sort((a, b) => a.playedAt - b.playedAt)) {
+    const amount = held.state === 'played' || held.state === 'done' ? CARDS.get(held.id)?.file.runner?.trainDiscount : undefined;
+    if (!amount) continue;
+    const trip = inOrder.find((t) => t.at >= held.playedAt && !used.has(t));
+    if (!trip) { left.push(held); continue; }
+    used.add(trip);
+    trip.off = Math.min(trip.cost, amount);
+    held.state = 'done';
+  }
+  return left;
+}
