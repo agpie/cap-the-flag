@@ -206,6 +206,8 @@ describe('springing a trap', () => {
   const go = (kind: 'station' | 'anywhere', radiusM: number) => (w: TrapWatch, now: number, lost = false, setAt = 0) =>
     w.touched({ key: 'k', place: angel, at: kind, radiusM, setAt }, now, lost, nearest) !== null;
   const station = go('station', 120), anywhere = go('anywhere', 50);
+  /** A chaser who was well away when the trap was placed. */
+  const arriving = () => { const w = new TrapWatch(); w.feed(at(900, 1)); anywhere(w, 1); return w; };
   /** Moves in a straight line past the middle, and says whether it ever went off, and where. */
   const pass = (touched: typeof station, mps: number, side = 0) => {
     const w = new TrapWatch();
@@ -218,22 +220,24 @@ describe('springing a trap', () => {
   };
 
   it('station: happens on going in, and on waiting beside it', () => {
-    const w = new TrapWatch();
+    const w = arriving();
     w.feed(at(110, 1_000));
     expect(station(w, 20_000, true)).toBe(false);
     expect(station(w, 27_000, true)).toBe(true);
-    expect(go('station', 100)(w, 27_000, true)).toBe(false); // outside a smaller circle
-    const v = new TrapWatch();
+    const small = arriving();
+    small.feed(at(110, 1_000));
+    expect(go('station', 100)(small, 27_000, true)).toBe(false); // outside a smaller circle
+    const v = arriving();
     v.feed(at(20, 1_000));
     expect(station(v, 5_000)).toBe(false);
     expect(station(v, 77_000)).toBe(true);
   });
   it('station: happens on a train trip to or from it', () => {
-    const w = new TrapWatch();
+    const w = arriving();
     w.trip('Oval', angel.name, 1_000, 300_000);
     expect(station(w, 300_001)).toBe(true);
     expect(anywhere(w, 300_001)).toBe(false);
-    const early = new TrapWatch();
+    const early = arriving();
     early.trip(angel.name, 'Oval', 1_000, 300_000);
     expect(station(early, 300_001, false, 100_000)).toBe(false); // left before it was set
   });
@@ -250,15 +254,66 @@ describe('springing a trap', () => {
     expect(pass(anywhere, 1.4, 60)).toBeNull(); // passed 60 m to the side
   });
   it('anywhere: one bad GPS reading is not enough, and it takes 30 seconds to arm', () => {
-    const w = new TrapWatch();
+    const w = arriving();
     w.feed(at(10, 100_000));
     expect(anywhere(w, 101_000)).toBe(false);
     w.feed(at(200, 102_000));
     expect(anywhere(w, 106_000)).toBe(false);
-    const v = new TrapWatch();
+    const v = arriving();
     v.feed(at(10, 100_000));
     expect(anywhere(v, 129_000, false, 100_000)).toBe(false);
     expect(anywhere(v, 134_000, false, 100_000)).toBe(true);
+  });
+});
+
+describe('a trap placed on top of a chaser', () => {
+  const spot = { ...here, name: 'x' };
+  const near = () => 'x';
+  const at = (m: number, t: number) => ({ ...travel(spot, 0, m), at: t });
+  const run = (kind: 'station' | 'anywhere', watch = new TrapWatch()) => {
+    let now = 100_000;
+    return {
+      watch,
+      /** Stays somewhere for a while, and says whether the trap went off. */
+      stay(m: number, seconds: number, lost = false) {
+        for (let i = 0; i < seconds; i++) {
+          now += 1000;
+          if (!lost) watch.feed(at(m, now));
+          if (watch.touched({ key: 'k', place: spot, at: kind, radiusM: 50, setAt: 100_000 }, now, lost && i > 2, near)) return true;
+        }
+        return false;
+      },
+    };
+  };
+  it('ignores them until they have been gone for 30 seconds and come back', () => {
+    for (const kind of ['anywhere', 'station'] as const) {
+      const c = run(kind);
+      expect(c.stay(10, 300)).toBe(false);
+      expect(c.stay(80, 20)).toBe(false);
+      expect(c.stay(10, 200)).toBe(false); // back too soon
+      expect(c.stay(80, 40)).toBe(false);
+      expect(c.stay(10, 90)).toBe(true);
+    }
+  });
+  it('ignores them going into the station they were already at', () => {
+    const c = run('station');
+    expect(c.stay(10, 5)).toBe(false);
+    expect(c.stay(10, 120, true)).toBe(false);
+  });
+  it('remembers this if the page reloads', () => {
+    const c = run('anywhere');
+    c.stay(10, 60);
+    const saved = JSON.parse(JSON.stringify(c.watch.fair));
+    expect(run('anywhere', new TrapWatch(false, saved)).stay(10, 60)).toBe(false);
+    const d = run('anywhere');
+    d.stay(200, 5);
+    // This one walked in while their phone was locked, so it still counts.
+    expect(run('anywhere', new TrapWatch(false, JSON.parse(JSON.stringify(d.watch.fair)))).stay(10, 60)).toBe(true);
+  });
+  it('still catches someone who walks in after it is placed', () => {
+    const c = run('anywhere');
+    expect(c.stay(80, 5)).toBe(false);
+    expect(c.stay(10, 60)).toBe(true);
   });
 });
 

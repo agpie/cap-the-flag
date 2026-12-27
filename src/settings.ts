@@ -90,6 +90,8 @@ export const TRAPS = {
   clearOfStartM: 500,
   /** Traps set anywhere wait this long before they work, so one can't be dropped on a chaser. */
   armMs: 30_000,
+  /** A chaser who was inside the circle when it was placed must be outside this long before it counts for them. */
+  awayMs: 30_000,
   /** Being inside the circle this long rules out a single bad GPS reading. */
   confirmMs: 3_000,
   /** Waiting right beside a station counts as using it. Longer than it takes to walk straight past. */
@@ -103,6 +105,7 @@ export const TRAPS = {
   /** Or after having GPS all this time, longer than trains wait at the end of a line. */
   offTrainAfterMs: 8 * MIN,
   practiceArmMs: 5_000,
+  practiceAwayMs: 10_000,
   practiceBesideMs: 10_000,
   /** A trap that works at once still shows on the map for this long. */
   showForMs: 60_000,
