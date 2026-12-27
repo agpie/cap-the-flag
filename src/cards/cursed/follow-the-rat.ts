@@ -1,8 +1,8 @@
 import { card, compassPoint, MINUTE, openDirection, progressAlong, type LatLng } from '../../kit/card';
 
-const FAR_M = 500;
+const FAR_M = 750;
 /** Close enough, since streets don't run dead straight. */
-const DONE_M = 450;
+const DONE_M = 675;
 
 interface Data { from: LatLng; bearing: number }
 
@@ -10,7 +10,7 @@ export default card<Data>({
   title: 'Follow the rat',
   effect: `A rat picks a random direction. You can’t use any transport until you’ve gone ${FAR_M} m that way.`,
   // It gives up in the end, in case the way is blocked.
-  lastsMs: 30 * MINUTE,
+  lastsMs: 25 * MINUTE,
 
   setUp({ world, runner }) {
     if (!runner) return { say: 'Waiting for a good GPS signal.' };

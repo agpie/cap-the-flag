@@ -93,7 +93,7 @@ check(!/meter|Cat|Dev/.test(await g.run.page.innerText('.panel')), 'the runner i
 
 await move(g.c1, 51.5151);
 await g.c1.page.waitForTimeout(6000);
-check(/within 40 m/.test(await g.c1.page.innerText('#meter-state')), 'one chaser alone cannot fill the meter');
+check(/within 25 m/.test(await g.c1.page.innerText('#meter-state')), 'one chaser alone cannot fill the meter');
 await setVisible(g.run.page, 'hidden');
 await setVisible(g.run.page, 'visible');
 await g.run.page.reload();
@@ -354,8 +354,8 @@ await only('warmer-colder', async () => {
   await has(r, 'challenge', 'You did it', 25_000);
   if (shots) await r.screenshot({ path: `${shots}/won.png` });
   const before = await coinsNow();
-  await press(/^Take 500/);
-  await r.waitForFunction((n) => Number(document.getElementById('coins')!.innerText.replace(/,/g, '')) === n, before + 500, { timeout: 9000 });
+  await press(/^Take 350/);
+  await r.waitForFunction((n) => Number(document.getElementById('coins')!.innerText.replace(/,/g, '')) === n, before + 350, { timeout: 9000 });
   check(true, 'winning pays coins');
 });
 await only('midpoint', async () => {
@@ -367,13 +367,13 @@ await only('midpoint', async () => {
   await r.waitForTimeout(9000);
   await press("I'm at the midpoint");
   await has(r, 'challenge', 'You did it');
-  await press(/^Take 500/);
+  await press(/^Take 850/);
   check(true, 'a button acts on where you are now, not where you started');
 });
 await only('blank-map', async () => {
   await ask('blank-map');
   await r.waitForSelector('.blank-map');
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < 3; i++) {
     await r.mouse.click(120 + i * 15, 150);
     await press('Place it here');
   }

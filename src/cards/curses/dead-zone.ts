@@ -4,8 +4,8 @@ const NEAR_M = 60;
 
 export default card({
   title: 'Dead zone',
-  effect: `The chasers have no map on trains, or within ${NEAR_M} m of a station, for 15 minutes.`,
-  lastsMs: 15 * MINUTE,
+  effect: `The chasers have no map on trains, or within ${NEAR_M} m of a station, for 25 minutes.`,
+  lastsMs: 25 * MINUTE,
   needsStations: true,
   chasers: {
     told: `Your map doesn't work on trains or within ${NEAR_M} m of a station.`,

@@ -1,6 +1,6 @@
 import { average, challenge, distanceM, MINUTE, shuffled, type LatLng, type Place, type Run } from '../kit/challenge';
 
-const LANDMARKS = 4;
+const LANDMARKS = 3;
 const AVERAGE_M = 500;
 /** Only ones most people could picture on a map. */
 const FAMOUS = [
@@ -21,8 +21,8 @@ export function place({ state }: Run<State>, guess: LatLng) {
 export default challenge<State>({
   title: 'Blank map',
   rules: `Place ${LANDMARKS} landmarks on a map with no names. Your average miss must be under ${AVERAGE_M} m.`,
-  reward: 300,
-  limitMs: 4 * MINUTE,
+  reward: 400,
+  limitMs: 10 * MINUTE,
   needsMap: true,
 
   setUp(world) {

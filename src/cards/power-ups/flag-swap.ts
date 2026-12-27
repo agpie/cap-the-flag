@@ -19,7 +19,7 @@ export default card<{ flag: number; place: Place }>({
     }
     const closer = world.landmarks.filter((p) => {
       const d = distanceM(p, runner);
-      return d > 250 && d < far * 0.7 && !p.name.endsWith(' station') && flags.every((f) => distanceM(f.place, p) > 400);
+      return d > 250 && d < far * 0.6 && !p.name.endsWith(' station') && flags.every((f) => distanceM(f.place, p) > 400);
     });
     if (!closer.length) return { say: 'That flag is already about as close as they get.' };
     const { name, lat, lng } = pickOne(closer, world.random);

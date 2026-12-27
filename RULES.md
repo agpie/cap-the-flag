@@ -33,23 +33,21 @@ These are starting values, and playtesting will change them. Numbers for individ
 | Time limit | 2 hours, starting after the head start |
 | Flags | 3 |
 | Exits | One more than the number of chasing pairs |
-| Distance between exits | At least 15 minutes’ travel |
+| Distance between exits | At least 3 km, or as close to that as the map allows |
 | Exit safe zone | 100 m radius |
-| Capture distance | 40 m, or 60 m if GPS is unreliable |
-| Time to fill the capture meter | 10 seconds in total |
+| Capture distance | 25 m, or 50 m if GPS is unreliable |
+| Time to fill the capture meter | 15 seconds in total |
 | Capture meter drain | A quarter of the speed it fills |
 | Starting coins | 1,000 |
-| Starting cards | 1, at random |
+| Starting cards | None |
 | Deep Tube and Elizabeth line fare | 80 coins per timetabled minute |
 | Circle, District, Hammersmith & City and Metropolitan line fare | 50 coins per timetabled minute |
 | DLR and Overground fare | 50 coins per timetabled minute |
 | Bus fare | 35 coins per stop |
 | Debt penalty | 10 seconds off the score per coin overspent |
-| Challenge reward | 300 to 1,000 coins |
+| Challenge reward | 250 to 1,000 coins |
 | Penalty for failing or vetoing a challenge | 5 minutes with no transport and no new challenge |
-| Power-up price | 200 coins |
-| Trap price | 250 coins |
-| Curse price | 350 coins |
+| Card price | 400 coins |
 | Most cards held | 3 |
 | Most traps set at once | 2 |
 
@@ -85,7 +83,7 @@ One run is one game. Play again from a fixed start or from wherever the last gam
 
 ### Flags
 
-Three flags appear on the runner’s map, spread well apart. Collect them in any order by going to each one and taking a photo of the place.
+Three flags appear on the runner’s map, spread well apart. Collect them in any order by going to each one and taking a photo within 25 m of the place.
 
 The chasers get the photo and the count, such as “1 of 3”. They never see where the remaining flags are.
 
@@ -156,20 +154,20 @@ When the runner asks for a challenge, the app starts one at random straight away
 
 | Challenge | How to pass | Coins |
 | --- | --- | --- |
-| Blank map | Place four famous landmarks on a map with no names in 4 minutes, with an average error under 500 m | 300 |
-| Call your shot | Predict how long a walk of at least 500 m will take, then arrive within 10 seconds of your guess with no clock | 400 |
-| Next move | See how far away the nearest chaser is, then predict how far they’ll be in 3 minutes, within 150 m or 20% | 400 |
-| No man’s land | See the map for 10 seconds, then get at least 300 m from every station and 250 m from where you started in 10 minutes, with no map | 700 |
-| Warmer, colder | Get within 25 m of a hidden point about 400 m away in 9 minutes, seeing only the distance | 500 |
-| Perfect loop | Walk a loop of about 600 m and finish within 35 m of your start, with no distance shown. Anything the GPS measures from 480 to 750 m counts | 500 |
-| Minefield | Cross about 400 m in 9 minutes without stepping on a hidden mine, seeing only how many are nearby | 500 |
-| Midpoint | Stand within 200 m of the point equally far from three named places in 12 minutes, without seeing your location | 500 |
-| Hold your ground | Stay inside a 200 m circle for 8 minutes | 500 |
-| Locate the chasers | Guess where the chasers are on the map. One of three guesses must be within 500 m of a chaser. After a wrong guess you’re told how far off you were | 500 |
-| Dead reckoning | Go about 500 m in a set direction with no map, and stop within 60 m of the right spot in 12 minutes | 500 |
-| Lost | Find a landmark 400 to 850 m away in 14 minutes, with no map | 500 |
-| All aboard | Be on a moving train within 8 minutes | 600 |
-| Hideout | Vanish from the chasers’ map for 10 minutes. They see a 300 m circle that you must stay inside. Only comes up when a chaser is within 1 km | 1,000 |
+| Blank map | Place three famous landmarks on a map with no names in 10 minutes, with an average error under 500 m | 400 |
+| Call your shot | Predict how long a walk of at least 400 m will take, then arrive within 10 seconds of your guess with no clock | 250 |
+| Next move | See how far away the nearest chaser is, then predict how far they’ll be in 5 minutes, within 100 m or 10%. Decide within 5 minutes | 400 |
+| No man’s land | See the map for 10 seconds, then get at least 300 m from every station and 250 m from where you started in 15 minutes, with no map | 650 |
+| Warmer, colder | Get within 25 m of a hidden point 200 to 400 m away in 8 minutes, seeing only the distance | 350 |
+| Perfect loop | Walk a loop of about 500 m and finish within 40 m of your start, with no distance shown. Anything the GPS measures from 400 to 600 m counts | 500 |
+| Minefield | Cross 300 to 500 m in 15 minutes without stepping on a hidden mine, seeing only how many are nearby | 450 |
+| Midpoint | Stand within 200 m of the point equally far from three named places in 30 minutes, without seeing your location. It’s 750 m to 1.5 km away | 850 |
+| Hold your ground | Stay within 250 m of where you are for 10 minutes | 500 |
+| Locate the chasers | Guess where the chasers are on the map. One of three guesses must be within 500 m of a chaser. After a wrong guess you’re told how far off you were | 400 |
+| Dead reckoning | Go about 500 m in a set direction with no map, and stop within 50 m of the right spot in 15 minutes | 350 |
+| Lost | Get within 25 m of a landmark 400 to 800 m away in 20 minutes, with no map | 700 |
+| All aboard | Be on a moving train within 10 minutes | 500 |
+| Hideout | Vanish from the chasers’ map for 12 minutes. They see a circle 200 m in radius that you must stay inside. Only comes up when a chaser is within 1.5 km | 900 |
 
 Locate the chasers, Next move and Hideout only come up once the head start is over.
 
@@ -179,18 +177,18 @@ Some draws offer coins in return for a handicap. The runner can accept, and is p
 
 | Handicap | What it does | Coins |
 | --- | --- | --- |
-| Follow the rat | No transport until you’ve gone 500 m in a random direction, or 30 minutes have passed | 500 |
-| Follow the pigeon | No trains until you’ve gone 2 km in a random direction, or an hour has passed. Buses are fine | 700 |
+| Follow the rat | No transport until you’ve gone 750 m in a random direction, or 25 minutes have passed | 500 |
+| Follow the pigeon | No trains until you’ve gone 2 km in a random direction, or 40 minutes have passed. Buses are fine | 850 |
 | Short names | The next station you get off at must have 8 letters or fewer in its name | 600 |
 | Dead phone | No map or prices for 15 minutes. You can still see your coins | 700 |
 | Triple penalty | Failing or vetoing costs three times as long for the rest of the game | 800 |
-| Price rise | Trains cost 80 coins a minute and buses 80 a stop for the rest of the game | 800 |
+| Price rise | Trains cost 80 coins a minute and buses 80 a stop for the rest of the game | 1,000 |
 
 ## Curses, traps and power-ups
 
-The runner can buy a card at any time unless they are in debt or already hold the maximum. They choose a deck, curse, trap or power-up, then draw at random. Every card in a deck costs the same. No card repeats until its deck runs out.
+The runner can buy a card at any time unless they are in debt or already hold the maximum. Curses, traps and power-ups are all in one deck and every card costs 400 coins. No card repeats until the deck runs out.
 
-Chasers are told that a card was bought, but not which deck it came from.
+Chasers are told that a card was bought, but not which kind.
 
 ### Curses
 
@@ -198,17 +196,17 @@ Curses affect every chaser. They can be played back to back or at the same time.
 
 | Curse | Effect on the chasers |
 | --- | --- |
-| Blackout | No map for 4 minutes |
-| Blur | The runner’s dot becomes a circle 500 m wide for 8 minutes |
+| Blackout | No map for 5 minutes |
+| Blur | The runner’s dot becomes a circle 800 m wide for 10 minutes. The runner can be anywhere inside it, and it only moves every 2 minutes |
 | Echo | The runner’s location shows 3 minutes late for 8 minutes |
-| Decoy | A second dot appears for 8 minutes |
-| Detour | They must walk to a point 300 m away to get the map back, or wait 15 minutes |
-| U-turn | Their next bus or train must take them further from the runner than where they got on. It ends after 20 minutes if they don’t take one |
-| Odd buses | Only odd-numbered buses for 15 minutes. Trains are fine |
+| Detour | They must walk to a point 500 m away to get the map back, or wait 25 minutes |
+| U-turn | Their next bus or train must take them further from the runner than where they got on. It ends after 25 minutes if they don’t take one |
+| Odd buses | No trains, and only odd-numbered buses, for 45 minutes |
+| Even buses | No trains, and only even-numbered buses, for 45 minutes |
 | Local lines | Only train lines that go through the station nearest to them when it’s played, for 30 minutes. Buses are fine |
-| Dead zone | No map on trains or within 60 m of a station for 15 minutes |
+| Dead zone | No map on trains or within 60 m of a station for 25 minutes |
 
-Blackout, Blur, Echo and Decoy also hide the capture meter, but it still works. U-turn, Odd buses and Local lines rely on trust.
+Blackout, Blur and Echo also hide the capture meter, but it still works. U-turn, Odd buses, Even buses and Local lines rely on trust. Odd buses and Even buses can’t be active at the same time.
 
 ### Traps
 
@@ -231,33 +229,33 @@ Set traps are pins on the runner’s map. When one goes off, a pin shows both si
 
 | Trap | Where | Circle | Effect |
 | --- | --- | --- | --- |
-| Pickpocket | Anywhere | 50 m | The runner gains 400 coins |
-| False trail | Anywhere | 50 m | The runner’s dot is replaced by a fake that heads the wrong way for 4 minutes |
-| Upside down | Anywhere | 75 m | The chasers’ map is flipped for 10 minutes |
-| Slippery | Anywhere | 100 m | The capture meter fills at half speed for 15 minutes |
-| Detonator | Anywhere | 100 m | The runner sets it off by hand. If a chaser is inside, they lose their map for 5 minutes and the runner sees them. If not, it’s wasted |
-| Vampire | Anywhere | 150 m | The runner earns 100 coins for every minute a chaser is inside, until it has paid 600 |
-| Tail | Stations | 120 m | The runner sees the chasers live for 10 minutes |
-| Rail replacement | Stations | 120 m | The chasers can’t take a train until they have ridden a bus for at least three stops |
-| Surface only | Stations | 150 m | The chasers can’t use trains for 10 minutes |
-| Signal failure | Stations | 180 m | Each train trip the chasers take can be two stops at most for 15 minutes |
+| Pickpocket | Anywhere | 100 m | The runner gains 600 coins |
+| Upside down | Anywhere | 120 m | The chasers’ map is flipped for 10 minutes |
+| Slippery | Anywhere | 100 m | The capture meter fills at a quarter of its speed for 15 minutes |
+| Detonator | Anywhere | 150 m | The runner sets it off by hand. If a chaser is inside, they lose their map for 5 minutes and the runner sees them. If not, it’s wasted |
+| Vampire | Anywhere | 200 m | The runner earns 100 coins for every minute a chaser is inside, until it has paid 1,000 |
+| Tail | Stations | 100 m | The runner sees the chasers live for 10 minutes |
+| Rail replacement | Stations | 100 m | The chasers can’t take a train until they have ridden a bus for at least five stops |
+| Surface only | Stations | 100 m | The chasers can’t use trains for 20 minutes |
+| Signal failure | Stations | 150 m | Each train trip the chasers take can be one stop at most for 30 minutes |
 
-False trail and Detonator also hide the capture meter, but it still works. Rail replacement, Surface only and Signal failure rely partly on trust.
+Detonator also hides the capture meter, but it still works. Rail replacement, Surface only and Signal failure rely partly on trust.
 
 ### Power-ups
 
-Power-ups can be played at any time, including during the final escape. Chasers aren’t told when one is used.
+Power-ups can be played at any time, including during the final escape, when the deck only gives power-ups. Chasers aren’t told when one is used.
 
 | Power-up | Effect for the runner |
 | --- | --- |
 | Spyglass | See the chasers live for 3 minutes |
 | Footprints | See the chasers’ route over the last 15 minutes. It stays on the map for 5 minutes |
-| Early warning | Get one alert if chasers come within 200 m in the next 20 minutes |
-| Free ride | The next train trip costs up to 400 coins less |
+| Early warning | Get one alert if chasers come within 250 m in the next 20 minutes |
+| Free ride | The next train trip costs up to 750 coins less |
 | Flag swap | Replace one uncollected flag with a closer one |
 | Double up | The next challenge pays double, and its penalty is doubled too |
 | Duplicate | Becomes a copy of another card in your hand |
-| Swap | Throw away another card and get two random ones from any deck |
+| Swap | Throw away another card and get two random ones |
+| Deep pockets | Hold one more card for the rest of the game |
 
 ## Safety and fair play
 

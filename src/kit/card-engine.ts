@@ -20,14 +20,15 @@ export const CARDS: ReadonlyMap<string, { deck: Deck; file: AnyCard }> = new Map
   ...[...CHALLENGES].flatMap(([id, c]) => (c.chasers
     ? [[duringId(id), { deck: 'event' as Deck, file: { title: c.title, effect: c.rules, lastsMs: c.limitMs, forever: c.limitMs === undefined, chasers: c.chasers } }] as const] : [])),
 ]);
-export const DECKS: { deck: Deck; name: string; price: number }[] = [
-  { deck: 'curse', name: 'Curse', price: RULES.prices.curse },
-  { deck: 'trap', name: 'Trap', price: RULES.prices.trap },
-  { deck: 'power-up', name: 'Power-up', price: RULES.prices.powerUp },
-];
-/** The decks that make sense here. One with no files in its folder is left out. */
-export const decksFor = (stations: boolean): Deck[] => DECKS.map((d) => d.deck).filter((d) => drawCard(d, [], stations, () => 0) !== null);
-export const deckName = (deck: Deck) => DECKS.find((d) => d.deck === deck)?.name ?? 'Cursed';
+/** The three kinds of card. They are all in one deck and cost the same. */
+const KINDS: Partial<Record<Deck, string>> = { curse: 'Curse', trap: 'Trap', 'power-up': 'Power-up' };
+export const isDrawn = (deck: Deck) => deck in KINDS;
+export const deckName = (deck: Deck) => KINDS[deck] ?? 'Cursed';
+/** Whether a card makes sense here. */
+export const worksHere = (id: string, stations: boolean) => {
+  const file = CARDS.get(id)?.file;
+  return !!file && (stations || (file.trap?.at !== 'station' && !file.needsStations));
+};
 
 /** One card in this game, from being bought to being used. */
 export interface Held {
@@ -58,9 +59,12 @@ export interface Held {
   changedAt: number;
 }
 
-/** Draws at random. No card repeats until its deck runs out. */
-export function drawCard(deck: Deck, cards: readonly Held[], stations: boolean, random: () => number): string | null {
-  const ids = [...CARDS].filter(([, c]) => c.deck === deck && (stations || (c.file.trap?.at !== 'station' && !c.file.needsStations))).map(([id]) => id);
+/**
+ * Draws at random. No card repeats until the deck runs out. Once the runner has
+ * every flag, only power-ups can still be used, so only those are drawn.
+ */
+export function drawCard(cards: readonly Held[], stations: boolean, random: () => number, escaping = false): string | null {
+  const ids = [...CARDS].filter(([id, c]) => (escaping ? c.deck === 'power-up' : isDrawn(c.deck)) && worksHere(id, stations)).map(([id]) => id);
   if (!ids.length) return null;
   const times = (id: string) => cards.filter((c) => c.id === id).length;
   const least = Math.min(...ids.map(times));
@@ -68,7 +72,14 @@ export function drawCard(deck: Deck, cards: readonly Held[], stations: boolean, 
   return left[Math.floor(random() * left.length)];
 }
 
-export const inHand = (cards: readonly Held[]) => cards.filter((c) => c.state === 'held' && CARDS.has(c.id) && DECKS.some((d) => d.deck === c.deck));
+export const inHand = (cards: readonly Held[]) => cards.filter((c) => c.state === 'held' && CARDS.has(c.id) && isDrawn(c.deck));
+/** How many cards the runner can hold right now. */
+export const handSize = (cards: readonly Held[], now: number) => working(cards, now).reduce<number>((n, w) => n + (w.file.runner?.extraCards ?? 0), RULES.maxCardsHeld);
+/** The card already at work that stops this one being played, if any. */
+export const clash = (id: string, cards: readonly Held[], now: number) => {
+  const word = CARDS.get(id)?.file.oneAtATime;
+  return word ? working(cards, now).find((w) => w.file.oneAtATime === word)?.file.title ?? null : null;
+};
 export const trapsSet = (cards: readonly Held[]) => cards.filter((c) => c.state === 'set' && CARDS.has(c.id));
 
 /** Cards at work now. Those with no time limit work until something ends them. */

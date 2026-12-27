@@ -2,7 +2,7 @@ import { card } from '../../kit/card';
 
 export default card<{ drop: string[]; take: string[] }>({
   title: 'Swap',
-  effect: 'Throw away another card, and get two random ones from any deck.',
+  effect: 'Throw away another card, and get two random ones.',
   secret: true,
   choices: ({ hand }) => [{ label: 'Card to throw away', options: hand.map((c) => ({ label: c.title, value: c.key })) }],
   setUp({ hand, chosen, draw }) {

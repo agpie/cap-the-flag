@@ -1,7 +1,7 @@
 import { challenge, distanceM, MINUTE, SECOND, type LatLng } from '../kit/challenge';
 
-const RADIUS_M = 200;
-const LIMIT_MS = 8 * MINUTE;
+const RADIUS_M = 250;
+const LIMIT_MS = 10 * MINUTE;
 const GRACE_MS = 15 * SECOND;
 
 interface State { centre: LatLng; outSince: number | null }

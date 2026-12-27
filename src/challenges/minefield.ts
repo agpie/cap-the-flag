@@ -1,9 +1,9 @@
 import { bearingDeg, challenge, closeEnough, distanceM, MINUTE, somewhere, travel, type LatLng, type Place } from '../kit/challenge';
 
-const NEAR_M = 330;
-const FAR_M = 470;
+const NEAR_M = 300;
+const FAR_M = 500;
 const MINES = 9;
-const BLAST_M = 15;
+const BLAST_M = 20;
 const SENSE_M = 60;
 const ARRIVE_M = 25;
 
@@ -12,8 +12,8 @@ interface State { target: Place; arriveM: number; mines: LatLng[]; near: number;
 export default challenge<State>({
   title: 'Minefield',
   rules: `Cross to the marked spot without stepping on one of ${MINES} hidden mines. You'll only be told how many are within ${SENSE_M} m.`,
-  reward: 500,
-  limitMs: 9 * MINUTE,
+  reward: 450,
+  limitMs: 15 * MINUTE,
 
   setUp(world) {
     const { at, random } = world;

@@ -1,8 +1,8 @@
 import { bearingDeg, challenge, compassPoint, distanceM, MINUTE, somewhere, type LatLng, type Run } from '../kit/challenge';
 
-const NEAR_M = 420;
-const FAR_M = 580;
-const WITHIN_M = 60;
+const NEAR_M = 400;
+const FAR_M = 600;
+const WITHIN_M = 50;
 
 interface State { target: LatLng; metres: number; bearing: number; missedBy: number | null }
 
@@ -15,8 +15,8 @@ export function claim({ state, at }: Run<State>) {
 export default challenge<State>({
   title: 'Dead reckoning',
   rules: `Go a set distance in a set direction with no map, and stop within ${WITHIN_M} m of the right spot. The distance is in a straight line, and you get one try.`,
-  reward: 500,
-  limitMs: 12 * MINUTE,
+  reward: 350,
+  limitMs: 15 * MINUTE,
   hides: ['map'],
 
   setUp(world) {

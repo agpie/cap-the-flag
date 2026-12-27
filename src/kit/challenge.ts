@@ -3,10 +3,10 @@
  * challenge, and src/challenges/README.md explains how to write one.
  */
 import { bearingDeg, distanceM, travel, type LatLng } from '../geo';
-import type { Place } from '../places';
+import { upTo, type Place } from '../places';
 import type { CardFile } from './card';
 
-export { bearingDeg, distanceM, travel, type LatLng, type Place };
+export { bearingDeg, distanceM, travel, upTo, type LatLng, type Place };
 export const SECOND = 1_000;
 export const MINUTE = 60_000;
 

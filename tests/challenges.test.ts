@@ -136,7 +136,7 @@ describe('winning and losing', () => {
     const g = make();
     const end = walk(g, here, g.s.target, 0);
     expect(end.o).toBe('won');
-    expect(end.now).toBeLessThan(9 * 60_000 * 0.75);
+    expect(end.now).toBeLessThan(8 * 60_000 * 0.75);
   });
   about('perfect-loop', 'judged on distance, back at the start', (file, make) => {
     const loop = (side: number) => {
@@ -184,10 +184,10 @@ describe('winning and losing', () => {
     const go = (off: number) => { const g = make(); return g.s.places.map((p: LatLng) => file.place(g.run(here, 1), travel(p, 80, off))).at(-1); };
     expect([go(490), go(510)]).toEqual(['won', 'lost']);
   });
-  about('hold-your-ground', 'stay in for 8 minutes, with time to get back', (_, make) => {
-    const g = make(), edge = travel(here, 0, 190), out = travel(here, 0, 230);
-    for (let t = 0; t <= 480_000; t += 1000) expect(g.tick(edge, t)).toBeNull();
-    expect(g.tick(edge, 481_000)).toBe('won');
+  about('hold-your-ground', 'stay in for 10 minutes, with time to get back', (_, make) => {
+    const g = make(), edge = travel(here, 0, 240), out = travel(here, 0, 280);
+    for (let t = 0; t <= 600_000; t += 1000) expect(g.tick(edge, t)).toBeNull();
+    expect(g.tick(edge, 601_000)).toBe('won');
     const d = make();
     d.tick(out, 1_000);
     expect(d.tick(null, 60_000)).toBeNull();
@@ -200,10 +200,10 @@ describe('winning and losing', () => {
     for (let i = 0; i < 50; i++) expect(distanceM(make().s.centre, here)).toBeLessThan(200);
     expect(start('hideout', { ...world(here), chasers: [] })).toBeNull();
     const chaser = (m: number) => ({ ...world(here), chasers: [{ ...travel(here, 0, m), at: 0 }] });
-    expect([start('hideout', chaser(950)), start('hideout', chaser(1_050))].map(Boolean)).toEqual([true, false]);
+    expect([start('hideout', chaser(1_450)), start('hideout', chaser(1_550))].map(Boolean)).toEqual([true, false]);
     const g = make();
-    expect(g.tick(g.s.centre, 601_000)).toBe('won');
-    const d = make(), out = travel(d.s.centre, 0, 340);
+    expect(g.tick(g.s.centre, 721_000)).toBe('won');
+    const d = make(), out = travel(d.s.centre, 0, 240);
     d.tick(out, 1_000);
     expect(d.tick(out, 17_000)).toBe('lost');
   });
@@ -217,29 +217,31 @@ describe('winning and losing', () => {
     expect(d.s.missed[0]).toBeCloseTo(900, -1);
     expect(start('locate-the-chasers', { ...world(here, 500_000), chasers: [{ ...here, at: 0 }] })).toBeNull();
   });
-  about('next-move', 'judged 3 minutes later, and waits for chasers underground', (file, make) => {
+  about('next-move', 'judged 5 minutes later, and waits for chasers underground', (file, make) => {
     const at = (m: number, now: number) => ({ chasers: [{ ...travel(here, 90, m), at: now }] });
-    const play = (guess: number, real: number) => { const g = make(); file.predict(g.run(here, 0), guess); expect(g.tick(here, 179_000, at(real, 179_000))).toBeNull(); return g.tick(here, 181_000, at(real, 181_000)); };
-    expect([play(1000, 1100), play(1000, 1300), play(5000, 5900), play(5000, 6500)]).toEqual(['won', 'lost', 'won', 'lost']);
+    const play = (guess: number, real: number) => { const g = make(); file.predict(g.run(here, 0), guess); expect(g.tick(here, 299_000, at(real, 299_000))).toBeNull(); return g.tick(here, 301_000, at(real, 301_000)); };
+    expect([play(1000, 1090), play(1000, 1200), play(5000, 5500), play(5000, 5700)]).toEqual(['won', 'lost', 'won', 'lost']);
     const g = make();
     expect(file.predict(g.run(here, 0), NaN)).toHaveProperty('say');
     file.predict(g.run(here, 0), 1000);
-    expect(g.tick(here, 181_000, at(1000, 60_000))).toBeNull();
-    expect(g.tick(here, 240_000, at(1000, 239_000))).toBe('won');
+    expect(g.tick(here, 301_000, at(1000, 60_000))).toBeNull();
+    expect(g.tick(here, 340_000, at(1000, 339_000))).toBe('won');
+    // Waiting for the clock to run down mustn't win.
+    expect(make().tick(here, 301_000)).toBe('lost');
   });
-  about('dead-reckoning', 'one try, within 60 m', (file, make) => {
+  about('dead-reckoning', 'one try, within 50 m', (file, make) => {
     const g = make();
     expect(distanceM(here, g.s.target)).toBeGreaterThan(290);
     expect(distanceM(travel(here, g.s.bearing, g.s.metres), g.s.target)).toBeLessThan(10);
     expect(file.claim(g.run(null, 1))).toHaveProperty('say');
-    expect(file.claim(g.run(travel(g.s.target, 0, 55), 1))).toBe('won');
-    expect(file.claim(g.run(travel(g.s.target, 0, 65), 1))).toBe('lost');
+    expect(file.claim(g.run(travel(g.s.target, 0, 45), 1))).toBe('won');
+    expect(file.claim(g.run(travel(g.s.target, 0, 55), 1))).toBe('lost');
   });
   about('lost', 'reaching the landmark wins, with time to spare', (_, make) => {
     const g = make();
     const end = walk(g, here, g.s.target, 0);
     expect(end.o).toBe('won');
-    expect(end.now).toBeLessThan(14 * 60_000 * 0.75);
+    expect(end.now).toBeLessThan(20 * 60_000 * 0.75);
   });
   about('no-mans-land', 'memorise, then get clear of stations and of the start', (file, make) => {
     const g = make();
@@ -263,7 +265,7 @@ describe('winning and losing', () => {
     };
     expect(play(400_000, 1_200_000, true)).toEqual(['won', true]);
     expect(play(400_000, 1_200_000, false)).toEqual(['lost', true]); // went in, but never travelled
-    expect(play(530_000, 1_200_000, true)).toEqual(['lost', false]); // went in too late
+    expect(play(650_000, 1_200_000, true)).toEqual(['lost', false]); // went in too late
     const g = make();
     expect(g.tick(here, 300_000, { mode: 'train' })).toBe('won');
     expect(start('all-aboard', { ...world(here), canRide: false })).toBeNull();

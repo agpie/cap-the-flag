@@ -1,12 +1,12 @@
 # Cards
 
-Each `.ts` file in these folders is one card. The folder is its deck: [`curses`](curses), [`traps`](traps) or [`power-ups`](power-ups). The [`cursed`](cursed) folder is for handicaps, which are offered as challenges and pay the runner's `coins` when accepted. Nothing else lists them, so:
+Each `.ts` file in these folders is one card. The folder says what kind it is: [`curses`](curses), [`traps`](traps) or [`power-ups`](power-ups). The [`cursed`](cursed) folder is for handicaps, which are offered as challenges and pay the runner's `coins` when accepted. Nothing else lists them, so:
 
 - **To remove a card**, delete its file.
 - **To add one**, create a new file in the right folder. The name must be unique across all of them.
-- **To move one to another deck**, move its file.
+- **To change what kind it is**, move its file.
 
-The game picks up the change the next time the site is published. Every card in a deck costs the same, so prices are in `src/settings.ts`. If you've changed the decks, update the tables in [RULES.md](../../RULES.md) too.
+The game picks up the change the next time the site is published. Curses, traps and power-ups are drawn from one deck and cost the same, so the price is in `src/settings.ts`. If you've changed the cards, update the tables in [RULES.md](../../RULES.md) too.
 
 ## A complete example
 
@@ -34,6 +34,7 @@ export default card({
 | `lastsMs` | How long it works for. Leave it out if it happens at once, or lasts until something is done |
 | `needsStations` | Leaves the card out of games away from Zone 1. Not needed for traps |
 | `trap` | Traps only, and always needed. For example, `{ at: 'anywhere', radiusM: 50 }`. Use `at: 'station'` for one that can only be placed at stations. The radius can be 30 to 300 m. Add `manual: true` if the runner sets it off by hand |
+| `oneAtATime` | Any word, such as `'buses'`. Two cards with the same word can't work at the same time |
 | `choices` | Things the runner picks first, such as a station. Not for traps |
 | `setUp` | Works out anything the card must remember. Return `{ say: '...' }` to refuse, and the runner keeps the card |
 | `secret` | Keeps what `setUp` returned from the chasers' phones |
@@ -48,6 +49,7 @@ What it does to the chasers goes in `chasers`:
 | `turnsMapOver` | Turns their map upside down |
 | `sees` | Changes the runner's dot. It gets the real one and returns a list of dots to show |
 | `replacesDot` | Set this if `sees` ignores the real dot |
+| `freshEveryMs` | Their map only shows where the runner was at the last of these, counted from when it was played |
 | `marks` | Places to mark on their map |
 | `until` | Something each chaser must do to be free of it, with an optional button to say it's done |
 
@@ -60,6 +62,7 @@ What it does for the runner goes in `runner`:
 | `seesTrailMs` | Shows where the chasers went, going back this long |
 | `seesMeter` | Shows the capture meter |
 | `warnsWithinM` | Sounds one alert if a chaser comes this close |
+| `extraCards` | Room for this many more cards |
 | `coins` | Coins gained at once |
 | `trainDiscount` | Coins off the next train trip |
 | `emptiesMeter` | Empties the capture meter |
