@@ -3,24 +3,26 @@
  *
  * Trains: the phone loses GPS near one station and finds it near another,
  * too far away to have walked. Buses: it moves faster than walking along the
- * stops of a route. Long trips may be spotted in parts, which cost the same.
+ * stops of a route, including when it is stuck in traffic. Long trips may be spotted in parts, which cost the same.
  */
 import { distanceM, type LatLng } from './geo';
 import type { Fix } from './net/room';
 import { RULES, TRACKING, TRANSPORT as T } from './settings';
-import type { Network } from './transport';
+import type { BusRide, Network } from './transport';
 
 export interface Trip { id: string; mode: 'train' | 'bus'; label: string; cost: number; at: number }
 
-interface Ride { id: string; path: Fix[]; fastAt: number; fastCount: number; stops: number }
+interface Ride { id: string; path: Fix[]; fastAt: number; fastCount: number; stops: number; bus: BusRide | null }
+/** A bus ride that ended, in case the bus was only stuck in traffic. */
+interface LastBus { id: string; bus: number; route: string; to: number; stops: number; fix: Fix }
 
-export interface SpotterState { recent: Fix[]; ride: Ride | null }
+export interface SpotterState { recent: Fix[]; ride: Ride | null; lastBus: LastBus | null }
 
 export class TripSpotter {
   state: SpotterState;
 
   constructor(private net: Network, private onTrip: (t: Trip) => void, saved?: SpotterState | null) {
-    this.state = saved ?? { recent: [], ride: null };
+    this.state = saved ?? { recent: [], ride: null, lastBus: null };
   }
 
   /** On a bus right now, as far as we can tell. */
@@ -43,14 +45,18 @@ export class TripSpotter {
         return;
       }
     }
+    if (fix.acc > T.busAccuracyM) return;
     s.recent.push(fix);
     while (s.recent.length > 2 && fix.at - s.recent[1].at >= T.speedOverS * 1000) s.recent.shift();
 
     const first = s.recent[0];
     const span = (fix.at - first.at) / 1000;
-    const fast = span >= T.speedOverS * 0.6 && distanceM(first, fix) / span > T.vehicleMps;
+    const far = distanceM(first, fix);
+    // A phone between tall buildings can jump 100 metres while standing still.
+    const jump = Math.max(...s.recent.slice(1).map((f, i) => distanceM(s.recent[i], f)));
+    const fast = span >= T.speedOverS * 0.6 && far / span > T.vehicleMps && jump < far * T.jumpShare;
     if (fast && !s.ride) {
-      s.ride = { id: String(first.at), path: [...s.recent], fastAt: fix.at, fastCount: s.recent.length, stops: 0 };
+      s.ride = { id: String(first.at), path: [...s.recent], fastAt: fix.at, fastCount: s.recent.length, stops: 0, bus: null };
     } else if (s.ride) {
       s.ride.path.push(fix);
       if (fast) { s.ride.fastAt = fix.at; s.ride.fastCount = s.ride.path.length; }
@@ -64,15 +70,36 @@ export class TripSpotter {
     const bus = this.net.matchBus(ride.path.slice(0, ride.fastCount));
     if (!bus || bus.stops <= ride.stops) return;
     ride.stops = bus.stops;
+    ride.bus = bus;
+    // The same bus, moving again after a jam: add to the first trip instead.
+    const before = this.state.lastBus;
+    const joined = before && this.wasStuck(before, bus, ride) ? before : null;
+    const stops = joined ? joined.stops + bus.to - joined.to : bus.stops;
+    const id = joined?.id ?? ride.id;
     this.onTrip({
-      id: `bus${ride.id}`, mode: 'bus', at: Number(ride.id), cost: bus.stops * RULES.fares.busPerStop,
-      label: `Bus ${bus.route}, ${bus.stops} ${bus.stops === 1 ? 'stop' : 'stops'}`,
+      id: `bus${id}`, mode: 'bus', at: Number(id), cost: stops * RULES.fares.busPerStop,
+      label: `Bus ${joined?.route ?? bus.route}, ${stops} ${stops === 1 ? 'stop' : 'stops'}`,
     });
+  }
+
+  private wasStuck(before: LastBus, now: BusRide, ride: Ride): boolean {
+    const seconds = (ride.path[0].at - before.fix.at) / 1000;
+    const metres = distanceM(before.fix, ride.path[0]);
+    return before.bus === now.bus && now.from >= before.to - 1 && now.to > before.to &&
+      seconds <= T.jamUpToS && metres / seconds < T.jamMps;
   }
 
   private endRide() {
     const ride = this.state.ride;
     this.state.ride = null;
+    if (ride?.bus) {
+      const before = this.state.lastBus;
+      const joined = before && this.wasStuck(before, ride.bus, ride) ? before : null;
+      this.state.lastBus = {
+        id: joined?.id ?? ride.id, bus: ride.bus.bus, route: joined?.route ?? ride.bus.route, to: ride.bus.to,
+        stops: joined ? joined.stops + ride.bus.to - joined.to : ride.bus.stops, fix: ride.path[ride.fastCount - 1],
+      };
+    }
     // Some trains stay above ground and never lose GPS.
     if (ride && !ride.stops) this.train(ride.path[0], ride.path[ride.fastCount - 1]);
   }

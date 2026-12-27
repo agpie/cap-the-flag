@@ -33,6 +33,10 @@ export interface Game extends Setup {
   /** Everyone sees these once the third flag is collected. */
   exits: Place[] | null;
   money: Entry[];
+  /** Which runner is doing a challenge, and since when. */
+  challenger: { id: string; since: number } | null;
+  /** No transport or new challenges until this time, after failing or vetoing one. */
+  penaltyUntil: number;
 }
 
 /** One line in the runner's accounts. */
@@ -97,7 +101,7 @@ export function scoreOf(g: Game, now: number): number {
 function timeOf({ at, body }: Message): number {
   if (body.type === 'start') return body.setup.startedAt;
   if (body.type === 'caught' || body.type === 'escaped' || body.type === 'flag' || body.type === 'exits') return body.at;
-  if (body.type === 'trip') return body.sent;
+  if (body.type === 'trip' || body.type === 'challenge') return body.sent;
   if (body.type === 'earn' || body.type === 'stray') return body.at;
   return at + 999;
 }
@@ -113,7 +117,7 @@ export function replay(messages: readonly Message[]): { people: Map<string, Pers
       people.delete(from);
     } else if (body.type === 'start') {
       // Two people can press start together. The first one counts.
-      if (!game || endOf(game, body.setup.startedAt)) game = { ...body.setup, id, end: null, cancelVotes: [], flags: [], exits: null, money: [] };
+      if (!game || endOf(game, body.setup.startedAt)) game = { ...body.setup, id, end: null, cancelVotes: [], flags: [], exits: null, money: [], challenger: null, penaltyUntil: 0 };
     } else if (body.type === 'flag' || body.type === 'exits' || body.type === 'escaped' || body.type === 'caught') {
       if (game?.id !== body.game || !game.runners.includes(from)) continue;
       if (body.at >= clockEnd(game) || body.at < game.startedAt || game.end) continue;
@@ -121,6 +125,11 @@ export function replay(messages: readonly Message[]): { people: Map<string, Pers
       else if (body.type === 'escaped') { if (game.exits) game.end = { how: 'escaped', at: body.at }; }
       else if (body.type === 'exits') { if (game.flags.length >= RULES.flags) game.exits ??= body.exits; }
       else if (body.flag < RULES.flags && !game.flags.includes(body.flag)) game.flags.push(body.flag);
+    } else if (body.type === 'challenge') {
+      if (game?.id !== body.game || !game.runners.includes(from)) continue;
+      if (body.busy) game.challenger = { id: from, since: body.sent };
+      else if (game.challenger?.id === from) game.challenger = null;
+      game.penaltyUntil = Math.max(game.penaltyUntil, body.penaltyUntil);
     } else if (body.type === 'trip' || body.type === 'earn' || body.type === 'stray') {
       if (game?.id !== body.game || !game.runners.includes(from) || body.at < game.startedAt) continue;
       if (body.at > (game.end?.at ?? clockEnd(game))) continue;

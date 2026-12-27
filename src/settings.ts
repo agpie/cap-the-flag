@@ -84,6 +84,23 @@ export const TRACKING = {
   maxAccuracyM: 50,
 } as const;
 
+/** Pass marks. `hard` is the double-or-nothing version. Distances in metres. */
+export const CHALLENGES = {
+  /** Outside London the spot may be in a garden, so getting near is enough. */
+  looseM: 45,
+  blankMap: { reward: 300, landmarks: 8, averageM: 300, hardAverageM: 200, limitMs: 6 * MIN },
+  bearing: { reward: 300, landmarks: 5, averageDeg: 15, hardAverageDeg: 9, limitMs: 5 * MIN },
+  callShot: { reward: 400, nearM: 500, farM: 800, arriveM: 40, withinMs: 10_000, hardWithinMs: 5_000, limitMs: 20 * MIN },
+  warmer: { reward: 500, nearM: 330, farM: 470, foundM: 25, limitMs: 9 * MIN, hardEveryMs: 15_000 },
+  /** GPS reads a 600 m walk as anything from about 550 to 750 m, so the margin is wide. */
+  loop: { reward: 500, targetM: 600, minM: 480, maxM: 750, hardMinM: 540, hardMaxM: 690, homeM: 35, stepM: 20, limitMs: 15 * MIN },
+  mines: { reward: 500, nearM: 330, farM: 470, mines: 9, hardMines: 14, blastM: 15, senseM: 60, arriveM: 25, limitMs: 9 * MIN },
+  circle: { reward: 500, startM: 90, endM: 40, hardStartM: 70, hardEndM: 30, speedMps: 0.5, graceMs: 12_000, limitMs: 8 * MIN },
+  midpoint: { reward: 500, nearM: 130, farM: 480, foundM: 40, hardFoundM: 25, limitMs: 10 * MIN },
+  zone: { perPuzzle: 100, most: 10, least: 2, zoneM: 80, limitMs: 8 * MIN, wrongMs: 8_000 },
+  higher: { perAnswer: 100, most: 10, least: 2, answerMs: 12_000 },
+} as const;
+
 /** How trips are spotted, and how the fare map works. */
 export const TRANSPORT = {
   /** The map's edge is this far outside the outermost stations. */
@@ -105,9 +122,16 @@ export const TRANSPORT = {
   vehicleMps: 3.5,
   /** Faster than any bus: the phone must have been out of touch. */
   impossibleMps: 30,
+  /** Readings worse than this aren't used to spot buses. */
+  busAccuracyM: 35,
   speedOverS: 30,
   /** Slow for this long means they have got off. */
   rideEndsAfterS: 120,
+  /** One reading can't make up more of a stretch than this, or it's a GPS jump. */
+  jumpShare: 0.4,
+  /** Back up to speed on the same bus within this long, and slower than anyone walks in between, means it was stuck in traffic. */
+  jamUpToS: 900,
+  jamMps: 1,
 } as const;
 
 /** How the app talks to other phones. */

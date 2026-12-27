@@ -158,16 +158,16 @@ When the runner asks for a challenge, the app gives them one at random and check
 
 | Challenge | How to pass | Coins |
 | --- | --- | --- |
-| Blank map | Place eight landmarks with an average error under 300 m | 300 |
-| True bearing | Point your phone within 15° of five landmarks you can’t see | 300 |
+| Blank map | Place eight landmarks on a map with no names in 6 minutes, with an average error under 300 m | 300 |
+| True bearing | Point your phone at five landmarks you can’t see in 5 minutes, with an average error under 15° | 300 |
 | Call your shot | Predict how long a walk of at least 500 m will take, then arrive within 10 seconds of your guess with no clock | 400 |
-| Warmer, colder | Get within 25 m of a hidden point 400 m away in 7 minutes, seeing only the distance | 500 |
-| Perfect loop | Walk 570 to 630 m and finish within 25 m of your start, with no distance shown | 500 |
-| Minefield | Cross 400 m in 9 minutes without stepping on a hidden mine, seeing only how many are nearby | 500 |
+| Warmer, colder | Get within 25 m of a hidden point about 400 m away in 9 minutes, seeing only the distance | 500 |
+| Perfect loop | Walk a loop of about 600 m and finish within 35 m of your start, with no distance shown. Anything the GPS measures from 480 to 750 m counts | 500 |
+| Minefield | Cross about 400 m in 9 minutes without stepping on a hidden mine, seeing only how many are nearby | 500 |
 | Shrinking circle | Stay inside a moving, shrinking circle for 8 minutes | 500 |
-| Midpoint | Stand within 40 m of the point equally far from three named places, without seeing your location | 500 |
+| Midpoint | Stand within 40 m of the point equally far from three named places in 10 minutes, without seeing your location | 500 |
 | Hold the zone | Solve quick puzzles within an 80 m zone for up to 8 minutes. Puzzles get harder, and you can leave any time after solving two | 100 per puzzle, up to 1,000 |
-| Higher or lower | Compare facts about London places. One mistake loses everything, and you can cash out after two right answers | 100 per right answer, up to 1,000 |
+| Higher or lower | Compare facts about London places. You have 12 seconds per question, one mistake loses everything, and you can cash out after two right answers | 100 per right answer, up to 1,000 |
 
 A mistake in *Higher or lower* counts as a failure.
 
