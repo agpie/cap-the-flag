@@ -33,6 +33,8 @@ export type Body =
   /** A runner's fare. Sent again with the same trip name if it changes; the latest `sent` wins. */
   | { type: 'trip'; game: string; trip: string; mode: 'train' | 'bus'; label: string; cost: number; undone: boolean; at: number; sent: number }
   | { type: 'earn'; game: string; label: string; amount: number; at: number }
+  /** A runner has started or finished a challenge, and any penalty that follows. */
+  | { type: 'challenge'; game: string; busy: boolean; penaltyUntil: number; sent: number }
   /** The runner left the map and lost their coins. */
   | { type: 'stray'; game: string; at: number }
   | { type: 'cancel'; game: string }
@@ -44,7 +46,7 @@ export interface Message { id: string; from: string; at: number; body: Body }
 const LIVE_KIND = 24_517;
 const STORED_KIND = 4_517;
 const STORED: readonly Body['type'][] = [
-  'join', 'leave', 'start', 'plan', 'flag', 'photo', 'exits', 'escaped', 'trip', 'earn', 'stray', 'caught', 'cancel', 'alert',
+  'join', 'leave', 'start', 'plan', 'flag', 'photo', 'exits', 'escaped', 'trip', 'earn', 'stray', 'challenge', 'caught', 'cancel', 'alert',
 ];
 const isStored = (b: Body) => STORED.includes(b.type);
 
@@ -152,6 +154,10 @@ export function parseBody(v: unknown): Body | null {
     case 'earn':
       return isId(b.game) && str(b.label, 120) && num(b.amount) && b.amount >= 0 && num(b.at)
         ? { type: 'earn', game: b.game, label: b.label, amount: b.amount, at: b.at }
+        : null;
+    case 'challenge':
+      return isId(b.game) && typeof b.busy === 'boolean' && num(b.penaltyUntil) && num(b.sent)
+        ? { type: 'challenge', game: b.game, busy: b.busy, penaltyUntil: b.penaltyUntil, sent: b.sent }
         : null;
     case 'stray':
       return isId(b.game) && num(b.at) ? { type: 'stray', game: b.game, at: b.at } : null;

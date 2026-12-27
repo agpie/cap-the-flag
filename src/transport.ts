@@ -17,7 +17,14 @@ export interface TransportData {
 
 export interface Fare { cost: number; minutes: number }
 export interface BusStopFare { stop: number; stops: number; cost: number; routes: string[] }
-export interface BusRide { route: string; stops: number; from: number; to: number }
+export interface BusRide {
+  route: string;
+  stops: number;
+  /** Which direction of which route, and where on it the ride began and ended. */
+  bus: number;
+  from: number;
+  to: number;
+}
 
 const RATE: Record<Kind, number> = {
   deep: RULES.fares.deepPerMin, sub: RULES.fares.subsurfacePerMin, other: RULES.fares.otherRailPerMin,
@@ -147,13 +154,13 @@ export class Network {
         if (to === from) continue;
         const count = to - from;
         if (!best || count > best.stops || (count === best.stops && began < best.began)) {
-          best = { route, stops: count, from: stops[from], to: stops[to], began };
+          best = { route, stops: count, bus, from, to, began };
         }
         // Later starting points on this stretch can only be shorter.
         from = to - 1;
       }
     }
-    return best && { route: best.route, stops: best.stops, from: best.from, to: best.to };
+    return best && { route: best.route, stops: best.stops, bus: best.bus, from: best.from, to: best.to };
   }
 
   insideZone(p: LatLng): boolean {

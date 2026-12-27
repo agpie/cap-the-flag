@@ -8,6 +8,8 @@ import {
   clockEnd, clockStart, closeness, debtPenaltyMs, endOf, everyone, pairUp, phaseOf, purse, replay, scoreOf, steadyPosition, stepMeter,
   teamAdvice, type Closeness, type Ending, type Game, type Person, type Phase, type Setup,
 } from './game';
+import type { Kind, World } from './challenges/logic';
+import { ChallengePanel, kindNames, type Saved } from './challenges/ui';
 import { distanceM } from './geo';
 import { CODE_LENGTH, isPartyCode, newPartyCode, showCode, tidyCode } from './net/crypto';
 import { parsePlaces, Room, type Fix, type Message, type Role } from './net/room';
@@ -89,6 +91,12 @@ const playing = () => { const p = phase(); return p === 'head' || p === 'run'; }
 const amRunner = () => !!game?.runners.includes(me());
 const amChaser = () => !!game?.teams.some((t) => t.includes(me()));
 
+/** Compass readings shake, so follow them smoothly, taking the short way round. */
+function onHeading(d: number) {
+  if (heading === null) { heading = d; return; }
+  heading = (heading + (((d - heading + 540) % 360) - 180) * 0.25 + 360) % 360;
+}
+
 // ---------- Joining ----------
 
 function showChecks() {
@@ -128,7 +136,7 @@ $('join-form').addEventListener('submit', (e) => {
     return void (error.textContent = `That code doesn't look right. It should be ${CODE_LENGTH} letters and numbers.`);
   }
   error.textContent = '';
-  startCompass((d) => { heading = d; });
+  startCompass(onHeading);
   const next = { code: typed || newPartyCode(), name, role };
   void enter(next, true);
 });
@@ -252,6 +260,7 @@ function onMessage(m: Message, replayed: boolean) {
     case 'trip':
     case 'earn':
     case 'stray':
+    case 'challenge':
     case 'caught':
     case 'cancel': {
       const before = game;
@@ -479,6 +488,78 @@ function checkStray(now: number) {
   sounds.play([440, 330], [400]);
 }
 
+// ---------- Challenges ----------
+
+const PENALTY_MS = practice ? 20_000 : RULES.challenge.penaltyMs;
+
+function world(): World {
+  const now = Date.now();
+  const mine = room ? liveOf(room.me).fixes : [];
+  const at = problem ? null : steadyPosition(myFix ? [...mine, { ...myFix, at: now }] : mine, now);
+  const inLondon = !!network && !!at && network.nearestStation(at, 1_500) !== null;
+  return {
+    now, at, random: Math.random, hasCompass: heading !== null || practice,
+    stations: inLondon ? network!.stations : [],
+    streets: inLondon ? [...network!.stops, ...network!.stations] : [],
+    landmarks: inLondon ? [...PLACES, ...STARTS.map((s) => ({ ...s, name: `${s.name} station` }))] : [],
+  };
+}
+
+const challenges = new ChallengePanel($('challenge'), $('map-cover'), {
+  world, practice,
+  heading: () => heading,
+  save: (saved, deck) => { store.set('challenge', saved); store.set('deck', deck); },
+  announce: (busy, penalty) => {
+    if (!room || !game) return;
+    const now = Date.now();
+    void room.send({ type: 'challenge', game: game.id, busy, penaltyUntil: penalty ? now + PENALTY_MS : 0, sent: now });
+  },
+  earn: (label, amount) => { if (room && game) void room.send({ type: 'earn', game: game.id, label, amount, at: Date.now() }); },
+  sound: (good) => (good ? sounds.play([659, 784, 1047], [150, 80, 250]) : sounds.play([330, 262], [400])),
+}, null, store.get<Kind[]>('deck') ?? []);
+$('challenge').addEventListener('click', () => render());
+
+/** Runs or restores this runner's challenge, and shows the button to get one. */
+function drawChallenge(g: Game, now: number) {
+  if (!challenges.saved) {
+    const saved = store.get<Saved>('challenge');
+    if (saved?.game === g.id) challenges.saved = saved;
+  }
+  challenges.update(map);
+  const busy = challenges.busy;
+  const needs = challenges.needs();
+  $('view-game').classList.toggle('in-challenge', busy);
+  $('view-game').classList.toggle('no-clock', needs.hideClock);
+  show('map-cover', needs.hide);
+  if (needs.hide && !$('map-cover').children.length) setText($('map-cover'), 'The map is hidden for this challenge');
+  else if (!needs.hide && $('map-cover').textContent) $('map-cover').textContent = '';
+
+  const wait = g.penaltyUntil - now;
+  const partner = g.challenger && g.challenger.id !== me() && now - g.challenger.since < 25 * 60_000;
+  show('challenge-row', !busy);
+  const ask = $<HTMLButtonElement>('ask');
+  ask.disabled = wait > 0 || !!partner;
+  setText(ask, wait > 0 ? `Next challenge in ${timeText(wait)}` : 'Get a challenge');
+  const note = wait > 0 ? 'No buses or trains until then either.' : partner ? 'Your partner is doing a challenge.' : askNote;
+  setText($('ask-note'), note);
+  show('ask-note', !busy && !!note);
+}
+let askNote = '';
+
+$('ask').addEventListener('click', () => {
+  if (!game || !playing() || !amRunner()) return;
+  const kind = $<HTMLSelectElement>('ask-kind').value as Kind | '';
+  const ok = challenges.request(game.id, kind || undefined);
+  askNote = ok ? '' : world().at ? "That one can't be set up here." : "Waiting for a good GPS signal. You can't start a challenge underground.";
+  render();
+});
+if (practice) {
+  const pick = $<HTMLSelectElement>('ask-kind');
+  pick.add(new Option('Random', ''));
+  for (const [kind, name] of kindNames) pick.add(new Option(name, kind));
+  pick.hidden = false;
+}
+
 const layers = { trains: false, buses: false };
 const fareLayer = L.layerGroup();
 let faresDrawn = '';
@@ -501,7 +582,7 @@ function drawFares() {
   } else if (!on && zoneLine) { zoneLine.remove(); zoneLine = null; }
 
   const from = network && myFix && amRunner() && playing() ? network.nearestStation(myFix, TRANSPORT.fareMapStationM) : null;
-  show('fares', from !== null);
+  show('fares', from !== null && !challenges.needs().hide && !challenges.needs().hideMe);
   for (const k of ['trains', 'buses'] as const) $(`show-${k}`).setAttribute('aria-pressed', String(layers[k]));
   if (from === null || (!layers.trains && !layers.buses)) {
     if (faresDrawn) { fareLayer.clearLayers(); fareLayer.remove(); faresDrawn = ''; }
@@ -511,20 +592,21 @@ function drawFares() {
   const { coins } = purse(game!);
   // Buses depend on nearby stops, so redraw after about 50 metres.
   const spot = layers.buses ? `${Math.round(myFix!.lat * 2000)},${Math.round(myFix!.lng * 1300)}` : '';
-  const key = `${map.getZoom() < 13}|${game!.id}|${coins}|${layers.trains ? from : ''}|${spot}`;
+  const key = `${game!.penaltyUntil > Date.now()}|${map.getZoom() < 13}|${game!.id}|${coins}|${layers.trains ? from : ''}|${spot}`;
   if (key === faresDrawn) return;
   faresDrawn = key;
   fareLayer.clearLayers();
   fareLayer.addTo(map);
   // In debt, nothing is affordable until they are back above zero.
-  const can = (cost: number) => coins >= 0 && cost <= coins;
+  const barred = game!.penaltyUntil > Date.now();
+  const can = (cost: number) => !barred && coins >= 0 && cost <= coins;
   const notes: string[] = [];
 
   if (layers.buses) {
     const { fares, lines } = network!.busesFrom(myFix!, TRANSPORT.fareMapStopM, new Date().getHours());
     for (const line of lines) {
       const stops = line[0];
-      const reach = Math.min(stops.length - 1, coins < 0 ? 0 : Math.floor(coins / RULES.fares.busPerStop));
+      const reach = Math.min(stops.length - 1, barred || coins < 0 ? 0 : Math.floor(coins / RULES.fares.busPerStop));
       L.polyline(stops.slice(reach), { color: '#b42318', weight: 3, opacity: 0.35, interactive: false }).addTo(fareLayer);
       if (reach) L.polyline(stops.slice(0, reach + 1), { color: '#15803d', weight: 4, opacity: 0.55, interactive: false }).addTo(fareLayer);
     }
@@ -616,6 +698,7 @@ function startMap() {
   if (map) return;
   map = L.map('map', { zoomControl: true, maxZoom: 19 }).setView(APP.mapCentre, APP.mapZoom);
   void addBasemap(map);
+  if (import.meta.env.DEV) (window as unknown as { gameMap: L.Map }).gameMap = map;
   const setFar = () => $('map').classList.toggle('far', map!.getZoom() < 13);
   map.on('zoomend', () => { setFar(); render(); });
   setFar();
@@ -625,7 +708,7 @@ function startMap() {
 /** Who should be on this phone's map right now. */
 function onMap(id: string): boolean {
   if (!lastFix(id)) return false;
-  if (id === me()) return true;
+  if (id === me()) return !challenges.needs().hideMe || !playing();
   if (!playing()) return people.has(id);
   if (!amRunner() && !amChaser()) return false; // arrived mid-game
   if (amRunner()) return game!.runners.includes(id);
@@ -863,10 +946,12 @@ function drawGame(now: number) {
       : head ? "Get away. The chasers can't see you yet." : 'The chasers can see you. Collect flags, and keep your distance.'
     : head ? "Stay at the start. You'll see the runner when this reaches zero." : g.exits ? 'Stop the runner reaching an exit.' : 'Find the runner, and stay with your partner.');
   if (runner && purse(g).coins < 0) {
-    setText($('orders'), "You're in debt. No buses, trains, flags or exits until you've earned it back.");
+    setText($('orders'), "You're in debt. No buses, trains, flags or exits until you've earned it back with challenges.");
   }
   drawFlags(g, runner);
   drawPurse(g, runner);
+  if (runner) drawChallenge(g, now);
+  else { show('challenge-row', false); show('ask-note', false); }
   show('caught', runner);
 
   show('chase', !runner && !head);
@@ -1026,6 +1111,10 @@ function draw() {
   if (on) drawGame(now);
   else if (over) drawOver(now);
   else drawLobby();
+  if (!on || !amRunner()) {
+    if (challenges.busy) { challenges.clear(); store.set('challenge', null); }
+    show('map-cover', false);
+  }
   drawCancel();
   if (armed !== $('caught')) setText($('caught'), "I've been caught");
   drawMap();
@@ -1046,7 +1135,9 @@ function draw() {
     { phone: phoneLabel(), awake: awake.on, heading, relays, unsent: room?.unsent ?? 0 },
     now,
   ));
-  setText($('cover-note'), on ? `${at === 'head' ? 'Head start' : 'Time left'} ${timeText((at === 'head' ? clockStart(game!) : clockEnd(game!)) - now)}` : '');
+  const secretTime = on && amRunner() && challenges.needs().hideClock;
+  $('cover-clock').hidden = secretTime;
+  setText($('cover-note'), secretTime ? '' : on ? `${at === 'head' ? 'Head start' : 'Time left'} ${timeText((at === 'head' ? clockStart(game!) : clockEnd(game!)) - now)}` : '');
 }
 
 // ---------- Buttons ----------

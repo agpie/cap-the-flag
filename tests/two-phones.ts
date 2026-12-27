@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { chromium, type BrowserContext, type Page } from 'playwright-core';
 import { createServer } from 'vite';
+import { TOPICS } from '../src/challenges/facts';
 import { fakeRelay } from './fake-relay';
 
 const shots = process.env.SHOTS;
@@ -340,6 +341,108 @@ await has(p2.page, 'clock-label', 'Time left', 20_000);
 await has(p2.page, 'runner-state', /m away/);
 check(true, 'a practice game runs between two devices');
 if (shots) await p1.page.screenshot({ path: `${shots}/practice.png` });
+// ---------- Challenges, in the same practice game ----------
+const r = p1.page;
+type SavedC = { stage: string; c: { kind: string; target: { lat: number; lng: number }; topic: number; a: number; b: number; places: { lat: number; lng: number }[]; middle: { lat: number; lng: number }; puzzle: { answer: string } } };
+const savedC = () => r.evaluate(() => JSON.parse(sessionStorage.getItem('ctf:challenge')!)) as Promise<SavedC>;
+const coinsNow = async () => Number((await r.innerText('#coins')).replace(/,/g, ''));
+const clickMapAt = async (to: { lat: number; lng: number }) => {
+  // Practice players move by tapping, so centre the map there and tap the middle.
+  await r.evaluate(([lat, lng]) => (window as unknown as { gameMap: { setView(c: [number, number], z: number): void } }).gameMap.setView([lat, lng], 17), [to.lat, to.lng] as const);
+  await r.waitForTimeout(500);
+  const box = (await r.locator('#map').boundingBox())!;
+  await r.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await r.waitForTimeout(1200);
+};
+const ask = async (kind: string) => {
+  await r.waitForFunction(() => !(document.getElementById('ask') as HTMLButtonElement).disabled, null, { timeout: 25_000 });
+  await r.selectOption('#ask-kind', kind);
+  await r.click('#ask');
+  await r.waitForSelector('#challenge h2');
+};
+const press = (name: string | RegExp) => r.locator('#challenge').getByRole('button', { name }).click();
+
+await clickMapAt({ lat: 51.5145, lng: -0.1240 });
+await r.waitForTimeout(9000);
+await ask('higher');
+check(await r.isHidden('#flags') && await r.isVisible('#caught'), 'a challenge takes over the panel, but being caught still works');
+if (shots) await r.screenshot({ path: `${shots}/offer.png` });
+await press('Veto');
+await has(r, 'ask', 'Next challenge in');
+await has(r, 'ask-note', 'No buses or trains');
+check(true, 'a veto stops challenges and transport for a while');
+check(!(await p2.page.innerText('.panel')).match(/challenge/i), 'chasers hear nothing about challenges');
+
+await ask('higher');
+await press('Start');
+const start = await coinsNow();
+for (let i = 0; i < 3; i++) {
+  const { c } = await savedC();
+  const { facts, up, down } = TOPICS[c.topic];
+  await press(facts[c.b].value > facts[c.a].value ? up : down);
+  await r.waitForTimeout(250);
+}
+if (shots) await r.screenshot({ path: `${shots}/higher.png` });
+await press(/Cash out 300/);
+await press(/Take 300/);
+await r.waitForFunction((n) => Number(document.getElementById('coins')!.innerText.replace(/,/g, '')) === n, start + 300, { timeout: 9000 });
+check(true, 'winning pays coins');
+
+await ask('warmer');
+await press('Start');
+await r.waitForSelector('#challenge .big');
+await r.reload();
+await has(r, 'challenge', /\d+ m/);
+check(true, 'a challenge carries on after a reload');
+await r.waitForSelector('#speed');
+await r.selectOption('#speed', { label: 'Jump' });
+await clickMapAt((await savedC()).c.target);
+await has(r, 'challenge', 'You did it', 25_000);
+await press('Double or nothing');
+await has(r, 'challenge', 'double or nothing');
+await press(/Take 500 instead/);
+await r.waitForFunction(() => document.getElementById('challenge')!.innerText === '', null, { timeout: 9000 });
+check(true, 'double or nothing can still be turned down');
+
+await ask('midpoint');
+await press('Start');
+await r.waitForTimeout(700);
+check((await r.locator('.pin.goal').count()) === 3 && !(await pins(r)).includes('You'), 'midpoint shows three places, but not you');
+console.log('pins in midpoint:', await pins(r), '| fares visible:', await r.isVisible('#fares'));
+check(await r.isHidden('#fares'), 'midpoint hides fares, which would give your place away');
+if (shots) await r.screenshot({ path: `${shots}/midpoint.png` });
+await clickMapAt((await savedC()).c.middle);
+await r.waitForTimeout(9000);
+await press("I'm at the midpoint");
+await has(r, 'challenge', 'You did it');
+await press(/^Take 500/);
+
+await ask('blankMap');
+await press('Start');
+await r.waitForSelector('.blank-map');
+if (shots) { await r.waitForTimeout(1500); await r.screenshot({ path: `${shots}/blank.png` }); }
+for (let i = 0; i < 8; i++) {
+  await r.mouse.click(120 + i * 15, 150);
+  await press('Place it here');
+}
+await has(r, 'challenge', 'Not this time');
+check((await r.innerText('#challenge')).includes('average miss'), 'blank map is judged, and explains the result');
+if (shots) await r.screenshot({ path: `${shots}/lost.png` });
+await press('OK');
+check(await r.isHidden('#map-cover'), 'the real map comes back afterwards');
+
+for (const kind of ['bearing', 'callShot', 'loop', 'mines', 'circle', 'zone']) {
+  await ask(kind);
+  await press('Start');
+  await r.waitForTimeout(900);
+  if (shots) await r.screenshot({ path: `${shots}/c-${kind}.png` });
+  if (kind === 'zone') { await r.fill('#challenge input', (await savedC()).c.puzzle.answer); await press('Answer'); await has(r, 'challenge', 'Solved: 1'); }
+  await press('Give up');
+  await press('Tap again to give up');
+  await press('OK');
+}
+check(true, 'every other challenge opens, plays and ends');
+
 const [t1, t2] = [await p1.ctx.newPage(), await p1.ctx.newPage()];
 await join(t1, `${base}&practice`, 'Tab', 'Runner');
 await join(t2, t1.url(), 'Window', 'Chaser');

@@ -155,3 +155,27 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--soft); p
 .far .price.no b { background: var(--bad); }
 .far .price.from b { background: var(--ink); }
 .far .price { margin-right: -8px; }
+
+.challenge h2 { margin-top: 4px; }
+.challenge p { margin: 6px 0; }
+.challenge .worth { font-weight: 700; }
+.challenge .big { font-size: 1.7rem; font-weight: 700; line-height: 1.2; overflow-wrap: anywhere; }
+.challenge .guess input { width: 5.5rem; flex: none; font-size: 1.3rem; }
+.challenge .guess span { flex: none; }
+.challenge .guess { justify-content: flex-start; }
+.challenge .answer { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
+.challenge input[type='range'] { width: 100%; min-height: 32px; padding: 0; }
+.challenge > button { width: 100%; }
+.needle { width: 84px; height: 84px; margin: 8px auto; border: 3px solid var(--ink); border-radius: 50%; position: relative; }
+.needle i { position: absolute; left: 50%; top: 6px; width: 4px; height: 32px; margin-left: -2px; background: var(--bad); border-radius: 2px; }
+.map-cover { position: absolute; inset: 0; z-index: 2; background: var(--soft); display: grid; place-items: center; color: var(--muted); }
+.blank-map { position: absolute; inset: 0; background: #f4f3ef; }
+.ask { display: flex; gap: 8px; margin-top: 8px; }
+.ask button { flex: 1; }
+.pin.goal b { background: #7c3aed; border-radius: 50%; }
+
+/* One thing at a time: a challenge takes over the runner's panel. */
+.in-challenge #orders, .in-challenge #flags, .in-challenge #spending, .in-challenge #mates { display: none !important; }
+.no-clock .clock:not(.purse) { visibility: hidden; }
+.in-challenge .challenge { padding-bottom: 14px; margin-bottom: 14px; border-bottom: 1px solid var(--line, #d5dbe6); }
+.challenge > * + button, .challenge > .row { margin-top: 8px; }

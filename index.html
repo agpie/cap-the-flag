@@ -40,6 +40,7 @@
           <button id="fit" type="button">Show all</button>
           <button id="bigger" type="button" aria-pressed="false">Bigger map</button>
         </div>
+        <div id="map-cover" class="map-cover" hidden></div>
         <div id="fares" class="fares" hidden>
           <button id="show-trains" type="button" aria-pressed="false">Trains</button>
           <button id="show-buses" type="button" aria-pressed="false">Buses</button>
@@ -76,6 +77,7 @@
             <div class="clock"><span id="clock-label" class="small"></span><strong id="clock" role="timer"></strong></div>
             <div id="purse" class="clock purse" hidden><span class="small">Coins</span><strong id="coins"></strong></div>
           </div>
+          <div id="challenge" class="challenge"></div>
           <p id="orders"></p>
           <div id="chase" hidden>
             <div class="row"><span id="runner-state"></span><span id="meter-state" class="small"></span></div>
@@ -86,6 +88,11 @@
             <ul id="spots" class="players"></ul>
             <button id="collect" class="main wide" type="button" hidden></button>
           </div>
+          <div id="challenge-row" class="ask" hidden>
+            <button id="ask" class="main" type="button">Get a challenge</button>
+            <select id="ask-kind" aria-label="Which challenge" hidden></select>
+          </div>
+          <p id="ask-note" class="small" hidden></p>
           <details id="spending" hidden>
             <summary id="spending-title"></summary>
             <ul id="entries" class="players"></ul>

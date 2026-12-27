@@ -1,5 +1,6 @@
 import L from 'leaflet';
-import { MAP_CREDIT, MAP_STYLE } from './map-style';
+import type { StyleSpecification } from 'maplibre-gl';
+import { BLANK_STYLE, MAP_CREDIT, MAP_STYLE } from './map-style';
 
 function plainMap(map: L.Map) {
   L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
@@ -12,17 +13,32 @@ function plainMap(map: L.Map) {
  * Draws our own simple map. If this phone or the map service can't do that,
  * it falls back to standard OpenStreetMap pictures, so there is always a map.
  */
-export async function addBasemap(map: L.Map): Promise<void> {
+export const addBasemap = (map: L.Map) => draw(map, MAP_STYLE, () => plainMap(map));
+
+/** The Thames, from Battersea to Tower Bridge. */
+const THAMES: L.LatLngTuple[] = [
+  [51.4811, -0.1726], [51.4823, -0.1668], [51.4846, -0.1575], [51.4848, -0.15], [51.4838, -0.1395], [51.4853, -0.1312], [51.4875, -0.1269],
+  [51.4944, -0.1231], [51.5008, -0.1219], [51.5061, -0.1201], [51.5086, -0.1169], [51.5098, -0.1105], [51.5097, -0.1044], [51.5089, -0.0944],
+  [51.5079, -0.0877], [51.5062, -0.081], [51.5055, -0.0754], [51.5045, -0.068],
+];
+
+/** A map with no names. If ours can't load, the river alone has to do. */
+export const addBlankMap = (map: L.Map) =>
+  void draw(map, BLANK_STYLE, () => {
+    L.polyline(THAMES, { color: '#a5d4f1', weight: 16, interactive: false }).addTo(map);
+  });
+
+async function draw(map: L.Map, style: StyleSpecification, fallback: () => void): Promise<void> {
   let ours: HTMLElement | null = null;
   let settled = false;
   const giveUp = (why: unknown) => {
-    if (settled) return;
+    if (settled || !map.getContainer().isConnected) return;
     settled = true;
     console.warn('Using the standard map instead:', why);
     map.attributionControl.removeAttribution(MAP_CREDIT);
     // Hidden, not removed: the plugin breaks if taken away halfway through a zoom.
     if (ours) ours.style.display = 'none';
-    plainMap(map);
+    fallback();
   };
   try {
     // Loaded only when needed, because it is much bigger than the rest of the app.
@@ -32,8 +48,10 @@ export async function addBasemap(map: L.Map): Promise<void> {
       import('@maplibre/maplibre-gl-leaflet'),
       import('maplibre-gl/dist/maplibre-gl.css'),
     ]);
+    // The map may have been closed while this was loading.
+    if (!map.getContainer().isConnected) return;
     setWorkerUrl(new URL(workerUrl, location.href).href);
-    const layer = maplibreGL({ style: MAP_STYLE, attributionControl: false }).addTo(map);
+    const layer = maplibreGL({ style, attributionControl: false }).addTo(map);
     ours = layer.getContainer();
     map.attributionControl.addAttribution(MAP_CREDIT);
     const inner = layer.getMaplibreMap();

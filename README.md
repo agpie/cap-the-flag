@@ -10,12 +10,12 @@ It is a web app with no server of its own. Phones talk to each other through pub
 - [x] **2. The chase:** head start, clock, capture meter, "I've been caught"
 - [x] **3. Flags:** secret flags, photos, exits, scoring
 - [x] **4. Money:** coins, fares, fare map, debt
-- [ ] **5. Challenges**
+- [x] **5. Challenges:** ten kinds, double or nothing, vetoes and penalties
 - [ ] **6. Cards:** curses, traps, power-ups
 
 ## Playing
 
-Challenges and cards aren't in yet, so for now the runner can't earn more coins.
+Cards aren't in yet, so for now coins only buy travel.
 
 1. Everyone opens the site, enters a name and joins the same party. Allow location, and compass if asked.
 2. Pick sides in the lobby. A real game is 1 runner and 2 or 4 chasers, or 2 of each. With 4 chasers, tap **Pair A** or **Pair B** to set the pairs.
@@ -24,9 +24,10 @@ Challenges and cards aren't in yet, so for now the runner can't earn more coins.
 5. The runner has three secret flags. At each one, a button appears to photograph it. Chasers get the photo and the count, but not the place.
 6. The runner pays for travel in coins. **Trains** and **Buses** on the map show what they can afford, in green, and what they can't, in red. Trips are charged automatically from GPS. If one is wrong, open **Coins so far** and press **Wrong?**.
 7. Overspending puts the runner in debt: no flags, no exits, and 10 seconds off the score for every coin.
-8. In a full game, leaving the dashed line around Zone 1 loses all the runner's coins.
-9. The third flag shows everyone the exits. The runner escapes by reaching one, and scores 2 hours plus the time left.
-10. Chasers fill the capture meter by keeping everyone in their pair within the capture distance. If they touch the runner, the runner presses **I've been caught**.
+8. To earn coins, the runner presses **Get a challenge**. Failing or vetoing one means 5 minutes with no transport and no new challenge.
+9. In a full game, leaving the dashed line around Zone 1 loses all the runner's coins.
+10. The third flag shows everyone the exits. The runner escapes by reaching one, and scores 2 hours plus the time left.
+11. Chasers fill the capture meter by keeping everyone in their pair within the capture distance. If they touch the runner, the runner presses **I've been caught**.
 
 Test flags and exits are placed at random, so one can land somewhere you can't go. Never enter private land or cross a road unsafely to reach it.
 

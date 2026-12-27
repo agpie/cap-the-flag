@@ -125,3 +125,9 @@ export const MAP_STYLE: StyleSpecification = {
     }, C.station, 1.8),
   ],
 };
+
+/** The same map with every name and station taken off, for the Blank map challenge. */
+export const BLANK_STYLE: StyleSpecification = {
+  ...MAP_STYLE,
+  layers: MAP_STYLE.layers.filter((l) => l.type !== 'symbol' && l.type !== 'circle'),
+};
