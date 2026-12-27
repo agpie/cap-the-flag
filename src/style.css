@@ -49,7 +49,9 @@ button.main { background: var(--ink); border-color: var(--ink); color: #fff; }
 .game { position: fixed; inset: 0; display: grid; grid-template-rows: 1fr auto; }
 .map-area { position: relative; min-height: 0; }
 #map { position: absolute; inset: 0; z-index: 0; }
-#fit { position: absolute; z-index: 1; left: 10px; bottom: 26px; min-height: 40px; background: var(--paper); font-size: 0.9rem; box-shadow: 0 1px 5px #0003; }
+.map-buttons { position: absolute; z-index: 1; left: 10px; bottom: 26px; display: flex; gap: 6px; }
+.map-buttons button { min-height: 40px; background: var(--paper); font-size: 0.9rem; box-shadow: 0 1px 5px #0003; }
+.big-map .panel { max-height: 8.5rem; }
 .panel {
   background: var(--paper); max-height: 60dvh; overflow: auto;
   padding: 12px 16px max(12px, env(safe-area-inset-bottom)); border-top: 1px solid var(--line);
@@ -128,3 +130,28 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--soft); p
   padding: 8px 10px; background: #fdf0d5; border-radius: 8px; font-size: 0.9rem;
 }
 .practice select { width: auto; }
+
+.purse { text-align: right; }
+.purse.debt strong { color: var(--bad); }
+.fares { position: absolute; z-index: 1; right: 10px; top: 10px; display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; max-width: 240px; }
+.fares button { min-height: 40px; padding: 0 14px; font-size: 0.9rem; background: var(--paper); box-shadow: 0 1px 5px #0003; }
+.fares button[aria-pressed='true'] { background: var(--ink); border-color: var(--ink); color: #fff; }
+.fares p { margin: 0; padding: 4px 8px; background: #fffffff0; border-radius: 6px; font-size: 0.8rem; text-align: right; }
+.price { display: grid; place-items: end; }
+.price b {
+  padding: 1px 5px; border-radius: 9px; border: 1.5px solid; background: #fff; white-space: nowrap;
+  font: 700 11px/1.3 system-ui, sans-serif; color: var(--ok); border-color: var(--ok);
+}
+.price.no b { color: #fff; background: var(--bad); border-color: var(--bad); }
+.price.from b { color: #fff; background: var(--ink); border-color: var(--ink); }
+#entries .state { min-width: 4.5em; }
+#entries button { min-height: 36px; padding: 0 10px; font-size: 0.85rem; }
+#entries .undone .who, #entries .undone .state { text-decoration: line-through; color: var(--muted); }
+#gift { min-height: 40px; padding: 0 10px; font-size: 0.85rem; background: #fff; }
+.leaflet-popup-content { font: 14px/1.4 system-ui, sans-serif; margin: 10px 14px; }
+
+/* Zoomed out, prices would cover each other, so they shrink to dots. */
+.far .price b { width: 11px; height: 11px; padding: 0; font-size: 0; border: 2px solid #fff; background: var(--ok); box-shadow: 0 0 2px #0006; }
+.far .price.no b { background: var(--bad); }
+.far .price.from b { background: var(--ink); }
+.far .price { margin-right: -8px; }

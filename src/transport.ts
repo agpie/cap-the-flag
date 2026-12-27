@@ -1,0 +1,207 @@
+/** Zone 1's stations and bus routes, and what it costs to use them. */
+import { distanceM, travel, type LatLng } from './geo';
+import { RULES, TRANSPORT } from './settings';
+
+type Kind = 'deep' | 'sub' | 'other';
+export interface TransportData {
+  made: string;
+  lines: Record<string, { name: string; kind: Kind }>;
+  /** Name, latitude, longitude. */
+  stations: [string, number, number][];
+  /** Two stations, minutes between them, and the line. */
+  edges: [number, number, number, string][];
+  stops: [string, number, number][];
+  /** Each direction of each route, as stops in order. */
+  buses: { route: string; stops: number[] }[];
+}
+
+export interface Fare { cost: number; minutes: number }
+export interface BusStopFare { stop: number; stops: number; cost: number; routes: string[] }
+export interface BusRide { route: string; stops: number; from: number; to: number }
+
+const RATE: Record<Kind, number> = {
+  deep: RULES.fares.deepPerMin, sub: RULES.fares.subsurfacePerMin, other: RULES.fares.otherRailPerMin,
+};
+
+export class Network {
+  readonly stations: (LatLng & { name: string })[];
+  readonly stops: (LatLng & { name: string })[];
+  /** The edge of the map: a loop drawn around every Zone 1 station. */
+  readonly edge: LatLng[];
+  private links: { to: number; cost: number; minutes: number }[][];
+  private routesAt = new Map<number, { bus: number; at: number }[]>();
+  private fares = new Map<number, (Fare | null)[]>();
+
+  constructor(private data: TransportData) {
+    const place = ([name, lat, lng]: [string, number, number]) => ({ name, lat, lng });
+    this.stations = data.stations.map(place);
+    this.stops = data.stops.map(place);
+    this.links = this.stations.map(() => []);
+    for (const [a, b, minutes, line] of data.edges) {
+      const cost = minutes * RATE[data.lines[line].kind];
+      this.links[a].push({ to: b, cost, minutes });
+      this.links[b].push({ to: a, cost, minutes });
+    }
+    data.buses.forEach((b, bus) => b.stops.forEach((s, at) => {
+      if (!this.routesAt.has(s)) this.routesAt.set(s, []);
+      this.routesAt.get(s)!.push({ bus, at });
+    }));
+    this.edge = loopAround(this.stations.filter((_, i) => this.links[i].length), TRANSPORT.zoneMarginM);
+  }
+
+  nearestStation(p: LatLng, within: number): number | null {
+    let best: number | null = null;
+    let bestD = within;
+    this.stations.forEach((s, i) => {
+      const d = this.links[i].length ? distanceM(s, p) : Infinity;
+      if (d <= bestD) { best = i; bestD = d; }
+    });
+    return best;
+  }
+
+  /** The cheapest fare from one station to every other. */
+  faresFrom(start: number): (Fare | null)[] {
+    const saved = this.fares.get(start);
+    if (saved) return saved;
+    const best: (Fare | null)[] = this.stations.map(() => null);
+    const done = new Set<number>();
+    best[start] = { cost: 0, minutes: 0 };
+    for (;;) {
+      let at = -1;
+      best.forEach((f, i) => { if (f && !done.has(i) && (at < 0 || f.cost < best[at]!.cost)) at = i; });
+      if (at < 0) break;
+      done.add(at);
+      for (const l of this.links[at]) {
+        const cost = best[at]!.cost + l.cost;
+        const minutes = best[at]!.minutes + l.minutes;
+        const old = best[l.to];
+        if (!old || cost < old.cost || (cost === old.cost && minutes < old.minutes)) best[l.to] = { cost, minutes };
+      }
+    }
+    const fares = best.map((f) => f && { cost: Math.round(f.cost), minutes: f.minutes });
+    this.fares.set(start, fares);
+    return fares;
+  }
+
+  /** Every stop reachable on one bus from the stops near here. */
+  busesFrom(here: LatLng, within: number, hour: number): { fares: BusStopFare[]; lines: LatLng[][][] } {
+    const night = hour < 5;
+    const best = new Map<number, BusStopFare>();
+    const lines: LatLng[][][] = [];
+    const used = new Map<number, number>();
+    this.stops.forEach((s, i) => {
+      if (distanceM(s, here) > within) return;
+      for (const { bus, at } of this.routesAt.get(i) ?? []) {
+        if (/^N\d/.test(this.data.buses[bus].route) && !night) continue;
+        // Boarding at the last of several nearby stops is cheapest.
+        used.set(bus, Math.max(used.get(bus) ?? 0, at));
+      }
+    });
+    for (const [bus, from] of used) {
+      const { route, stops } = this.data.buses[bus];
+      const ahead = stops.slice(from + 1);
+      if (!ahead.length) continue;
+      lines.push([stops.slice(from).map((s) => this.stops[s])]);
+      ahead.forEach((stop, n) => {
+        const fare = { stop, stops: n + 1, cost: (n + 1) * RULES.fares.busPerStop, routes: [route] };
+        const old = best.get(stop);
+        if (!old || fare.cost < old.cost) best.set(stop, fare);
+        else if (fare.cost === old.cost && !old.routes.includes(route)) old.routes.push(route);
+      });
+    }
+    return { fares: [...best.values()], lines };
+  }
+
+  /** Which bus a path at vehicle speed followed, and how many stops it went. */
+  matchBus(path: readonly LatLng[]): BusRide | null {
+    if (path.length < 2) return null;
+    // When the path first came close to each stop, as a position along it.
+    const passed = new Map<number, number>();
+    const last = path[path.length - 1];
+    const box = bounds(path, 100);
+    this.stops.forEach((s, i) => {
+      if (s.lat < box.s || s.lat > box.n || s.lng < box.w || s.lng > box.e) return;
+      let near = Infinity, when = -1;
+      for (let k = 1; k < path.length; k++) {
+        const { d, t } = toSegment(s, path[k - 1], path[k]);
+        if (d < near) { near = d; when = k - 1 + t; }
+      }
+      if (near <= TRANSPORT.stopRadiusM) passed.set(i, when);
+      // The bus slows for its last stop, so count one it is just arriving at.
+      else if (distanceM(s, last) <= TRANSPORT.stopRadiusM * 1.7) passed.set(i, path.length);
+    });
+    let best: (BusRide & { began: number }) | null = null;
+    const tried = new Set<number>();
+    for (const i of passed.keys()) for (const { bus } of this.routesAt.get(i) ?? []) tried.add(bus);
+    for (const bus of tried) {
+      const { route, stops } = this.data.buses[bus];
+      for (let from = 0; from < stops.length - 1; from++) {
+        const began = passed.get(stops[from]);
+        if (began === undefined) continue;
+        let to = from, time = began, missed = 0;
+        for (let j = from + 1; j < stops.length && missed < 2; j++) {
+          const when = passed.get(stops[j]);
+          if (when === undefined || when < time) { missed++; continue; }
+          to = j; time = when; missed = 0;
+        }
+        if (to === from) continue;
+        const count = to - from;
+        if (!best || count > best.stops || (count === best.stops && began < best.began)) {
+          best = { route, stops: count, from: stops[from], to: stops[to], began };
+        }
+        // Later starting points on this stretch can only be shorter.
+        from = to - 1;
+      }
+    }
+    return best && { route: best.route, stops: best.stops, from: best.from, to: best.to };
+  }
+
+  insideZone(p: LatLng): boolean {
+    let inside = false;
+    for (let i = 0, j = this.edge.length - 1; i < this.edge.length; j = i++) {
+      const [a, b] = [this.edge[i], this.edge[j]];
+      if (a.lat > p.lat !== b.lat > p.lat && p.lng < ((b.lng - a.lng) * (p.lat - a.lat)) / (b.lat - a.lat) + a.lng) inside = !inside;
+    }
+    return inside;
+  }
+}
+
+function bounds(path: readonly LatLng[], margin: number) {
+  const dLat = margin / 111_000, dLng = margin / 69_000;
+  return {
+    s: Math.min(...path.map((p) => p.lat)) - dLat, n: Math.max(...path.map((p) => p.lat)) + dLat,
+    w: Math.min(...path.map((p) => p.lng)) - dLng, e: Math.max(...path.map((p) => p.lng)) + dLng,
+  };
+}
+
+/** Distance from a point to a short line, and how far along it that is. */
+function toSegment(p: LatLng, a: LatLng, b: LatLng) {
+  const k = Math.cos((a.lat * Math.PI) / 180);
+  const [bx, by] = [(b.lng - a.lng) * k, b.lat - a.lat];
+  const [px, py] = [(p.lng - a.lng) * k, p.lat - a.lat];
+  const len = bx * bx + by * by;
+  const t = len ? Math.max(0, Math.min(1, (px * bx + py * by) / len)) : 0;
+  return { d: distanceM(p, { lat: a.lat + (b.lat - a.lat) * t, lng: a.lng + (b.lng - a.lng) * t }), t };
+}
+
+/** The tightest loop that stays `margin` metres outside every point. */
+function loopAround(points: readonly LatLng[], margin: number): LatLng[] {
+  const ring = points.flatMap((p) => Array.from({ length: 12 }, (_, i) => travel(p, i * 30, margin)));
+  ring.sort((a, b) => a.lng - b.lng || a.lat - b.lat);
+  const cross = (o: LatLng, a: LatLng, b: LatLng) => (a.lng - o.lng) * (b.lat - o.lat) - (a.lat - o.lat) * (b.lng - o.lng);
+  const half = (ps: LatLng[]) => {
+    const out: LatLng[] = [];
+    for (const p of ps) {
+      while (out.length > 1 && cross(out[out.length - 2], out[out.length - 1], p) <= 0) out.pop();
+      out.push(p);
+    }
+    return out.slice(0, -1);
+  };
+  return [...half(ring), ...half([...ring].reverse())];
+}
+
+export async function loadNetwork(): Promise<Network> {
+  const r = await fetch(new URL('transport.json', document.baseURI));
+  if (!r.ok) throw new Error(`transport data: ${r.status}`);
+  return new Network((await r.json()) as TransportData);
+}

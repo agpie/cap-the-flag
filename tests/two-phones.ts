@@ -1,4 +1,5 @@
 /** Drives the real app as two phones: `npm run test:phones` (needs Chrome). */
+import { readFileSync } from 'node:fs';
 import { chromium, type BrowserContext, type Page } from 'playwright-core';
 import { createServer } from 'vite';
 import { fakeRelay } from './fake-relay';
@@ -101,8 +102,10 @@ const has = (page: Page, id: string, text: string | RegExp, ms = 9000) =>
 const move = (p: { ctx: BrowserContext }, lat: number, lng = -0.1233) => p.ctx.setGeolocation({ latitude: lat, longitude: lng, accuracy: 9 });
 const pins = async (page: Page) => (await page.locator('.pin').allInnerTexts()).map((t) => t.trim()).sort().join(',');
 
-const party = async (limit: number) => {
+const party = async (limit: number, fares = false) => {
   const run = await phone(51.5117, -0.1233);
+  // Jumping about looks like taking trains, so most tests play without fares.
+  if (!fares) await run.ctx.route('**/transport.json', (r) => r.abort());
   const c1 = await phone(51.5118, -0.1233);
   const c2 = await phone(51.5116, -0.1233);
   await join(run.page, `${base}&fast=${limit}`, 'Rae', 'Runner');
@@ -240,6 +243,69 @@ check(await f.run.page.isDisabled('#start'), 'a full game cannot start outside Z
 await f.run.page.selectOption('#length', 'quick');
 await f.run.page.waitForFunction(() => !(document.getElementById('start') as HTMLButtonElement).disabled, null, { timeout: 5000 });
 check(true, 'a test game can start anywhere');
+
+// ---------- Coins, fares and debt ----------
+const data = JSON.parse(readFileSync('public/transport.json', 'utf8')) as { stations: [string, number, number][] };
+const station = (name: string) => data.stations.find((x) => x[0] === name)!;
+const c = await party(600_000, true);
+const goTo = async (name: string) => { const [, lat, lng] = station(name); await move(c.run, lat, lng); };
+await goTo('Holborn');
+await c.c1.page.click('#start');
+await has(c.run.page, 'coins', '1,000');
+check(!(await c.c1.page.isVisible('#purse')) && !(await c.c1.page.isVisible('#fares')), 'chasers see no coins or fares');
+await c.run.page.click('#show-trains');
+await c.run.page.waitForSelector('.price', { timeout: 9000 });
+check((await c.run.page.innerText('#fares-note')).includes('Holborn'), 'train fares are shown from the nearest station');
+const prices = async () => ({ yes: await c.run.page.locator('.price:not(.no):not(.from)').count(), no: await c.run.page.locator('.price.no').count() });
+const before = await prices();
+check(before.yes > 40, `most stations are affordable at the start (${before.yes} green, ${before.no} red)`);
+await c.run.page.click('#fit');
+await c.run.page.waitForTimeout(700);
+await c.run.page.click('#bigger');
+await c.run.page.waitForTimeout(400);
+if (shots) await c.run.page.screenshot({ path: `${shots}/trains.png` });
+for (let i = 0; i < 2; i++) { await c.run.page.click('.leaflet-control-zoom-in'); await c.run.page.waitForTimeout(500); }
+if (shots) await c.run.page.screenshot({ path: `${shots}/trains2.png` });
+await c.run.page.click('#show-trains');
+await c.run.page.click('#show-buses');
+await has(c.run.page, 'fares-note', 'Tap a stop');
+if (shots) { await c.run.page.waitForTimeout(500); await c.run.page.screenshot({ path: `${shots}/buses.png` }); }
+await c.run.page.click('#show-buses');
+await c.run.page.click('#show-trains');
+await c.run.page.click('#bigger');
+
+await c.run.page.waitForTimeout(3500);
+await goTo('Waterloo');
+await has(c.run.page, 'spending-title', '1 entry');
+const left = Number((await c.run.page.innerText('#coins')).replace(',', ''));
+check(left < 1000 && left > 300, `a Tube trip is charged by itself (${1000 - left} coins)`);
+await c.run.page.click('#spending summary');
+check((await c.run.page.innerText('#entries')).includes('Holborn to Waterloo'), 'the trip is listed');
+await c.run.page.click('#entries button');
+await has(c.run.page, 'coins', '1,000');
+check(true, 'a wrong trip can be cancelled');
+await c.run.page.click('#entries button');
+await c.run.page.reload();
+await has(c.run.page, 'coins', String(left));
+check(true, 'coins survive a reload');
+
+const names = ['Holborn', 'Waterloo', 'Holborn', 'Waterloo', 'Holborn'];
+for (const name of names) { await c.run.page.waitForTimeout(3500); await goTo(name); await c.run.page.waitForTimeout(1500); }
+await has(c.run.page, 'coins', /^-/, 9000);
+await has(c.run.page, 'orders', 'in debt');
+check(true, 'overspending puts the runner in debt');
+await c.run.page.click('#show-trains');
+await c.run.page.waitForSelector('.price.no');
+check((await prices()).yes === 0, 'nothing is affordable in debt');
+if (shots) await c.run.page.screenshot({ path: `${shots}/debt.png` });
+const flags = await c.run.page.evaluate(() => JSON.parse(localStorage.getItem('ctf:plan')!).flags as { lat: number; lng: number }[]);
+await move(c.run, flags[0].lat, flags[0].lng);
+await c.run.page.waitForTimeout(2500);
+check(!(await c.run.page.isVisible('#collect')), 'flags cannot be collected in debt');
+await c.run.page.click('#caught');
+await c.run.page.click('#caught');
+await has(c.c1.page, 'result-detail', 'overspending');
+check(true, 'the debt penalty shows in the result');
 
 // ---------- Practice mode, on two separate devices ----------
 const [p1, p2, p3] = [await phone(53.48, -2.24), await phone(53.48, -2.24), await phone(53.48, -2.24)];

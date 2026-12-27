@@ -32,7 +32,33 @@ export interface Game extends Setup {
   flags: number[];
   /** Everyone sees these once the third flag is collected. */
   exits: Place[] | null;
+  money: Entry[];
 }
+
+/** One line in the runner's accounts. */
+export type Entry = { at: number } & (
+  | { kind: 'trip'; id: string; mode: 'train' | 'bus'; label: string; cost: number; undone: boolean; sent: number }
+  | { kind: 'earn'; label: string; amount: number }
+  | { kind: 'stray' }
+);
+
+/** Coins left, and how many were spent that the runner didn't have. */
+export function purse(g: Pick<Game, 'money'>): { coins: number; overspent: number } {
+  let coins: number = RULES.startingCoins;
+  let overspent = 0;
+  for (const e of [...g.money].sort((a, b) => a.at - b.at)) {
+    if (e.kind === 'earn') coins += e.amount;
+    else if (e.kind === 'stray') coins = Math.min(coins, 0);
+    else if (!e.undone) {
+      const before = Math.max(0, -coins);
+      coins -= e.cost;
+      overspent += Math.max(0, -coins) - before;
+    }
+  }
+  return { coins, overspent };
+}
+
+export const debtPenaltyMs = (g: Pick<Game, 'money'>) => purse(g).overspent * RULES.debtPenaltyMsPerCoin;
 export interface Person { name: string; role: Role; phone: string }
 
 export const everyone = (g: Setup) => [...g.runners, ...g.teams.flat()];
@@ -55,11 +81,13 @@ export function phaseOf(g: Game | null, now: number): Phase {
 /**
  * The runner's score in milliseconds. More is always better: the time survived
  * or, after an escape, the full time limit plus whatever was left on the clock.
+ * Overspending is then taken off.
  */
 export function scoreOf(g: Game, now: number): number {
   const end = endOf(g, now);
   const survived = Math.max(0, Math.min((end?.at ?? now) - clockStart(g), g.timeLimitMs));
-  return end?.how === 'escaped' ? 2 * g.timeLimitMs - survived : survived;
+  const earned = end?.how === 'escaped' ? 2 * g.timeLimitMs - survived : survived;
+  return Math.max(0, earned - debtPenaltyMs(g));
 }
 
 /**
@@ -69,6 +97,8 @@ export function scoreOf(g: Game, now: number): number {
 function timeOf({ at, body }: Message): number {
   if (body.type === 'start') return body.setup.startedAt;
   if (body.type === 'caught' || body.type === 'escaped' || body.type === 'flag' || body.type === 'exits') return body.at;
+  if (body.type === 'trip') return body.sent;
+  if (body.type === 'earn' || body.type === 'stray') return body.at;
   return at + 999;
 }
 
@@ -83,7 +113,7 @@ export function replay(messages: readonly Message[]): { people: Map<string, Pers
       people.delete(from);
     } else if (body.type === 'start') {
       // Two people can press start together. The first one counts.
-      if (!game || endOf(game, body.setup.startedAt)) game = { ...body.setup, id, end: null, cancelVotes: [], flags: [], exits: null };
+      if (!game || endOf(game, body.setup.startedAt)) game = { ...body.setup, id, end: null, cancelVotes: [], flags: [], exits: null, money: [] };
     } else if (body.type === 'flag' || body.type === 'exits' || body.type === 'escaped' || body.type === 'caught') {
       if (game?.id !== body.game || !game.runners.includes(from)) continue;
       if (body.at >= clockEnd(game) || body.at < game.startedAt || game.end) continue;
@@ -91,6 +121,18 @@ export function replay(messages: readonly Message[]): { people: Map<string, Pers
       else if (body.type === 'escaped') { if (game.exits) game.end = { how: 'escaped', at: body.at }; }
       else if (body.type === 'exits') { if (game.flags.length >= RULES.flags) game.exits ??= body.exits; }
       else if (body.flag < RULES.flags && !game.flags.includes(body.flag)) game.flags.push(body.flag);
+    } else if (body.type === 'trip' || body.type === 'earn' || body.type === 'stray') {
+      if (game?.id !== body.game || !game.runners.includes(from) || body.at < game.startedAt) continue;
+      if (body.at > (game.end?.at ?? clockEnd(game))) continue;
+      if (body.type === 'earn') game.money.push({ kind: 'earn', at: body.at, label: body.label, amount: body.amount });
+      else if (body.type === 'stray') game.money.push({ kind: 'stray', at: body.at });
+      else {
+        const { trip: id, mode, label, cost, undone, sent } = body;
+        const old = game.money.findIndex((e) => e.kind === 'trip' && e.id === id);
+        const before = game.money[old];
+        const entry = { kind: 'trip' as const, id, mode, label, cost, undone, sent, at: before?.at ?? body.at };
+        if (before) game.money[old] = entry; else game.money.push(entry);
+      }
     } else if (body.type === 'cancel' && game?.id === body.game) {
       const all = everyone(game);
       if (!all.includes(from) || game.cancelVotes.includes(from) || endOf(game, at)) continue;

@@ -1,0 +1,31 @@
+name: Transport data
+
+# Refreshes public/transport.json from TfL. Run it by hand from the Actions tab
+# when stations or bus routes change.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  download:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx tsx tools/transport-data.ts
+      - run: cat tools/transport-report.txt
+      - name: Save it to this branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add public/transport.json tools/transport-report.txt
+          git diff --cached --quiet || git commit -m "Update transport data from TfL"
+          git pull --rebase origin "$GITHUB_REF_NAME"
+          git push origin "HEAD:$GITHUB_REF_NAME"

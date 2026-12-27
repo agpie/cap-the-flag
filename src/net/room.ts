@@ -30,6 +30,11 @@ export type Body =
   | { type: 'photo'; game: string; flag: number; jpeg: string }
   | { type: 'exits'; game: string; exits: Place[]; at: number }
   | { type: 'escaped'; game: string; at: number }
+  /** A runner's fare. Sent again with the same trip name if it changes; the latest `sent` wins. */
+  | { type: 'trip'; game: string; trip: string; mode: 'train' | 'bus'; label: string; cost: number; undone: boolean; at: number; sent: number }
+  | { type: 'earn'; game: string; label: string; amount: number; at: number }
+  /** The runner left the map and lost their coins. */
+  | { type: 'stray'; game: string; at: number }
   | { type: 'cancel'; game: string }
   | { type: 'alert'; text: string };
 
@@ -39,7 +44,7 @@ export interface Message { id: string; from: string; at: number; body: Body }
 const LIVE_KIND = 24_517;
 const STORED_KIND = 4_517;
 const STORED: readonly Body['type'][] = [
-  'join', 'leave', 'start', 'plan', 'flag', 'photo', 'exits', 'escaped', 'caught', 'cancel', 'alert',
+  'join', 'leave', 'start', 'plan', 'flag', 'photo', 'exits', 'escaped', 'trip', 'earn', 'stray', 'caught', 'cancel', 'alert',
 ];
 const isStored = (b: Body) => STORED.includes(b.type);
 
@@ -139,6 +144,17 @@ export function parseBody(v: unknown): Body | null {
     }
     case 'escaped':
       return isId(b.game) && num(b.at) ? { type: 'escaped', game: b.game, at: b.at } : null;
+    case 'trip':
+      return isId(b.game) && str(b.trip, 40) && (b.mode === 'train' || b.mode === 'bus') && str(b.label, 120) &&
+        num(b.cost) && b.cost >= 0 && typeof b.undone === 'boolean' && num(b.at) && num(b.sent)
+        ? { type: 'trip', game: b.game, trip: b.trip, mode: b.mode, label: b.label, cost: b.cost, undone: b.undone, at: b.at, sent: b.sent }
+        : null;
+    case 'earn':
+      return isId(b.game) && str(b.label, 120) && num(b.amount) && b.amount >= 0 && num(b.at)
+        ? { type: 'earn', game: b.game, label: b.label, amount: b.amount, at: b.at }
+        : null;
+    case 'stray':
+      return isId(b.game) && num(b.at) ? { type: 'stray', game: b.game, at: b.at } : null;
     case 'cancel':
       return isId(b.game) ? { type: 'cancel', game: b.game } : null;
     case 'alert':
