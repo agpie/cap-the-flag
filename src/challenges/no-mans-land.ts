@@ -15,8 +15,8 @@ const memorising = ({ state, now }: Run<State>) => state.shownAt !== null && now
 export default challenge<State>({
   title: "No man's land",
   rules: `Get to a spot at least ${CLEAR_M} m from every station, and at least ${AWAY_M} m from where you are now. You can study a map of the no-go circles for ${MEMORISE_MS / SECOND} seconds, and then it's gone. The app will notice when you make it.`,
-  reward: 700,
-  limitMs: 10 * MINUTE,
+  reward: 650,
+  limitMs: 15 * MINUTE,
   hides: (run) => (memorising(run) ? [] : ['map']),
   needsMap: true,
 

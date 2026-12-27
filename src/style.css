@@ -200,6 +200,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--soft); p
 .map-cover:has(.blank-map) { padding: 0; }
 #map.turned { transform: rotate(180deg); }
 .pin.area b { display: none; }
+.pin.area span { max-width: none; }
 .pin.closed b { background: var(--bad); border-radius: 5px; }
 .buy button { white-space: pre-line; line-height: 1.25; }
 #caught { margin: 14px 0; }

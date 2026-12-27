@@ -19,8 +19,8 @@ export function guess({ state, world }: Run<State>, spot: LatLng) {
 export default challenge<State>({
   title: 'Locate the chasers',
   rules: `Work out where the chasers are. You have ${GUESSES} guesses on the map, and one must be within ${WITHIN_M} m of a chaser. After a wrong guess, you'll be told how far it was from the nearest one, so use it to work out the next.`,
-  reward: 500,
-  limitMs: 4 * MINUTE,
+  reward: 400,
+  limitMs: 5 * MINUTE,
   needsMap: true,
 
   setUp: ({ chasers, now }) => (chasers.some((c) => now - c.at < FRESH_MS) ? { guesses: [], missed: [] } : null),

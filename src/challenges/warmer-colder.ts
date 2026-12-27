@@ -1,7 +1,7 @@
 import { challenge, closeEnough, distanceM, MINUTE, somewhere, type LatLng } from '../kit/challenge';
 
-const NEAR_M = 330;
-const FAR_M = 470;
+const NEAR_M = 200;
+const FAR_M = 400;
 const FOUND_M = 25;
 
 interface State { target: LatLng; foundM: number; shown: number | null }
@@ -9,8 +9,8 @@ interface State { target: LatLng; foundM: number; shown: number | null }
 export default challenge<State>({
   title: 'Warmer, colder',
   rules: `Find a hidden spot a few streets away. All you'll see is how far it is.`,
-  reward: 500,
-  limitMs: 9 * MINUTE,
+  reward: 350,
+  limitMs: 8 * MINUTE,
   hides: ['map'],
 
   setUp: (world) => ({ target: somewhere(world, NEAR_M, FAR_M), foundM: closeEnough(world, FOUND_M), shown: null }),

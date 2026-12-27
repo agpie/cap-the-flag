@@ -4,7 +4,7 @@ export default card({
   title: 'U-turn',
   effect: 'The chasers’ next bus or train must drop them further from you than where they got on.',
   // It gives up in the end, in case they decide to walk instead.
-  lastsMs: 20 * MINUTE,
+  lastsMs: 25 * MINUTE,
   chasers: {
     told: 'Your next bus or train must take you further away from the runner than where you got on.',
     until: {

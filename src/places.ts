@@ -87,3 +87,21 @@ export const PLACES: readonly Place[] = [
   row('Westminster Bridge', 51.50083, -0.12194),
   row('The Old Vic', 51.5022, -0.1096),
 ];
+
+/**
+ * How far the outside can be from the pin, in metres, where the pin is inside a
+ * building or was only noted roughly. These are estimates: change them after a visit.
+ */
+const EDGE_M: Record<string, number> = {
+  'Royal Albert Hall': 45, Harrods: 60, 'Royal Courts of Justice': 60, 'Smithfield Market': 60, 'Brunswick Centre': 60,
+  'The Shard': 40, 'The Gherkin': 40, 'BT Tower': 40, 'Royal Exchange': 40, 'Royal Festival Hall': 45, 'London Eye': 35,
+  'Westminster Cathedral': 45, 'Madame Tussauds': 35, "Sadler's Wells Theatre": 40, 'The Old Vic': 30, 'Centre Point': 30,
+  'Oxo Tower': 35, "Shakespeare's Globe": 35, 'Borough Market': 35, 'Leadenhall Market': 30, 'British Library, Euston Road': 45,
+  "St Paul's Cathedral steps": 25, 'All Souls Church, Langham Place': 45, 'Christ Church, Spitalfields': 35, 'St Pancras New Church': 35,
+  'Natural History Museum entrance': 30, 'Tate Britain steps': 30, 'St Mary le Strand': 25, 'Staple Inn, Holborn': 25, 'Little Ben, Victoria': 15,
+  'Covent Garden Piazza': 45, 'Paddington Basin': 60, 'Arnold Circus, Shoreditch': 50, 'St Katharine Docks': 40, 'Granary Square': 40,
+  'Lambeth Bridge': 30, 'Vauxhall Bridge': 30, 'Blackfriars Bridge': 30, 'Westminster Bridge': 30, 'Southwark Bridge': 30,
+  ...Object.fromEntries(STARTS.map((s) => [`${s.name} station`, 60])),
+};
+/** How close counts as reaching a place: this far from its outside, not from the middle of the building. */
+export const upTo = (place: Place, metres: number) => metres + (EDGE_M[place.name] ?? 0);

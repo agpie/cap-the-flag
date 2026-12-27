@@ -2,7 +2,7 @@ import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import './style.css';
 import { CHALLENGES, CURSED, type Live as LiveChallenge } from './kit/challenge-engine';
-import { CARDS, cursedLeft, decksFor, drawCard, DECKS, duringId, inHand, safely, seeded, sprungTraps, trapsSet, wordsOf, working, type Held } from './kit/card-engine';
+import { CARDS, clash, cursedLeft, drawCard, duringId, handSize, inHand, safely, seeded, sprungTraps, trapsSet, wordsOf, working, type Held } from './kit/card-engine';
 import { CardPanel, drawWorking, trapKind, twice, type AtWork } from './kit/card-panel';
 import type { Active, Dot, Ride, Sight, Table } from './kit/card';
 import { TrapWatch } from './kit/trap-watch';
@@ -19,7 +19,7 @@ import {
 import { bearingDeg, distanceM, travel } from './geo';
 import { CODE_LENGTH, isPartyCode, newPartyCode, showCode, tidyCode } from './net/crypto';
 import { parsePlaces, Room, type Fix, type Message, type Role } from './net/room';
-import { PLACES, STARTS, type Place } from './places';
+import { PLACES, STARTS, upTo, type Place } from './places';
 import { countFix, duration, newStats, reportText, type Stats } from './report';
 import { APP, LENGTHS, NETWORK, RULES, SPREAD, TRACKING, TRANSPORT, TRAPS, ZONE_EDGE_M } from './settings';
 import { pickExits, pickFlags } from './spawn';
@@ -438,7 +438,7 @@ function checkEscape(now: number) {
 function flagHere(): number | null {
   const flags = flagsNow();
   if (!game || !flags || !myFix || problem || purse(game).coins < 0 || myFix.acc > TRACKING.maxAccuracyM) return null;
-  const i = flags.findIndex((f, n) => !game!.flags.includes(n) && distanceM(f, myFix!) <= SPREAD[game!.mode].flagRadiusM);
+  const i = flags.findIndex((f, n) => !game!.flags.includes(n) && distanceM(f, myFix!) <= upTo(f, SPREAD[game!.mode].flagRadiusM));
   return i < 0 ? null : i;
 }
 
@@ -743,13 +743,20 @@ function seenByMe(): View {
     if (c.marks) out.marks.push(...safely(held.id, [], () => c.marks!(activeOf(held, now))));
   }
   const seeing = cards.filter((w) => w.file.chasers!.sees);
+  // A card can freeze the view between moves. Everything else is then worked out as it was at the last one.
+  const slow = seeing.filter((w) => w.file.chasers!.freshEveryMs).at(-1);
+  const every = slow?.file.chasers!.freshEveryMs;
+  const then = slow && every ? slow.held.playedAt + Math.floor((now - slow.held.playedAt) / every) * every : now;
+  const dot = slow && real ? runnerAt(then) : real;
+  if (slow) out.sights = dot ? [dot] : [];
   const swap = seeing.filter((w) => w.file.chasers!.replacesDot).at(-1);
-  if (swap) out.sights = safely(swap.held.id, out.sights, () => swap.file.chasers!.sees!(real, activeOf(swap.held, now)));
+  if (swap) out.sights = safely(swap.held.id, out.sights, () => swap.file.chasers!.sees!(dot, activeOf(swap.held, then)));
   for (const { held, file } of seeing) {
     if (file.chasers!.replacesDot) continue;
     const before = out.sights;
-    out.sights = safely(held.id, before, () => (before.length ? before : [null]).flatMap((s) => file.chasers!.sees!(s, activeOf(held, now))));
+    out.sights = safely(held.id, before, () => (before.length ? before : [null]).flatMap((s) => file.chasers!.sees!(s, activeOf(held, then))));
   }
+  if (then !== now) out.sights = out.sights.map((s) => ({ ...s, at: s.at + now - then }));
   return out;
 }
 
@@ -874,6 +881,9 @@ function stopPlacing() {
 $('stop-placing').addEventListener('click', () => startPlacing(null));
 
 const hasStations = () => world().stations.length > 0;
+/** Whatever comes next off the deck. */
+const drawNow = () => drawCard(game!.cards, hasStations(), Math.random, game!.flags.length >= RULES.flags);
+const handFull = () => inHand(game!.cards).length >= handSize(game!.cards, Date.now());
 /** The card being looked at or played, which can't choose itself. */
 let playingKey = '';
 function tableNow(chosen: string[]): Table {
@@ -883,7 +893,7 @@ function tableNow(chosen: string[]): Table {
   return {
     chaserTeams: amRunner() ? game!.teams.map((t) => middleOf(t.filter((id) => (lastFix(id)?.at ?? 0) >= game!.startedAt))) : [],
     hand: inHand(game!.cards).filter((c) => c.key !== playingKey).map((c) => ({ key: c.key, id: c.id, title: CARDS.get(c.id)!.file.title })),
-    draw: () => { const decks = decksFor(hasStations()); return decks.length ? drawCard(decks[Math.floor(Math.random() * decks.length)], game!.cards, hasStations(), Math.random) : null; },
+    draw: drawNow,
     world: world(), runner: runner && { lat: runner.lat, lng: runner.lng }, runnerHeading: runnerHeading(), chosen,
     flags: flags.map((place, index) => ({ place, index })).filter((f) => !game!.flags.includes(f.index)),
   };
@@ -941,16 +951,15 @@ function drawTraps() {
 
 const cardPanel = new CardPanel($('hand'), $('cards-title'), {
   practice, table: (chosen, held) => { playingKey = held.key; return tableNow(chosen); },
-  buy(deck) {
-    const price = DECKS.find((d) => d.deck === deck)!.price;
-    if (!game || !playing() || purse(game).coins < price || inHand(game.cards).length >= RULES.maxCardsHeld) return;
-    const id = drawCard(deck, game.cards, hasStations(), Math.random);
-    if (id) takeCard(id, price);
+  buy() {
+    if (!game || !playing() || purse(game).coins < RULES.cardPrice || handFull()) return;
+    const id = drawNow();
+    if (id) takeCard(id, RULES.cardPrice);
   },
-  give(id) { if (game && playing() && inHand(game.cards).length < RULES.maxCardsHeld) takeCard(id, 0); },
+  give(id) { if (game && playing() && !handFull()) takeCard(id, 0); },
   place: startPlacing,
   use(held, chosen) {
-    if (!room || !game || !playing() || game.cards.find((c) => c.key === held.key)?.state !== 'held') return null;
+    if (!room || !game || !playing() || game.cards.find((c) => c.key === held.key)?.state !== 'held' || clash(held.id, game.cards, Date.now())) return null;
     playingKey = held.key;
     const { file } = CARDS.get(held.id)!;
     const data = safely<unknown>(held.id, { say: "That didn't work. Try again." }, () => file.setUp?.(tableNow(chosen)) ?? null);
@@ -990,7 +999,7 @@ function drawCards(g: Game, now: number, runner: boolean) {
   const { coins } = purse(g);
   cardPanel.update({
     cards: g.cards, coins, head: phase() === 'head', escaping: g.flags.length >= RULES.flags,
-    decks: decksFor(hasStations()),
+    stations: hasStations(),
     placing: placing?.key ?? null, noMap: challenges.hidden().has('map') || handicap('hidesMap'),
   });
 }
@@ -1044,8 +1053,7 @@ function runCards(now: number) {
     const key = `${game.id.slice(0, 12)}-first`;
     if (game.runners[0] === me() && RULES.startingCards && (network || now - game.startedAt > 20_000) && !game.cards.some((c) => c.key === key)) {
       once(key, () => {
-        const decks = decksFor(hasStations());
-        const id = decks.length ? drawCard(decks[Math.floor(Math.random() * decks.length)], [], hasStations(), Math.random) : null;
+        const id = drawNow();
         if (id) takeCard(id, 0, key);
       });
     }
@@ -1283,7 +1291,7 @@ function spots(): Spot[] {
   if (phase() === 'head') out.push({ key: 'start', kind: 'start', place: { ...game.start, name: 'Start' }, radius: 0 });
   if (amRunner()) {
     flagsNow()?.forEach((place, i) => {
-      if (!game!.flags.includes(i)) out.push({ key: `flag${i}${place.name}`, kind: 'flag', place, radius: s.flagRadiusM });
+      if (!game!.flags.includes(i)) out.push({ key: `flag${i}${place.name}`, kind: 'flag', place, radius: upTo(place, s.flagRadiusM) });
     });
   }
   if (amChaser()) seenByMe().marks.forEach((place) => out.push({ key: `closed${place.name}`, kind: 'closed', place, radius: 0 }));
@@ -1348,7 +1356,8 @@ function drawMap() {
     const el = document.createElement('div');
     el.className = `pin ${roleOf(id)}${old ? ' old' : ''}${areaM ? ' area' : ''}`;
     const label = document.createElement('span');
-    label.textContent = nameOf(id);
+    // Only a name in the middle would look like a dot.
+    label.textContent = areaM ? 'Somewhere in here' : nameOf(id);
     el.append(document.createElement('b'), label);
     pin.marker.setIcon(L.divIcon({ html: el, className: '', iconSize: [120, 44], iconAnchor: [60, 11] }));
     pin.circle.setStyle({ color: roleOf(id) === 'runner' ? '#c2410c' : '#1d4ed8' });

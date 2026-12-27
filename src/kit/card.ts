@@ -11,7 +11,7 @@ export {
   type LatLng, type Place, type World,
 } from './challenge';
 
-/** The three decks on sale, handicaps offered as challenges, and what chasers see during a challenge. */
+/** The three kinds of card in the deck, handicaps offered as challenges, and what chasers see during a challenge. */
 export type Deck = 'curse' | 'trap' | 'power-up' | 'cursed' | 'event';
 
 /** A dot on the map: where, how accurate, and when. */
@@ -34,7 +34,7 @@ export interface Table {
   chaserTeams: (LatLng | null)[];
   /** The other cards in the runner's hand. */
   hand: { key: string; id: string; title: string }[];
-  /** Draws a random card from any deck, and returns its id. */
+  /** Draws a random card, and returns its id. */
   draw: () => string | null;
   /** What the runner picked from the card's `choices`, in order. */
   chosen: string[];
@@ -85,6 +85,8 @@ export interface CardFile<Data> {
   trap?: { at: 'station' | 'anywhere'; radiusM: number; /** The runner sets it off, instead of a chaser walking in. */ manual?: boolean };
   /** Keeps working for the rest of the game. */
   forever?: boolean;
+  /** Only one card with the same word here can work at a time. */
+  oneAtATime?: string;
   /** Things the runner picks first, such as a station. */
   choices?: (table: Table) => { label: string; options: { label: string; value: string }[] }[];
   /** Works out anything the card needs to remember. Return `{ say }` to refuse, and the card is kept. */
@@ -102,6 +104,8 @@ export interface CardFile<Data> {
     replacesDot?: boolean;
     /** Changes how they see the runner. Gets the real dot, and returns what to show. */
     sees?: (real: Dot | null, card: Active<Data>) => Sight[];
+    /** Their map only shows where the runner was at the last of these, counted from when it was played. */
+    freshEveryMs?: number;
     /** Places to mark on their map. */
     marks?: (card: Active<Data>) => Place[];
     /** Something each chaser must do to be free of it. */
@@ -125,6 +129,8 @@ export interface CardFile<Data> {
     doublesNext?: boolean;
     /** Sounds one alert if a chaser comes this close, then ends. */
     warnsWithinM?: number;
+    /** Room for this many more cards. */
+    extraCards?: number;
     /** Coins gained at once. */
     coins?: number;
     /** Taken off the next train trip. */

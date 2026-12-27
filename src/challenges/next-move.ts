@@ -1,9 +1,12 @@
 import { challenge, distanceM, MINUTE, SECOND, type Run, type World } from '../kit/challenge';
 
-const AHEAD_MS = 3 * MINUTE;
+const AHEAD_MS = 5 * MINUTE;
+const LIMIT_MS = 10 * MINUTE;
+/** Any later and there would be no time left to judge it. */
+const DECIDE_MS = LIMIT_MS - AHEAD_MS;
 /** The guess must be this close, or within this share of the real distance if that's more. */
-const WITHIN_M = 150;
-const WITHIN_SHARE = 0.2;
+const WITHIN_M = 100;
+const WITHIN_SHARE = 0.1;
 const FRESH_MS = 45 * SECOND;
 
 interface State { away: number; guess: number | null; dueAt: number; real: number | null }
@@ -22,17 +25,18 @@ export function predict({ state, now }: Run<State>, metres: number) {
 
 export default challenge<State>({
   title: 'Next move',
-  rules: `You'll see how far away the nearest chaser is now. Predict how far they'll be in ${AHEAD_MS / MINUTE} minutes, within ${WITHIN_M} m or ${WITHIN_SHARE * 100}%. You can move as much as you like.`,
+  rules: `You'll see how far away the nearest chaser is now. Predict how far they'll be in ${AHEAD_MS / MINUTE} minutes, within ${WITHIN_M} m or ${WITHIN_SHARE * 100}%. You have ${DECIDE_MS / MINUTE} minutes to decide, and can move as much as you like.`,
   reward: 400,
-  limitMs: 10 * MINUTE,
+  limitMs: LIMIT_MS,
 
   setUp(world) {
     const away = nearest(world);
     return away === null ? null : { away, guess: null, dueAt: 0, real: null };
   },
 
-  tick({ state, now, world }) {
-    if (state.guess === null || now < state.dueAt) return null;
+  tick({ state, now, startedAt, world }) {
+    if (state.guess === null) return now - startedAt >= DECIDE_MS ? 'lost' : null;
+    if (now < state.dueAt) return null;
     // If they are underground when time is up, wait until they can be seen.
     const real = nearest(world);
     if (real === null) return null;

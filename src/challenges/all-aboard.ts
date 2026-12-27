@@ -1,6 +1,6 @@
 import { challenge, MINUTE, SECOND } from '../kit/challenge';
 
-const LIMIT_MS = 8 * MINUTE;
+const LIMIT_MS = 10 * MINUTE;
 /** Once time is up, having GPS for this long shows they never got on. */
 const STILL_HERE_MS = 45 * SECOND;
 const GIVE_UP_MS = 45 * MINUTE;
@@ -10,7 +10,7 @@ interface State { hereSince: number | null; lostSince: number | null }
 export default challenge<State>({
   title: 'All aboard',
   rules: `Be on a moving train within ${LIMIT_MS / MINUTE} minutes. Any line counts, and you still pay the fare. If you go underground, you'll find out if you made it when you're back above ground.`,
-  reward: 600,
+  reward: 500,
 
   setUp: (world) => (world.stations.length && world.canRide && world.mode !== 'train' ? { hereSince: null, lostSince: null } : null),
 

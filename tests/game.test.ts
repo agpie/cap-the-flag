@@ -121,9 +121,9 @@ describe('the capture meter', () => {
   const at = (m: number, bearing = 0) => travel(here, bearing, m);
   const near = (g: Setup, places: Record<string, ReturnType<typeof at> | null>) => closeness(g, here, (c) => places[c] ?? null);
 
-  it('needs both chasers in a pair within 40 m', () => {
-    expect(near(setup, { [A]: at(39), [B]: at(39, 180) })).toBe('near');
-    expect(near(setup, { [A]: at(5), [B]: at(41) })).toBe('far');
+  it('needs both chasers in a pair within the capture distance', () => {
+    expect(near(setup, { [A]: at(24), [B]: at(24, 180) })).toBe('near');
+    expect(near(setup, { [A]: at(5), [B]: at(26) })).toBe('far');
   });
   it('does not mix chasers from different pairs', () => {
     const five = { ...setup, teams: [[A, B], [C, D]] };
@@ -135,14 +135,14 @@ describe('the capture meter', () => {
     expect(near(setup, { [A]: at(500), [B]: null })).toBe('far');
     expect(closeness(setup, null, () => here)).toBe('unknown');
   });
-  it('fills in ten seconds, drains four times slower, and pauses', () => {
+  it('fills in fifteen seconds, drains four times slower, and pauses', () => {
     const fill = RULES.captureFillMs;
     let v = 0;
-    for (let i = 0; i < 9; i++) v = stepMeter(v, 1000, 'near', fill);
+    for (let i = 0; i < 14; i++) v = stepMeter(v, 1000, 'near', fill);
     expect(v).toBeLessThan(fill);
     v = stepMeter(v, 1000, 'near', fill);
     expect(v).toBe(fill);
-    for (let i = 0; i < 20; i++) v = stepMeter(v, 1000, 'far', fill);
+    for (let i = 0; i < 40; i++) v = stepMeter(v, 1000, 'far', fill);
     expect(v).toBe(5_000);
     expect(stepMeter(v, 9_000, 'unknown', fill)).toBe(5_000);
     expect(stepMeter(100, 9_000, 'far', fill)).toBe(0);

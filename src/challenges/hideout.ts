@@ -1,9 +1,9 @@
 import { challenge, distanceM, MINUTE, SECOND, travel, type LatLng } from '../kit/challenge';
 
-const RADIUS_M = 300;
-const LIMIT_MS = 10 * MINUTE;
+const RADIUS_M = 200;
+const LIMIT_MS = 12 * MINUTE;
 /** It only comes up when a chaser is this close, and has been seen this recently. */
-const CHASER_WITHIN_M = 1_000;
+const CHASER_WITHIN_M = 1_500;
 const FRESH_MS = 2 * MINUTE;
 const GRACE_MS = 15 * SECOND;
 
@@ -12,7 +12,7 @@ interface State { centre: LatLng; outSince: number | null }
 export default challenge<State>({
   title: 'Hideout',
   rules: `You vanish from the chasers' map, but they're shown a ${RADIUS_M} m circle that you're somewhere inside. Stay in it for ${LIMIT_MS / MINUTE} minutes without being caught.`,
-  reward: 1000,
+  reward: 900,
   limitMs: LIMIT_MS,
 
   // Hiding from someone far away is no challenge. You begin somewhere inside the circle, not at the middle.

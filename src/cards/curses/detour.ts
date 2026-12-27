@@ -1,6 +1,6 @@
 import { bearingDeg, card, closeEnough, distanceM, MINUTE, travel, type Active, type Place } from '../../kit/card';
 
-const AWAY_M = 300;
+const AWAY_M = 500;
 const ARRIVE_M = 40;
 const POINTS = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
 
@@ -18,9 +18,9 @@ export function target({ me, notes, world, random }: Pick<Active<null>, 'me' | '
 
 export default card({
   title: 'Detour',
-  effect: 'The chasers lose their map until they walk to a point 300 m away.',
+  effect: `The chasers lose their map until they walk to a point ${AWAY_M} m away.`,
   // It gives up in the end, in case the spot can't be reached.
-  lastsMs: 15 * MINUTE,
+  lastsMs: 25 * MINUTE,
   chasers: {
     hides: ['map'],
     told(run) {

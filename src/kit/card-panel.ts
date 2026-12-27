@@ -1,7 +1,7 @@
 /** The runner's cards, and the list of cards at work that both sides see. */
 import { RULES } from '../settings';
-import type { CardFile, Deck, Table } from './card';
-import { CARDS, DECKS, deckName, inHand, safely, trapsSet, type Held } from './card-engine';
+import type { CardFile, Table } from './card';
+import { CARDS, clash, deckName, handSize, inHand, isDrawn, safely, trapsSet, worksHere, type Held } from './card-engine';
 
 export interface Hand {
   cards: Held[];
@@ -9,15 +9,15 @@ export interface Hand {
   head: boolean;
   /** The third flag is in, so curses and traps are over. */
   escaping: boolean;
-  /** Decks that make sense here. */
-  decks: Deck[];
+  /** Whether there are stations here, which some cards need. */
+  stations: boolean;
   /** The trap being placed on the map, if any. */
   placing: string | null;
   /** A challenge is hiding the map, so nothing can be placed on it. */
   noMap: boolean;
 }
 export interface CardHost {
-  buy(deck: Deck): void;
+  buy(): void;
   /** Practice only: takes a chosen card for nothing. */
   give(id: string): void;
   /** Starts placing a trap on the map, or stops. */
@@ -58,34 +58,31 @@ export class CardPanel {
   update(h: Hand) {
     const hand = inHand(h.cards);
     const set = trapsSet(h.cards);
-    const decks = DECKS.filter((d) => h.decks.includes(d.deck));
-    const why = (d: (typeof DECKS)[number]) =>
-      hand.length >= RULES.maxCardsHeld ? 'full' : h.escaping && d.deck !== 'power-up' ? 'over' : h.coins < d.price ? 'poor' : '';
+    const room = handSize(h.cards, Date.now());
+    const cant = hand.length >= room || h.coins < RULES.cardPrice;
     const key = JSON.stringify([
-      hand.map((c) => [c.key, this.blocked(c, h, set)]), set.length, decks.map(why), h.placing,
+      hand.map((c) => [c.key, this.blocked(c, h, set)]), set.length, room, cant, h.escaping, h.placing,
     ]);
     if (key === this.shown) return;
     this.shown = key;
-    this.title.textContent = `Cards: ${hand.length} of ${RULES.maxCardsHeld}`;
+    this.title.textContent = `Cards: ${hand.length} of ${room}`;
     this.el.replaceChildren(...hand.map((c) => this.cardBox(c, h, set)));
     if (set.length) this.el.append(make('p', `${set.length} of ${RULES.maxTrapsSet} traps set. Tap a trap's pin on the map to see what it does.`, 'small'));
 
     const row = make('div', '', 'row actions buy');
-    for (const d of decks) {
-      const b = twice(`${d.name}\n${d.price}`, 'Tap again\nto buy', () => this.host.buy(d.deck));
-      b.disabled = why(d) !== '';
-      row.append(b);
-    }
-    const note = hand.length >= RULES.maxCardsHeld ? 'Your hand is full. Use a card to buy another.'
-      : h.escaping ? 'Curses and traps are over once you have every flag.'
-      : 'Buy a random card. The chasers are told you bought one, but not which kind.';
+    const b = twice(`Buy a random card for ${RULES.cardPrice} coins`, 'Tap again to buy', () => this.host.buy());
+    b.disabled = cant;
+    row.append(b);
+    const note = hand.length >= room ? 'Your hand is full. Use a card to buy another.'
+      : h.escaping ? 'You have every flag, so you can only draw power-ups now.'
+      : 'It could be a curse, a trap or a power-up. The chasers are told you bought one, but not which.';
     this.el.append(row, make('p', note, 'small'));
     if (this.host.practice) {
       const pick = make('select') as HTMLSelectElement;
       pick.id = 'give';
       pick.setAttribute('aria-label', 'Practice: take a card');
       pick.append(new Option('Practice: take any card for free', ''));
-      for (const [id, { deck, file }] of CARDS) if (h.decks.includes(deck)) pick.append(new Option(`${deckName(deck)}: ${file.title}`, id));
+      for (const [id, { deck, file }] of CARDS) if (isDrawn(deck) && worksHere(id, h.stations)) pick.append(new Option(`${deckName(deck)}: ${file.title}`, id));
       pick.addEventListener('change', () => { if (pick.value) this.host.give(pick.value); pick.value = ''; });
       this.el.append(pick);
     }
@@ -95,6 +92,8 @@ export class CardPanel {
   private blocked(c: Held, h: Hand, set: Held[]): string {
     if (c.deck !== 'power-up' && h.escaping) return "You have every flag, so this can't be used any more.";
     if (c.deck === 'curse' && h.head) return 'Curses can be played once the head start ends.';
+    const other = clash(c.id, h.cards, Date.now());
+    if (other) return `You can play this once ${other} ends.`;
     if (c.deck !== 'trap') return '';
     if (set.length >= RULES.maxTrapsSet) return `You already have ${RULES.maxTrapsSet} traps set.`;
     return h.noMap ? "You can place this once you can see the map again." : '';

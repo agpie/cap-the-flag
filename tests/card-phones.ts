@@ -22,9 +22,9 @@ const goTo = async (p: typeof r, lat: number, lng: number) => {
 const shot = async (p: typeof r, name: string) => { if (shots) await p.screenshot({ path: `${shots}/${name}.png` }); };
 await r.selectOption('#length', 'practice');
 await r.click('#start');
-await has(r, 'cards-title', '1 of 3');
+await has(r, 'cards-title', '0 of 3');
 await has(c, 'clock-label', 'Head start');
-check((await r.innerText('#coins')) === '1,000', 'the runner is dealt one free card');
+check((await r.innerText('#coins')) === '1,000', 'the runner starts with coins and no cards');
 check(!(await c.innerText('.panel')).match(/card/i) && !(await c.isVisible('#cards')), 'chasers hear nothing about it');
 await has(c, 'clock-label', 'Time left', 20_000);
 
@@ -55,19 +55,17 @@ const play = async (title: string, label?: string) => {
   }
   return true;
 };
-/** Uses up the free card, so tests know what is in the hand. */
-const first = await r.innerText('#hand .card strong');
-console.log('dealt:', first);
 
 // ---------- Buying ----------
-await r.locator('.buy button', { hasText: 'Power-up' }).click();
+check((await r.locator('.buy button').allInnerTexts()).join() === 'Buy a random card for 400 coins', 'there is one deck, at one price');
+await r.locator('.buy button').click();
 await r.waitForTimeout(300);
-check((await r.innerText('#cards-title')).includes('1 of 3'), 'one stray tap does not buy a card');
+check((await r.innerText('#cards-title')).includes('0 of 3'), 'one stray tap does not buy a card');
 await r.locator('.buy button', { hasText: 'Tap again' }).click();
-await has(r, 'cards-title', '2 of 3');
-await has(r, 'coins', '800');
+await has(r, 'cards-title', '1 of 3');
+await has(r, 'coins', '600');
 await has(c, 'banner', 'The runner bought a card');
-check(!(await c.innerText('#banner')).match(/power/i), 'chasers are told a card was bought, but not which kind');
+check(!(await c.innerText('#banner')).match(/power|curse|trap/i), 'chasers are told a card was bought, but not which kind');
 await shot(r, 'hand');
 
 // ---------- Curses ----------
@@ -82,15 +80,19 @@ if (await play('Blackout')) {
   await has(c, 'map-cover', 'gone dark', 15_000);
   check(true, 'reloading does not lift a curse');
 }
-if (await play('Decoy')) {
-  await has(d, 'working', 'Decoy');
-  await has(d, 'runner-state', 'out of sight');
-}
 if (await play('Local lines')) {
   await has(d, 'working', 'You can only use these lines');
   await shot(r, 'after-curses');
 }
-if (await play('Odd buses')) await has(d, 'working', 'odd');
+if (await play('Odd buses')) {
+  await has(d, 'working', 'No trains, and only ride buses whose number is odd');
+  const even = options.find((o) => o.name === 'Even buses');
+  if (even) {
+    await r.selectOption('#give', even.id);
+    await cardBox('Even buses').waitFor();
+    check((await cardBox('Even buses').innerText()).includes('once Odd buses ends') && !(await cardBox('Even buses').locator('button').count()), 'odd and even buses cannot be played together');
+  }
+}
 if (await play('U-turn')) await has(d, 'working', 'further away from the runner');
 check(!(await pins(r)).includes('Cat'), 'the runner still cannot see the chasers');
 
@@ -164,7 +166,7 @@ if (await trapAt('Pickpocket', 51.5145, -0.1220, 'Place trap here?')) {
   await r.locator('.pin.trap', { hasText: 'Pickpocket' }).click();
   await r.waitForSelector('.leaflet-popup-content');
   const words = await r.innerText('.leaflet-popup-content');
-  check(words.includes('You gain 400 coins') && words.includes('within 50 m'), 'tapping the pin says what the trap does and how close is too close');
+  check(words.includes('You gain 600 coins') && words.includes('within 100 m'), 'tapping the pin says what the trap does and how close is too close');
   await r.waitForTimeout(900);
   await shot(r, 'trap-pin');
   await goTo(d, 51.5145, -0.1224);
@@ -178,13 +180,13 @@ if (await trapAt('Pickpocket', 51.5145, -0.1220, 'Place trap here?')) {
   check(true, 'pickpocket pays the runner');
 }
 await goTo(d, 51.5150, -0.1300);
-if (await trapAt('False trail', 51.5150, -0.1300, 'Place trap here?')) {
+if (await trapAt('Slippery', 51.5150, -0.1300, 'Place trap here?')) {
   await r.waitForTimeout(12_000);
-  check(!(await trapPins(d)).includes('False trail'), 'a trap placed on top of a chaser ignores them');
+  check(!(await trapPins(d)).includes('Slippery'), 'a trap placed on top of a chaser ignores them');
   await goTo(d, 51.5190, -0.1300);
   await r.waitForTimeout(12_500);
   await goTo(d, 51.5150, -0.1300);
-  await d.waitForFunction(() => [...document.querySelectorAll('.pin.trap')].some((e) => e.textContent === 'False trail'), null, { timeout: 15_000 });
+  await d.waitForFunction(() => [...document.querySelectorAll('.pin.trap')].some((e) => e.textContent === 'Slippery'), null, { timeout: 15_000 });
   check(true, 'until they leave for a while and come back');
 }
 if (await trapAt('Rail replacement', holLat, holLng, `Place trap at ${holborn}?`)) {
@@ -205,7 +207,7 @@ if (await trapAt('Upside down', 51.5180, -0.1240, 'Place trap here?')) {
 }
 await r.reload();
 await r.waitForFunction(() => [...document.querySelectorAll('.pin.trap.sprung')].some((e) => e.textContent === 'Upside down'), null, { timeout: 15_000 });
-check((await r.innerText('#cards-title')).includes('2 of 3'), 'cards survive a reload');
+check(/[12] of 3/.test(await r.innerText('#cards-title')), 'cards survive a reload');
 check(has21 >= 20, `all ${has21} cards can be taken in practice`);
 
 // ---------- A game for the newer cards ----------
@@ -291,7 +293,7 @@ await r.waitForTimeout(8000);
 if (await play('Double up') && await r.locator('#ask-kind option[value="locate-the-chasers"]').count()) {
   await has(r, 'working', 'pays double');
   await challenge('locate-the-chasers');
-  check((await r.innerText('#challenge')).includes('1,000 coins (doubled)') && !(await r.innerText('#working')).includes('Double up'), 'double up is used on the next challenge');
+  check((await r.innerText('#challenge')).includes('800 coins (doubled)') && !(await r.innerText('#working')).includes('Double up'), 'double up is used on the next challenge');
   await shot(r, 'locate');
   const before = await coins();
   // The chasers haven't moved from the start, which is where the map opens near.
@@ -302,7 +304,7 @@ if (await play('Double up') && await r.locator('#ask-kind option[value="locate-t
     await r.waitForTimeout(300);
   }
   const won = (await r.innerText('#challenge')).includes('Found them');
-  if (won) { await press(/^Take 1,000/); await r.waitForFunction((n) => Number(document.getElementById('coins')!.innerText.replace(/,/g, '')) === n, before + 1000, { timeout: 9000 }); }
+  if (won) { await press(/^Take 800/); await r.waitForFunction((n) => Number(document.getElementById('coins')!.innerText.replace(/,/g, '')) === n, before + 800, { timeout: 9000 }); }
   else await press('OK');
   check(true, `locating the chasers can be ${won ? 'won, and pays double' : 'lost'}`);
 }
@@ -332,14 +334,21 @@ await again();
 check(true, 'a new game can start straight after cancelling');
 await goTo(r, 51.5145, -0.124);
 await has(c, 'runner-state', /m away/);
-if (await play('Decoy')) {
-  await has(c, 'runner-state', '2 dots');
-  check((await pins(c)).split(',').filter((p) => p === 'Rae').length === 2, 'decoy shows two dots with the same name');
-  await shot(c, 'decoy');
+if (await play('Deep pockets')) {
+  await has(r, 'cards-title', '0 of 4');
+  check(true, 'deep pockets makes room for a fourth card');
 }
 if (await play('Blur')) {
-  await c.waitForFunction(() => document.querySelectorAll('.pin.area').length === 2);
-  check(true, 'blur and decoy work together');
+  await c.waitForSelector('.pin.area');
+  await d.waitForSelector('.pin.area');
+  const where = (p: typeof r) => p.evaluate(() => { let at = ''; (window as unknown as { gameMap: { eachLayer(f: (l: { getRadius?: () => number; getLatLng?: () => { lat: number; lng: number } }) => void): void } }).gameMap.eachLayer((l) => { if (l.getRadius?.() === 400) { const { lat, lng } = l.getLatLng!(); at = `${lat.toFixed(5)},${lng.toFixed(5)}`; } }); return at; });
+  const first = await where(c);
+  check(!!first && first === await where(d), 'both chasers see the same blur circle');
+  check((await pins(c)).includes('Somewhere in here'), 'and it does not look as if the runner is in the middle');
+  await shot(c, 'blur');
+  await goTo(r, 51.5155, -0.1240);
+  await c.waitForTimeout(3000);
+  check(first === await where(c), 'the circle does not follow the runner between moves');
 }
 if (await play('Echo')) {
   await has(c, 'runner-state', 'out of sight|Waiting');
@@ -357,7 +366,7 @@ if (await play('Detour')) {
 }
 if (await play('Early warning')) {
   await goTo(c, 51.515, -0.124);
-  await has(r, 'banner', 'chasers are within 200 m', 12_000);
+  await has(r, 'banner', 'chasers are within 250 m', 12_000);
   check(true, 'early warning goes off');
 }
 check(errors.length === 0, `no page errors ${errors.join(' | ')}`);

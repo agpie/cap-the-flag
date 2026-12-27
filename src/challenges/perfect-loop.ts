@@ -1,9 +1,9 @@
 import { challenge, distanceM, MINUTE, type LatLng, type Run } from '../kit/challenge';
 
-// GPS reads a 600 m walk as anything from about 550 to 750 m, so the margin is wide.
-const TARGET_M = 600;
-const PASS_M = [480, 750];
-const HOME_M = 35;
+// GPS tends to read a walk as a little longer than it was.
+const TARGET_M = 500;
+const PASS_M = [400, 600];
+const HOME_M = 40;
 /** Shorter moves are ignored, because a phone standing still seems to wander. */
 const STEP_M = 20;
 

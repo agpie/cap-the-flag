@@ -10,17 +10,18 @@ export const RULES = {
   timeLimitMs: 120 * MIN,
   flags: 3,
   extraExits: 1,
-  captureDistanceM: 40,
-  captureFallbackM: 60,
-  captureFillMs: 10_000,
+  captureDistanceM: 25,
+  captureFallbackM: 50,
+  captureFillMs: 15_000,
   /** The meter empties at this fraction of the speed it fills. */
   captureDrainRate: 0.25,
   startingCoins: 1000,
-  startingCards: 1,
+  startingCards: 0,
   fares: { deepPerMin: 80, subsurfacePerMin: 50, otherRailPerMin: 50, busPerStop: 35, /** What a bus stop costs when a card makes everything cost the most. */ topPerStop: 80 },
   debtPenaltyMsPerCoin: 10_000,
   challenge: { penaltyMs: 5 * MIN },
-  prices: { powerUp: 200, trap: 250, curse: 350 },
+  /** Every card costs the same, and they are all in one deck. */
+  cardPrice: 400,
   maxCardsHeld: 3,
   maxTrapsSet: 2,
 } as const;
@@ -36,7 +37,7 @@ export const SPREAD: Record<Mode, {
   flagGapM: number;
   /** The safe zone around an exit. */
   exitRadiusM: number;
-  /** 2 km is about 15 minutes across central London. */
+  /** 3 km is the most Zone 1 has room for, and pickExits settles for less when it has to. */
   exitGapM: number;
   /** No exit is this close to the chasers or the runner. */
   exitClearM: number;
@@ -45,8 +46,8 @@ export const SPREAD: Record<Mode, {
   exitReachM: number;
 }> = {
   full: {
-    flagRadiusM: 75, flagFromStartM: 1_300, flagGapM: 1_800,
-    exitRadiusM: 100, exitGapM: 2_000, exitClearM: 700, exitBeyondM: 500, exitReachM: 4_000,
+    flagRadiusM: 25, flagFromStartM: 1_500, flagGapM: 1_500,
+    exitRadiusM: 100, exitGapM: 3_000, exitClearM: 1_000, exitBeyondM: 500, exitReachM: 4_000,
   },
   quick: {
     flagRadiusM: 40, flagFromStartM: 120, flagGapM: 120,

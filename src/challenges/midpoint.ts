@@ -1,7 +1,7 @@
 import { challenge, distanceM, MINUTE, shuffled, type Here, type LatLng, type Place, type Run } from '../kit/challenge';
 
-const NEAR_M = 330;
-const FAR_M = 700;
+const NEAR_M = 750;
+const FAR_M = 1_500;
 const FOUND_M = 200;
 
 interface State { places: Place[]; middle: LatLng; missedBy: number | null }
@@ -41,8 +41,8 @@ export function claim({ state, at }: Run<State>) {
 export default challenge<State>({
   title: 'Midpoint',
   rules: `Stand at the point the same distance from three places, within ${FOUND_M} m. You won't see yourself on the map, and you get one try.`,
-  reward: 500,
-  limitMs: 12 * MINUTE,
+  reward: 850,
+  limitMs: 30 * MINUTE,
   hides: ['me'],
 
   setUp: choose,
