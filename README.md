@@ -10,7 +10,7 @@ It is a web app with no server of its own. Phones talk to each other through pub
 - [x] **2. The chase:** head start, clock, capture meter, "I've been caught"
 - [x] **3. Flags:** secret flags, photos, exits, scoring
 - [x] **4. Money:** coins, fares, fare map, debt
-- [x] **5. Challenges:** fifteen kinds, plus five handicaps that pay coins
+- [x] **5. Challenges:** fourteen kinds, plus six handicaps that pay coins
 - [x] **6. Cards:** nine curses, ten traps and eight power-ups
 
 ## Playing

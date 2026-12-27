@@ -64,8 +64,6 @@ export class ChallengePanel {
     if (s?.stage !== 'active') return new Set();
     const { hides } = CHALLENGES.get(s.live.id)!;
     const out = new Set(typeof hides === 'function' ? hides(runOf(s.live, this.host.world)) : hides);
-    // Practice players need the map, because tapping it is how they walk.
-    if (this.host.practice) out.delete('map');
     if (this.blank) out.add('map');
     return out;
   }

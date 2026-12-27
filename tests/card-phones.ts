@@ -15,8 +15,8 @@ for (const p of [r, c, d]) {
 const goTo = async (p: typeof r, lat: number, lng: number) => {
   await p.evaluate(([a, b]) => (window as unknown as { gameMap: { setView(c: [number, number], z: number): void } }).gameMap.setView([a, b], 17), [lat, lng] as const);
   await p.waitForTimeout(400);
-  const box = (await p.locator('#map').boundingBox())!;
-  await p.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  // Straight there, because the map can be hidden.
+  await p.evaluate(([a, b]) => (window as unknown as { walkTo(a: number, b: number): void }).walkTo(a, b), [lat, lng] as const);
   await p.waitForTimeout(700);
 };
 const shot = async (p: typeof r, name: string) => { if (shots) await p.screenshot({ path: `${shots}/${name}.png` }); };

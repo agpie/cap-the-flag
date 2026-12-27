@@ -67,7 +67,7 @@ What it does for the runner goes in `runner`:
 | `paysInside` | Pays while a chaser is inside a trap that has gone off |
 | `dealsCards` | Throws away and adds the cards `setUp` chose |
 | `doublesNext` | Doubles the next challenge and its penalty |
-| `penaltyTimes`, `hidesMap`, `topFares`, `noTransport` | Handicaps |
+| `penaltyTimes`, `hidesMap`, `topFares`, `noTransport`, `noTrains` | Handicaps |
 | `until` | What the runner must do to be free of it |
 
 A card can use any mix of these. One that needs something new, such as changing bus fares, needs a new part added to [`src/kit/card.ts`](../kit/card.ts) and to the game itself.

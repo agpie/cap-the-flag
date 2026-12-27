@@ -15,8 +15,8 @@ import { Network } from '../src/transport';
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const net = new Network(JSON.parse(readFileSync('public/transport.json', 'utf8')));
 const here = STARTS[4], MIN = 60_000;
-const london: World = { now: 0, at: here, landmarks: PLACES, stations: net.stations, streets: [...net.stops, ...net.stations], hasCompass: true, random: seeded('test'), linesAt: (n) => net.linesAt(n), chasers: [], mode: 'foot', trains: [], canRide: true, noMap: false };
-const away: World = { ...london, landmarks: [], stations: [], streets: [], linesAt: () => [] };
+const london: World = { now: 0, at: here, landmarks: PLACES, stations: net.stations, streets: [...net.stops, ...net.stations], hasCompass: true, random: seeded('test'), linesAt: (n) => net.linesAt(n), chasers: [], mode: 'foot', trains: [], canRide: true, noMap: false, inside: (p) => net.insideZone(p) };
+const away: World = { ...london, landmarks: [], stations: [], streets: [], linesAt: () => [], inside: () => true };
 const flags = PLACES.filter((p) => distanceM(p, here) > 1500).slice(0, 3).map((place, index) => ({ place, index }));
 const dot = (p: LatLng, at = 0): Dot => ({ lat: p.lat, lng: p.lng, acc: 9, at });
 const table = (world: World, chosen: string[] = []): Table => ({ world, runner: world.at, runnerHeading: 90, flags, chosen,
@@ -243,11 +243,12 @@ describe('what they do', () => {
     const ends = (station: string) => f.runner.until(active({ rides: [ride({ mode: 'train', station })] }));
     expect(['Bank', 'Victoria', "St. Paul's", 'Oxford Circus', 'Embankment'].map(ends)).toEqual([true, true, true, false, false]);
   });
-  about('follow-the-rat', '500 m the right way, from anywhere', (f) => {
+  for (const [id, far] of [['follow-the-rat', 450], ['follow-the-pigeon', 1_800]] as const) about(id, 'the right way, from anywhere, without leaving the map', (f) => {
     for (const p of [...STARTS, ...PLACES]) {
       const data = f.setUp({ ...table(london), runner: p });
       const done = (way: number, m: number) => f.runner.until(active({ data, me: travel(p, data.bearing + way, m) }));
-      expect([done(0, 440), done(0, 460), done(90, 2_000), done(180, 600)]).toEqual([false, true, false, false]);
+      expect([done(0, far - 10), done(0, far + 10), done(90, far * 2), done(180, far * 2)]).toEqual([false, true, false, false]);
+      expect(net.insideZone(travel(p, data.bearing, far))).toBe(true);
     }
   });
   it('one broken card does not stop the game', () => expect(wordsOf(() => { throw new Error('broken on purpose'); }, active(), 'x')).toBe(''));

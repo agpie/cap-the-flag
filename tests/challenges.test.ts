@@ -11,7 +11,7 @@ const net = new Network(JSON.parse(readFileSync('public/transport.json', 'utf8')
 let seed = 1;
 const random = () => { seed = (seed * 1_664_525 + 1_013_904_223) >>> 0; return seed / 2 ** 32; };
 const world = (at: LatLng, now = 0): World => ({ now, at: { lat: at.lat, lng: at.lng }, landmarks: PLACES, stations: net.stations, streets: [...net.stops, ...net.stations], hasCompass: true, random, linesAt: (n) => net.linesAt(n),
-  chasers: [{ ...travel(at, 90, 1_500), at: now }], mode: 'foot', trains: [], canRide: true, noMap: false });
+  chasers: [{ ...travel(at, 90, 900), at: now }], mode: 'foot', trains: [], canRide: true, noMap: false, inside: (p) => net.insideZone(p) });
 const ids = [...CHALLENGES.keys()];
 /** Somewhere every challenge can be played. Some need a landmark or a quiet street within reach. */
 const here = [...STARTS, ...PLACES].find((p) => ids.every((id) => start(id, world(p)))) ?? STARTS[4];
@@ -64,7 +64,7 @@ describe.each(ids)('src/challenges/%s.ts', (id) => {
       for (const won of [true, false]) expect(typeof (file.story?.(runOf(back, () => w), won) ?? '')).toBe('string');
     }
     if (failed) console.log(`${id} can't be set up in ${failed} of ${spots.length} places`);
-    expect(failed / spots.length, 'too many places where it can’t be set up').toBeLessThan(0.75);
+    expect(failed / spots.length, 'too many places where it can’t be set up').toBeLessThan(0.15);
   });
   it('copes without a location, and with every button', () => {
     const live = start(id, world(here))!;
@@ -165,8 +165,9 @@ describe('winning and losing', () => {
     const g = make();
     const d = g.s.places.map((p: LatLng) => distanceM(p, g.s.middle));
     expect(Math.max(...d) - Math.min(...d)).toBeLessThan(3);
-    expect(file.claim(g.run(travel(g.s.middle, 50, 30), 1))).toBe('won');
-    expect(file.claim(g.run(travel(g.s.middle, 50, 60), 1))).toBe('lost');
+    expect(file.claim(g.run(travel(g.s.middle, 50, 190), 1))).toBe('won');
+    expect(file.claim(g.run(travel(g.s.middle, 50, 210), 1))).toBe('lost');
+    expect(file.claim(g.run(here, 1))).toBe('lost');
     expect(file.equidistant(here, here, here)).toBeNull();
   });
   about('call-your-shot', 'within ten seconds, and only once there', (file, make) => {
@@ -181,30 +182,7 @@ describe('winning and losing', () => {
   });
   about('blank-map', 'judged on the average miss', (file, make) => {
     const go = (off: number) => { const g = make(); return g.s.places.map((p: LatLng) => file.place(g.run(here, 1), travel(p, 80, off))).at(-1); };
-    expect([go(290), go(310)]).toEqual(['won', 'lost']);
-  });
-  about('hold-the-zone', 'banks what was solved, if it is enough', (file, make) => {
-    const solve = (n: number) => {
-      const g = make();
-      let last: Outcome = null;
-      for (let i = 0; i < n; i++) last = file.answer(g.run(here, i * 1000), g.s.puzzle.answer);
-      return last ?? g.tick(travel(here, 0, 200), 60_000);
-    };
-    expect([solve(1), solve(4), solve(10)]).toEqual(['lost', { won: 400 }, { won: 1000 }]);
-    const g = make();
-    for (const [typed, now, solved] of [['nonsense', 1_000, 0], [null, 2_000, 0], [null, 10_000, 1]] as const) {
-      file.answer(g.run(here, now), typed ?? g.s.puzzle.answer);
-      expect(g.s.solved).toBe(solved);
-    }
-  });
-  about('hold-the-zone', 'puzzles have sensible answers', (file) => {
-    for (let level = 1; level <= 10; level++) for (let i = 0; i < 400; i++) {
-      const p = file.makePuzzle(random, level);
-      expect(p.answer, p.question).toMatch(/^(\d+|[A-Z]|\d{1,2}:\d\d)$/);
-      const sum = /^(\d+) × (\d+) ([−+]) (\d+)$/.exec(p.question);
-      if (sum) expect(Number(p.answer)).toBe(Number(sum[1]) * Number(sum[2]) + (sum[3] === '+' ? 1 : -1) * Number(sum[4]));
-    }
-    expect([file.sameAnswer(' 007 ', '7'), file.sameAnswer('3.05', '3:05'), file.sameAnswer('b', 'B'), file.sameAnswer('31', '13')]).toEqual([true, true, true, false]);
+    expect([go(490), go(510)]).toEqual(['won', 'lost']);
   });
   about('hold-your-ground', 'stay in for 8 minutes, with time to get back', (_, make) => {
     const g = make(), edge = travel(here, 0, 190), out = travel(here, 0, 230);
@@ -221,6 +199,8 @@ describe('winning and losing', () => {
   about('hideout', 'needs the chase to have started, and staying inside', (_, make) => {
     for (let i = 0; i < 50; i++) expect(distanceM(make().s.centre, here)).toBeLessThan(200);
     expect(start('hideout', { ...world(here), chasers: [] })).toBeNull();
+    const chaser = (m: number) => ({ ...world(here), chasers: [{ ...travel(here, 0, m), at: 0 }] });
+    expect([start('hideout', chaser(950)), start('hideout', chaser(1_050))].map(Boolean)).toEqual([true, false]);
     const g = make();
     expect(g.tick(g.s.centre, 601_000)).toBe('won');
     const d = make(), out = travel(d.s.centre, 0, 340);
@@ -228,13 +208,13 @@ describe('winning and losing', () => {
     expect(d.tick(out, 17_000)).toBe('lost');
   });
   about('locate-the-chasers', 'three guesses, within 500 m', (file, make) => {
-    const there = travel(here, 90, 1_500);
+    const there = travel(here, 90, 900);
     const g = make();
     expect(file.guess(g.run(here, 1), travel(there, 0, 600))).toBeNull();
     expect(file.guess(g.run(here, 1), travel(there, 0, 450))).toBe('won');
     const d = make();
     expect([1, 2, 3].map(() => file.guess(d.run(here, 1), here))).toEqual([null, null, 'lost']);
-    expect(d.s.closest).toBeCloseTo(1_500, -1);
+    expect(d.s.missed[0]).toBeCloseTo(900, -1);
     expect(start('locate-the-chasers', { ...world(here, 500_000), chasers: [{ ...here, at: 0 }] })).toBeNull();
   });
   about('next-move', 'judged 3 minutes later, and waits for chasers underground', (file, make) => {
@@ -261,11 +241,15 @@ describe('winning and losing', () => {
     expect(end.o).toBe('won');
     expect(end.now).toBeLessThan(14 * 60_000 * 0.75);
   });
-  about('no-mans-land', 'far from every station', (_, make) => {
+  about('no-mans-land', 'memorise, then get clear of stations and of the start', (file, make) => {
     const g = make();
-    expect(g.tick(here, 1_000)).toBeNull();
-    const far = net.stops.find((s) => net.stations.every((t) => distanceM(s, t) >= 401))!;
-    expect(g.tick(far, 2_000)).toBe('won');
+    const far = net.stops.find((s) => distanceM(s, here) > 260 && net.stations.every((t) => distanceM(s, t) >= 301))!;
+    expect(g.tick(far, 1_000)).toBeNull(); // hasn't looked at the map yet
+    expect(file.default.hides(g.run(here, 1_000))).toEqual(['map']);
+    g.s.shownAt = 2_000;
+    expect([file.default.hides(g.run(here, 5_000)), file.default.hides(g.run(here, 12_500))]).toEqual([[], ['map']]);
+    expect(g.tick(net.stations[0], 13_000)).toBeNull();
+    expect(g.tick(far, 14_000)).toBe('won');
   });
   about('all-aboard', 'counts from going underground', (_, make) => {
     const play = (downAt: number, upAt: number, trained: boolean) => {

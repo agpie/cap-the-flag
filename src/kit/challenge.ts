@@ -29,6 +29,8 @@ export interface World {
   mode: 'foot' | 'bus' | 'train';
   /** Train trips this player has finished, and when. */
   trains: readonly { at: number }[];
+  /** Whether somewhere is inside the map's edge. Always true away from Zone 1. */
+  inside: (p: LatLng) => boolean;
   /** False in debt, during a penalty, or when a card forbids it. */
   canRide: boolean;
   /** True while something other than this challenge hides the player's map. */
@@ -117,7 +119,7 @@ export const challenge = <State>(file: ChallengeFile<State>) => file;
 
 // ---------- Helpers ----------
 
-export { along, wander } from './walk';
+export { along, openDirection, progressAlong, wander } from './walk';
 /** "4 min 30 s" */
 export { duration } from '../report';
 export const average = (n: number[]) => n.reduce((a, b) => a + b, 0) / n.length;

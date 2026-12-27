@@ -156,21 +156,20 @@ When the runner asks for a challenge, the app starts one at random straight away
 
 | Challenge | How to pass | Coins |
 | --- | --- | --- |
-| Blank map | Place eight landmarks on a map with no names in 6 minutes, with an average error under 300 m | 300 |
+| Blank map | Place four famous landmarks on a map with no names in 4 minutes, with an average error under 500 m | 300 |
 | Call your shot | Predict how long a walk of at least 500 m will take, then arrive within 10 seconds of your guess with no clock | 400 |
 | Next move | See how far away the nearest chaser is, then predict how far they’ll be in 3 minutes, within 150 m or 20% | 400 |
-| No man’s land | Get at least 400 m from every station in 14 minutes, with no map | 400 |
+| No man’s land | See the map for 10 seconds, then get at least 300 m from every station and 250 m from where you started in 10 minutes, with no map | 700 |
 | Warmer, colder | Get within 25 m of a hidden point about 400 m away in 9 minutes, seeing only the distance | 500 |
 | Perfect loop | Walk a loop of about 600 m and finish within 35 m of your start, with no distance shown. Anything the GPS measures from 480 to 750 m counts | 500 |
 | Minefield | Cross about 400 m in 9 minutes without stepping on a hidden mine, seeing only how many are nearby | 500 |
-| Midpoint | Stand within 40 m of the point equally far from three named places in 10 minutes, without seeing your location | 500 |
+| Midpoint | Stand within 200 m of the point equally far from three named places in 12 minutes, without seeing your location | 500 |
 | Hold your ground | Stay inside a 200 m circle for 8 minutes | 500 |
-| Locate the chasers | Guess where the chasers are on the map. One of three guesses must be within 500 m of a chaser | 500 |
+| Locate the chasers | Guess where the chasers are on the map. One of three guesses must be within 500 m of a chaser. After a wrong guess you’re told how far off you were | 500 |
 | Dead reckoning | Go about 500 m in a set direction with no map, and stop within 60 m of the right spot in 12 minutes | 500 |
 | Lost | Find a landmark 400 to 850 m away in 14 minutes, with no map | 500 |
 | All aboard | Be on a moving train within 8 minutes | 600 |
-| Hideout | Vanish from the chasers’ map for 10 minutes. They see a 300 m circle that you must stay inside | 1,000 |
-| Hold the zone | Solve quick puzzles within an 80 m zone for up to 8 minutes. Puzzles get harder, and you can leave any time after solving two | 100 per puzzle, up to 1,000 |
+| Hideout | Vanish from the chasers’ map for 10 minutes. They see a 300 m circle that you must stay inside. Only comes up when a chaser is within 1 km | 1,000 |
 
 Locate the chasers, Next move and Hideout only come up once the head start is over.
 
@@ -181,6 +180,7 @@ Some draws offer coins in return for a handicap. The runner can accept, and is p
 | Handicap | What it does | Coins |
 | --- | --- | --- |
 | Follow the rat | No transport until you’ve gone 500 m in a random direction, or 30 minutes have passed | 500 |
+| Follow the pigeon | No trains until you’ve gone 2 km in a random direction, or an hour has passed. Buses are fine | 700 |
 | Short names | The next station you get off at must have 8 letters or fewer in its name | 600 |
 | Dead phone | No map or prices for 15 minutes. You can still see your coins | 700 |
 | Triple penalty | Failing or vetoing costs three times as long for the rest of the game | 800 |

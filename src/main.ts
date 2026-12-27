@@ -16,7 +16,7 @@ import {
   clockEnd, clockStart, closeness, debtPenaltyMs, endOf, everyone, pairUp, phaseOf, purse, replay, scoreOf, steadyPosition, stepMeter,
   teamAdvice, type Closeness, type Ending, type Game, type Person, type Phase, type Setup,
 } from './game';
-import { bearingDeg, distanceM } from './geo';
+import { bearingDeg, distanceM, travel } from './geo';
 import { CODE_LENGTH, isPartyCode, newPartyCode, showCode, tidyCode } from './net/crypto';
 import { parsePlaces, Room, type Fix, type Message, type Role } from './net/room';
 import { PLACES, STARTS, type Place } from './places';
@@ -165,6 +165,11 @@ async function enter(next: Session, announce: boolean) {
     map!.on('click', (e) => { if (!placing) walker.walkTo(e.latlng); });
     $('speed').onchange = () => walker.setSpeed(APP.practiceSpeeds[Number($<HTMLSelectElement>('speed').value)].speed);
     $('practice-bar').hidden = false;
+    if (import.meta.env.DEV) (window as unknown as { walkTo: (lat: number, lng: number) => void }).walkTo = (lat, lng) => walker.walkTo({ lat, lng });
+    // With the map hidden there is nothing to tap, so practice players walk with buttons.
+    for (const [way, bearing] of [['north', 0], ['east', 90], ['south', 180], ['west', 270]] as const) {
+      $(`walk-${way}`).onclick = () => { if (myFix) walker.walkTo(travel(myFix, bearing, 100)); };
+    }
     $('gift').onclick = () => {
       if (game && playing()) void room?.send({ type: 'earn', game: game.id, label: 'Practice gift', amount: 500, at: Date.now() });
     };
@@ -570,7 +575,8 @@ function world(): World {
     // Not during the head start, when everyone knows they are still at the start.
     chasers: amRunner() && phase() === 'run' ? game!.teams.flat().flatMap((id) => { const f = lastFix(id); return f && f.at >= game!.startedAt ? [{ lat: f.lat, lng: f.lng, at: f.at }] : []; }) : [],
     mode: travelMode(), trains: trainTrips, linesAt: (name) => network?.linesAt(name) ?? [],
-    canRide: !!game && purse(game).coins >= 0 && game.penaltyUntil <= now && !handicap('noTransport'), noMap: handicap('hidesMap'),
+    inside: (p) => !inLondon || network!.insideZone(p),
+    canRide: !!game && purse(game).coins >= 0 && game.penaltyUntil <= now && !handicap('noTransport') && !handicap('noTrains'), noMap: handicap('hidesMap'),
     stations: inLondon ? network!.stations : [],
     streets: inLondon ? [...network!.stops, ...network!.stations] : [],
     landmarks: inLondon ? [...PLACES, ...STARTS.map((s) => ({ ...s, name: `${s.name} station` }))] : [],
@@ -578,7 +584,7 @@ function world(): World {
 }
 
 /** Whether a handicap this runner accepted is doing this right now. */
-const handicap = (what: 'noTransport' | 'hidesMap' | 'topFares') => amRunner() && myCards().some((w) => w.file.runner?.[what]);
+const handicap = (what: 'noTransport' | 'noTrains' | 'hidesMap' | 'topFares') => amRunner() && myCards().some((w) => w.file.runner?.[what]);
 const penaltyMs = (doubled: boolean) => myCards().reduce((ms, w) => ms * (w.file.runner?.penaltyTimes ?? 1), PENALTY_MS * (doubled ? 2 : 1));
 
 const challenges = new ChallengePanel($('challenge'), $('map-cover'), {
@@ -616,9 +622,9 @@ $('challenge').addEventListener('click', () => render());
 const eventKey = (live: LiveChallenge) => `during${live.startedAt}`;
 /** Takes and plays a card in one go, for handicaps and for what chasers see during a challenge. */
 function playNow(id: string, data: unknown, key = Math.random().toString(36).slice(2, 12)) {
-  const card = { key, id, deck: CARDS.get(id)!.deck, changedAt: Date.now() };
-  takeCard(id, 0, key);
-  sendCard(card, 'played', { data });
+  // Always later than taking it, or the two can be read in the wrong order and the card does nothing.
+  const changedAt = takeCard(id, 0, key);
+  sendCard({ key, id, deck: CARDS.get(id)!.deck, changedAt }, 'played', { data });
 }
 
 /** Runs or restores this runner's challenge, and shows the button to get one. */
@@ -629,7 +635,6 @@ function drawChallenge(g: Game, now: number) {
   const hidden = challenges.hidden();
   const dead = handicap('hidesMap');
   const noMap = hidden.has('map') || dead;
-  $('map-cover').classList.toggle('see-through', dead && practice && !$('map-cover').children.length);
   $('view-game').classList.toggle('in-challenge', busy);
   $('view-game').classList.toggle('no-clock', hidden.has('clock'));
   show('map-cover', noMap);
@@ -775,16 +780,17 @@ function drawTrails() {
 const trainDiscount = () => Math.max(0, ...myCards().map((w) => w.file.runner?.trainDiscount ?? 0));
 
 type CardBody = Extract<Message['body'], { type: 'card' }>;
-function sendCard(held: Pick<Held, 'key' | 'id' | 'deck' | 'changedAt'>, step: CardBody['step'], more: Partial<CardBody> = {}) {
-  if (!room || !game) return;
+function sendCard(held: Pick<Held, 'key' | 'id' | 'deck' | 'changedAt'>, step: CardBody['step'], more: Partial<CardBody> = {}): number {
+  const at = Math.max(Date.now(), held.changedAt + 1);
+  if (!room || !game) return at;
   void room.send({
-    type: 'card', game: game.id, key: held.key, step, deck: held.deck, card: held.id, cost: 0, place: null, data: null, locked: null, bus: false, ...more,
-    at: Math.max(Date.now(), held.changedAt + 1),
+    type: 'card', game: game.id, key: held.key, step, deck: held.deck, card: held.id, cost: 0, place: null, data: null, locked: null, bus: false, ...more, at,
   });
+  return at;
 }
-function takeCard(id: string, cost: number, key = Math.random().toString(36).slice(2, 12)) {
+function takeCard(id: string, cost: number, key = Math.random().toString(36).slice(2, 12)): number {
   const deck = CARDS.get(id)!.deck;
-  sendCard({ key, id, deck, changedAt: 0 }, 'bought', { cost });
+  return sendCard({ key, id, deck, changedAt: 0 }, 'bought', { cost });
 }
 
 // ---------- Placing a trap ----------
@@ -1130,7 +1136,8 @@ function drawFares() {
   const top = handicap('topFares');
   const barred = game!.penaltyUntil > Date.now() || handicap('noTransport');
   const perStop = top ? RULES.fares.topPerStop : RULES.fares.busPerStop;
-  const key = `${off}|${top}|${barred}|${map.getZoom() < 13}|${game!.id}|${coins}|${layers.trains ? from : ''}|${spot}`;
+  const noTrains = barred || handicap('noTrains');
+  const key = `${off}|${top}|${barred}|${noTrains}|${map.getZoom() < 13}|${game!.id}|${coins}|${layers.trains ? from : ''}|${spot}`;
   if (key === faresDrawn) return;
   faresDrawn = key;
   fareLayer.clearLayers();
@@ -1162,7 +1169,7 @@ function drawFares() {
       const f = { ...full, cost: Math.max(0, full.cost - off) };
       const station = network!.stations[i];
       const el = document.createElement('div');
-      el.className = `price ${i === from ? 'from' : can(f.cost) ? '' : 'no'}`;
+      el.className = `price ${i === from ? 'from' : !noTrains && can(f.cost) ? '' : 'no'}`;
       el.append(Object.assign(document.createElement('b'), { textContent: i === from ? 'From' : String(f.cost) }));
       L.marker(station, { icon: L.divIcon({ html: el, className: '', iconSize: [50, 20], iconAnchor: [58, 10] }), keyboard: false, zIndexOffset: -300 })
         .bindPopup(popup(station.name, i === from ? 'Your nearest station' : `${f.cost} coins (about ${Math.round(f.minutes)} min)`))
@@ -1683,10 +1690,9 @@ function draw() {
     const dark = on && amChaser() ? seenByMe().noMap : '';
     show('map-cover', !!dark);
     if (dark) setText($('map-cover'), dark);
-    // Practice chasers still need to tap the map to move, so they can half see it.
-    $('map-cover').classList.toggle('see-through', !!dark && practice);
   }
-  if (!on) $('map-cover').classList.remove('see-through');
+  // After the map has been covered or uncovered, so the buttons come and go with it.
+  show('walk-pad', on && practice && !$('map-cover').hidden && !$('map-cover').children.length);
   drawCancel();
   if (armed !== $('caught')) setText($('caught'), "I've been caught");
   drawMap();

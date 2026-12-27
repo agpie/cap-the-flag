@@ -5,31 +5,33 @@ const WITHIN_M = 500;
 /** Chasers underground can't be placed fairly, so someone must have been seen this recently. */
 const FRESH_MS = 2 * MINUTE;
 
-interface State { guesses: LatLng[]; closest: number | null }
+interface State { guesses: LatLng[]; missed: number[] }
+const km = (m: number) => `${(m / 1000).toFixed(1)} km`;
 
 export function guess({ state, world }: Run<State>, spot: LatLng) {
   state.guesses.push(spot);
   const best = Math.min(...world.chasers.map((c) => distanceM(c, spot)));
-  state.closest = Math.min(state.closest ?? Infinity, best);
   if (best <= WITHIN_M) return 'won' as const;
+  state.missed.push(best);
   return state.guesses.length >= GUESSES ? 'lost' as const : null;
 }
 
 export default challenge<State>({
   title: 'Locate the chasers',
-  rules: `Work out where the chasers are. You have ${GUESSES} guesses on the map, and one must be within ${WITHIN_M} m of a chaser. You won't be told how close a wrong guess was.`,
+  rules: `Work out where the chasers are. You have ${GUESSES} guesses on the map, and one must be within ${WITHIN_M} m of a chaser. After a wrong guess, you'll be told how far it was from the nearest one, so use it to work out the next.`,
   reward: 500,
   limitMs: 4 * MINUTE,
   needsMap: true,
 
-  setUp: ({ chasers, now }) => (chasers.some((c) => now - c.at < FRESH_MS) ? { guesses: [], closest: null } : null),
+  setUp: ({ chasers, now }) => (chasers.some((c) => now - c.at < FRESH_MS) ? { guesses: [], missed: [] } : null),
 
   screen(screen, run) {
-    const { guesses } = run.state;
-    screen.text(guesses.length ? `Not there. Guess ${guesses.length + 1} of ${GUESSES}.` : `Guess 1 of ${GUESSES}.`);
+    const { guesses, missed } = run.state;
+    missed.forEach((m, i) => screen.text(`Guess ${i + 1} was ${km(m)} from the nearest chaser.`));
+    screen.text(`Guess ${guesses.length + 1} of ${GUESSES}.`);
     screen.pickOnMap({ label: 'Guess here', marked: guesses, pick: (spot) => guess(run, spot) });
   },
 
   story: ({ state }, won) =>
-    (state.closest === null ? '' : won ? 'Found them!' : `Your closest guess was ${(state.closest / 1000).toFixed(1)} km away.`),
+    (won ? 'Found them!' : state.missed.length ? `Your closest guess was ${km(Math.min(...state.missed))} away.` : ''),
 });
