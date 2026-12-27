@@ -169,13 +169,25 @@ function cardStep(game: Game, from: string, body: Extract<Message['body'], { typ
   const held = game.cards.find((c) => c.key === key);
   if (step === 'bought') {
     if (!runner || held) return;
-    game.cards.push({ key, id: body.card, deck: body.deck, state: 'held', playedAt: 0, place: null, sprungAt: null, onBus: false, data: null, locked: null, by: from, freed: [], changedAt: at });
+    game.cards.push({ key, id: body.card, deck: body.deck, state: 'held', playedAt: 0, place: null, sprungAt: null, onBus: false, data: null, locked: null, by: from, freed: [], setAt: 0, firedAt: null, paid: [], changedAt: at });
     if (body.cost) game.money.push({ kind: 'card', at, label: `${deckName(body.deck)}: ${CARDS.get(body.card)?.file.title ?? 'unknown card'}`, cost: body.cost });
     return;
   }
   if (!held) return;
   if (step === 'set' && runner && held.state === 'held' && held.deck === 'trap') {
-    Object.assign(held, { state: 'set', place: body.place, changedAt: at });
+    Object.assign(held, { state: 'set', place: body.place, setAt: at, changedAt: at });
+  } else if (step === 'fired' && runner && held.state === 'set') {
+    Object.assign(held, { firedAt: held.firedAt ?? at, changedAt: at });
+  } else if (step === 'dropped' && runner && held.state === 'held') {
+    held.state = 'done';
+  } else if (step === 'paid' && chaser && held.state === 'played') {
+    // Partners notice the same thing, so each payment has a name and only counts once.
+    const pays = CARDS.get(held.id)?.file.runner?.paysInside;
+    const which = String(body.data);
+    if (!pays || held.paid.includes(which) || held.paid.length * pays.coins >= pays.most) return;
+    held.paid.push(which);
+    game.money.push({ kind: 'earn', at, label: CARDS.get(held.id)!.file.title, amount: pays.coins });
+    if (held.paid.length * pays.coins >= pays.most) held.state = 'done';
   } else if ((step === 'played' && runner && held.state === 'held' && held.deck !== 'trap') || (step === 'sprung' && chaser && held.state === 'set')) {
     Object.assign(held, { state: 'played', playedAt: at, data: body.data, locked: body.locked, by: from, changedAt: at });
     if (step === 'sprung') Object.assign(held, { sprungAt: body.place ?? held.place, onBus: body.bus });
@@ -184,7 +196,7 @@ function cardStep(game: Game, from: string, body: Extract<Message['body'], { typ
   } else if (step === 'freed' && chaser && held.state === 'played') {
     if (!held.freed.includes(from)) held.freed.push(from);
     if (game.teams.flat().every((id) => held.freed.includes(id))) held.state = 'done';
-  } else if (step === 'done' && runner && held.state === 'played') {
+  } else if (step === 'done' && runner && (held.state === 'played' || held.state === 'set')) {
     held.state = 'done';
   }
 }

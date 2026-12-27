@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { purse, replay, type Setup } from '../src/game';
 import { bearingDeg, distanceM, travel, type LatLng } from '../src/geo';
 import type { Active, Dot, Table, World } from '../src/kit/card';
-import { CARDS, drawCard, seeded, working, wordsOf, type Held } from '../src/kit/card-engine';
+import { CARDS, cursedLeft, drawCard, inHand, seeded, working, wordsOf, type Held } from '../src/kit/card-engine';
+import { start } from '../src/kit/challenge-engine';
 import { TrapWatch } from '../src/kit/trap-watch';
 import { TravelMode, type Journey } from '../src/kit/travel-mode';
 import { TripSpotter } from '../src/trips';
@@ -14,16 +15,19 @@ import { Network } from '../src/transport';
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const net = new Network(JSON.parse(readFileSync('public/transport.json', 'utf8')));
 const here = STARTS[4], MIN = 60_000;
-const london: World = { now: 0, at: here, landmarks: PLACES, stations: net.stations, streets: [...net.stops, ...net.stations], hasCompass: true, random: seeded('test') };
-const away: World = { ...london, landmarks: [], stations: [], streets: [] };
+const london: World = { now: 0, at: here, landmarks: PLACES, stations: net.stations, streets: [...net.stops, ...net.stations], hasCompass: true, random: seeded('test'), linesAt: (n) => net.linesAt(n), chasers: [], mode: 'foot', trains: [], canRide: true, noMap: false };
+const away: World = { ...london, landmarks: [], stations: [], streets: [], linesAt: () => [] };
 const flags = PLACES.filter((p) => distanceM(p, here) > 1500).slice(0, 3).map((place, index) => ({ place, index }));
 const dot = (p: LatLng, at = 0): Dot => ({ lat: p.lat, lng: p.lng, acc: 9, at });
-const table = (world: World, chosen: string[] = []): Table => ({ world, runner: world.at, runnerHeading: 90, flags, chosen });
+const table = (world: World, chosen: string[] = []): Table => ({ world, runner: world.at, runnerHeading: 90, flags, chosen,
+  chaserTeams: [travel(here, 90, 900)], hand: [{ key: 'k1', id: 'blur', title: 'Blur' }], draw: () => 'blur' });
 const active = (over: Partial<Active<any>> = {}): Active<any> => ({
-  data: null, now: 1000, playedAt: 0, elapsed: 1000, me: here, world: london, runnerAt: () => dot(here), busStops: 0, notes: {}, random: seeded('card'), ...over,
+  data: null, now: 1000, playedAt: 0, elapsed: 1000, me: here, world: london, runnerAt: () => dot(here), rides: [], team: 0, notes: {}, random: seeded('card'), ...over,
 });
 const set = (id: string, world = london) => {
-  const { file } = CARDS.get(id)!;
+  const { deck, file } = CARDS.get(id)!;
+  // What chasers see during a challenge uses that challenge's own data.
+  if (deck === 'event') return start(id.replace('during-', ''), { ...world, chasers: [dot(here)] })!.state;
   const chosen = file.choices?.(table(world)).map((c) => c.options[0]?.value) ?? [];
   return file.setUp ? file.setUp(table(world, chosen)) : null;
 };
@@ -38,6 +42,8 @@ describe.each([...CARDS.keys()])('card: %s', (id) => {
     expect(file.effect.length).toBeGreaterThan(10);
     expect([...CARDS.values()].filter((c) => c.file.title === file.title), 'two cards have the same title').toHaveLength(1);
     expect(file.chasers || file.runner || file.meterSpeed, 'the card does nothing').toBeTruthy();
+    if (deck === 'cursed') expect(file.runner?.coins, 'a handicap must pay something').toBeGreaterThan(0);
+    if (deck === 'cursed') expect(file.chasers, 'a handicap is for the runner').toBeUndefined();
     if (deck === 'curse') expect(file.chasers?.told, 'chasers must be told about a curse').toBeTruthy();
     if (deck === 'trap') {
       expect(['station', 'anywhere'], 'a trap must say where it can be set').toContain(file.trap?.at);
@@ -135,6 +141,27 @@ describe('cards in a game', () => {
     expect(purse(play(...ride, trip('t1', 6000, 500, true), trip('t2', 7000, 200))).coins).toBe(1000);
     expect(working(play(...ride, trip('t1', 6000, 500)).cards, 8000)).toHaveLength(0);
   });
+  it.skipIf(!CARDS.has('vampire'))('vampire pays once a minute, however many notice, up to its limit', () => {
+    const base = [step(R, 'k', 'vampire', 'bought', 1000), step(R, 'k', 'vampire', 'set', 2000), step(A, 'k', 'vampire', 'sprung', 3000)];
+    const pay = (from: string, n: number) => step(from, 'k', 'vampire', 'paid', 4000 + n * 10 + (from === A ? 0 : 1), { data: `0:${n}` });
+    expect(purse(play(...base, pay(A, 1), pay(B, 1), pay(A, 2))).coins).toBe(1200);
+    const all = play(...base, ...[1, 2, 3, 4, 5, 6, 7, 8].map((n) => pay(A, n)));
+    expect(purse(all).coins).toBe(1600);
+    expect(working(all.cards, 9000)).toHaveLength(0);
+    expect(working(play(...base).cards, 60 * MIN)).toHaveLength(1);
+  });
+  it.skipIf(!CARDS.has('triple-penalty'))('handicaps pay at once and last', () => {
+    const g = play(step(R, 'k', 'triple-penalty', 'bought', 1000), step(R, 'k', 'triple-penalty', 'played', 1001));
+    expect(purse(g).coins).toBe(1800);
+    expect(working(g.cards, 100 * MIN)).toHaveLength(1);
+    expect(cursedLeft(g.cards, true)).not.toContain('triple-penalty');
+    expect(inHand(play(step(R, 'k', 'triple-penalty', 'bought', 1000)).cards)).toHaveLength(0);
+  });
+  it('can be thrown away, and a trap that misses is used up', () => {
+    expect(inHand(play(step(R, 'k', 'blur', 'bought', 1000), step(R, 'k', 'blur', 'dropped', 2000)).cards)).toHaveLength(0);
+    const g = play(step(R, 'k', TRAP, 'bought', 1000), step(R, 'k', TRAP, 'set', 2000), step(R, 'k', TRAP, 'fired', 3000), step(R, 'k', TRAP, 'done', 4000));
+    expect(g.cards[0]).toMatchObject({ state: 'done', firedAt: 3000, setAt: 2000 });
+  });
   it('from a newer or broken version are ignored', () => {
     const g = play(step(R, 'k', 'not-a-card', 'bought', 1000), step(R, 'k', 'not-a-card', 'played', 2000));
     expect(working(g.cards, 3000)).toHaveLength(0);
@@ -144,6 +171,7 @@ describe('cards in a game', () => {
 
 // ---------- The cards we have now. Each is skipped if its file has gone. ----------
 
+const ride = (over: object) => ({ mode: 'bus' as const, from: here, to: here, stops: 0, station: null, at: 500, ...over });
 const about = (id: string, title: string, test: (file: any) => void) => it.skipIf(!CARDS.has(id))(`${id}: ${title}`, () => test(CARDS.get(id)?.file));
 describe('what they do', () => {
   about('blur', 'the runner is always in the circle, which is the same for everyone', (f) => {
@@ -184,17 +212,43 @@ describe('what they do', () => {
       expect(go(target)).toBe(true);
     }
   });
-  about('closed-stations', 'refuses the same one twice', (f) => {
-    expect(f.setUp(table(london, ['Bank', 'Bank']))).toHaveProperty('say');
-    expect(f.setUp(table(london, [net.stations[0].name, net.stations[5].name])).stations).toHaveLength(2);
-  });
   about('flag-swap', 'finds a closer flag', (f) => {
     const out = f.setUp(table(london, ['1']));
     expect(out.flag).toBe(1);
     expect(distanceM(out.place, here)).toBeLessThan(distanceM(flags[1].place, here) * 0.7);
   });
   about('rail-replacement', 'three stops frees them', (f) => {
-    expect([2, 3].map((busStops) => f.chasers.until.done(active({ busStops })))).toEqual([false, true]);
+    expect([2, 3].map((stops) => f.chasers.until.done(active({ rides: [ride({ stops })] })))).toEqual([false, true]);
+  });
+  about('u-turn', 'frees them once a ride ends further away', (f) => {
+    const [near, far] = [travel(here, 0, 500), travel(here, 0, 1_500)];
+    expect(f.chasers.until.done(active({ rides: [ride({ from: far, to: near })] }))).toBe(false);
+    expect(f.chasers.until.done(active({ rides: [ride({ from: near, to: far })] }))).toBe(true);
+  });
+  about('local-lines', 'names the lines at each pair\'s nearest station', (f) => {
+    const oxford = net.stations.find((s) => s.name.startsWith('Oxford Circus'))!;
+    const bank = net.stations.find((s) => s.name === 'Bank')!;
+    const data = f.setUp({ ...table(london), chaserTeams: [travel(oxford, 0, 60), null, travel(bank, 0, 30)] });
+    expect(data.teams[0].lines).toEqual(['Bakerloo', 'Central', 'Victoria']);
+    expect(f.chasers.told(active({ data, team: 0 }))).toContain('Bakerloo, Central, Victoria');
+    expect(f.chasers.told(active({ data, team: 2 }))).toContain('Northern');
+    expect(f.setUp({ ...table(london), chaserTeams: [null] })).toHaveProperty('say');
+  });
+  about('dead-zone', 'no map near stations or underground', (f) => {
+    const at = (me: LatLng | null, mode = 'foot') => f.chasers.hides(active({ me, world: { ...london, mode: mode as 'foot' } }));
+    const angel = net.stations.find((s) => s.name === 'Angel')!;
+    expect([at(travel(angel, 0, 50)), at(travel(angel, 0, 90)), at(null), at(travel(angel, 0, 300), 'train')]).toEqual([['map'], [], ['map'], ['map']]);
+  });
+  about('short-names', 'counts letters, not brackets', (f) => {
+    const ends = (station: string) => f.runner.until(active({ rides: [ride({ mode: 'train', station })] }));
+    expect(['Bank', 'Victoria', "St. Paul's", 'Oxford Circus', 'Embankment'].map(ends)).toEqual([true, true, true, false, false]);
+  });
+  about('follow-the-rat', '500 m the right way, from anywhere', (f) => {
+    for (const p of [...STARTS, ...PLACES]) {
+      const data = f.setUp({ ...table(london), runner: p });
+      const done = (way: number, m: number) => f.runner.until(active({ data, me: travel(p, data.bearing + way, m) }));
+      expect([done(0, 440), done(0, 460), done(90, 2_000), done(180, 600)]).toEqual([false, true, false, false]);
+    }
   });
   it('one broken card does not stop the game', () => expect(wordsOf(() => { throw new Error('broken on purpose'); }, active(), 'x')).toBe(''));
 });
@@ -252,6 +306,17 @@ describe('springing a trap', () => {
     expect(pass(anywhere, 1.4)).toBeLessThan(-40);
     expect(pass(go('anywhere', 100), 1.4)).toBeLessThan(-90); // a bigger circle goes off sooner
     expect(pass(anywhere, 1.4, 60)).toBeNull(); // passed 60 m to the side
+  });
+  it('by hand: only works with someone inside, once it is ready', () => {
+    const fire = (w: TrapWatch, now: number, firedAt: number | null) => w.touched({ key: 'k', place: angel, at: 'anywhere', radiusM: 100, setAt: 0, manual: true, firedAt }, now, false, nearest) !== null;
+    const w = arriving();
+    w.feed(at(60, 100_000));
+    expect(fire(w, 200_000, null)).toBe(false);
+    expect(fire(w, 200_000, 199_000)).toBe(true);
+    expect(fire(w, 220_000, 199_000)).toBe(false); // too late to say so
+    expect(fire(w, 30_500, 20_000)).toBe(false); // not ready yet
+    w.feed(at(140, 230_000));
+    expect(fire(w, 231_000, 230_500)).toBe(false);
   });
   it('anywhere: one bad GPS reading is not enough, and it takes 30 seconds to arm', () => {
     const w = arriving();
@@ -407,8 +472,8 @@ describe('chasers on the move', () => {
     expect(went).toBe(tried);
   }, 60_000);
   it('a bus rider has to get off, and only a bus rider', () => {
-    const base = [step(R, 'k', 'pickpocket', 'bought', 1000), step(R, 'k', 'pickpocket', 'set', 2000)];
-    expect(play(...base, step(A, 'k', 'pickpocket', 'sprung', 3000, { bus: true })).cards[0].onBus).toBe(true);
-    expect(play(...base, step(A, 'k', 'pickpocket', 'sprung', 3000, { bus: false })).cards[0].onBus).toBe(false);
+    const base = [step(R, 'k', TRAP, 'bought', 1000), step(R, 'k', TRAP, 'set', 2000)];
+    expect(play(...base, step(A, 'k', TRAP, 'sprung', 3000, { bus: true })).cards[0].onBus).toBe(true);
+    expect(play(...base, step(A, 'k', TRAP, 'sprung', 3000, { bus: false })).cards[0].onBus).toBe(false);
   });
 });

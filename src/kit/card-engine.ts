@@ -1,6 +1,7 @@
 /** Finds the card files, and works out what they are doing. There are no screens here. */
 import { RULES, TRAPS } from '../settings';
 import type { Place } from '../places';
+import { CHALLENGES } from './challenge-engine';
 import type { Active, CardFile, Deck } from './card';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -8,13 +9,17 @@ export type AnyCard = CardFile<any>;
 
 /** Every file in src/cards. The folder is the deck, and nothing else lists them. */
 const files = import.meta.glob<{ default: AnyCard }>('../cards/*/*.ts', { eager: true });
-const FOLDERS: Record<string, Deck> = { curses: 'curse', traps: 'trap', 'power-ups': 'power-up' };
-export const CARDS: ReadonlyMap<string, { deck: Deck; file: AnyCard }> = new Map(
-  Object.entries(files).flatMap(([path, { default: file }]) => {
+const FOLDERS: Record<string, Deck> = { curses: 'curse', traps: 'trap', 'power-ups': 'power-up', cursed: 'cursed' };
+/** What chasers see during a challenge works just like a card, so it is kept as one. */
+export const duringId = (challenge: string) => `during-${challenge}`;
+export const CARDS: ReadonlyMap<string, { deck: Deck; file: AnyCard }> = new Map([
+  ...Object.entries(files).flatMap(([path, { default: file }]) => {
     const [folder, name] = path.split('/').slice(-2);
     return FOLDERS[folder] ? [[name.replace(/\.ts$/, ''), { deck: FOLDERS[folder], file }] as const] : [];
   }),
-);
+  ...[...CHALLENGES].flatMap(([id, c]) => (c.chasers
+    ? [[duringId(id), { deck: 'event' as Deck, file: { title: c.title, effect: c.rules, lastsMs: c.limitMs, forever: c.limitMs === undefined, chasers: c.chasers } }] as const] : [])),
+]);
 export const DECKS: { deck: Deck; name: string; price: number }[] = [
   { deck: 'curse', name: 'Curse', price: RULES.prices.curse },
   { deck: 'trap', name: 'Trap', price: RULES.prices.trap },
@@ -22,7 +27,7 @@ export const DECKS: { deck: Deck; name: string; price: number }[] = [
 ];
 /** The decks that make sense here. One with no files in its folder is left out. */
 export const decksFor = (stations: boolean): Deck[] => DECKS.map((d) => d.deck).filter((d) => drawCard(d, [], stations, () => 0) !== null);
-export const deckName = (deck: Deck) => DECKS.find((d) => d.deck === deck)!.name;
+export const deckName = (deck: Deck) => DECKS.find((d) => d.deck === deck)?.name ?? 'Cursed';
 
 /** One card in this game, from being bought to being used. */
 export interface Held {
@@ -44,6 +49,11 @@ export interface Held {
   by: string;
   /** Chasers who have done what it asked of them. */
   freed: string[];
+  /** When a trap was set, and when the runner set it off by hand. */
+  setAt: number;
+  firedAt: number | null;
+  /** Payments made by a trap that pays while chasers are inside it. */
+  paid: string[];
   /** When it last changed. The next change must be later, even if phones' clocks disagree. */
   changedAt: number;
 }
@@ -58,7 +68,7 @@ export function drawCard(deck: Deck, cards: readonly Held[], stations: boolean, 
   return left[Math.floor(random() * left.length)];
 }
 
-export const inHand = (cards: readonly Held[]) => cards.filter((c) => c.state === 'held' && CARDS.has(c.id));
+export const inHand = (cards: readonly Held[]) => cards.filter((c) => c.state === 'held' && CARDS.has(c.id) && DECKS.some((d) => d.deck === c.deck));
 export const trapsSet = (cards: readonly Held[]) => cards.filter((c) => c.state === 'set' && CARDS.has(c.id));
 
 /** Cards at work now. Those with no time limit work until something ends them. */
@@ -67,7 +77,9 @@ export function working(cards: readonly Held[], now: number): { held: Held; file
     const file = CARDS.get(held.id)?.file;
     if (!file || held.state !== 'played') return [];
     const until = file.lastsMs === undefined ? null : held.playedAt + file.lastsMs;
-    const lasting = until !== null ? now < until : !!file.chasers?.until || file.runner?.trainDiscount !== undefined;
+    const { runner } = file;
+    const lasting = until !== null ? now < until
+      : file.forever || !!file.chasers?.until || !!runner?.until || runner?.trainDiscount !== undefined || !!runner?.doublesNext || !!runner?.paysInside;
     return lasting ? [{ held, file, until }] : [];
   });
 }
@@ -78,11 +90,15 @@ export function sprungTraps(cards: readonly Held[], now: number): { held: Held; 
   const quick = cards.flatMap((held) => {
     const file = CARDS.get(held.id)?.file;
     const until = held.playedAt + TRAPS.showForMs;
-    const atOnce = file && held.deck === 'trap' && held.state === 'played' && file.lastsMs === undefined && !file.chasers?.until;
+    const atOnce = file && held.deck === 'trap' && held.state === 'played' && file.lastsMs === undefined && !file.chasers?.until && !file.runner?.paysInside;
     return atOnce && now < until ? [{ held, file, until }] : [];
   });
   return [...going, ...quick];
 }
+
+/** Handicaps that haven't been taken in this game yet. */
+export const cursedLeft = (cards: readonly Held[], stations: boolean) =>
+  [...CARDS].filter(([id, c]) => c.deck === 'cursed' && (stations || !c.file.needsStations) && !cards.some((h) => h.id === id)).map(([id]) => id);
 
 /** Numbers that look random, but come out the same on every phone. */
 export function seeded(key: string): () => number {

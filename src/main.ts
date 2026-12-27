@@ -1,10 +1,10 @@
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import './style.css';
-import { CHALLENGES } from './kit/challenge-engine';
-import { CARDS, decksFor, drawCard, DECKS, inHand, safely, seeded, sprungTraps, trapsSet, wordsOf, working, type Held } from './kit/card-engine';
-import { CardPanel, drawWorking, trapKind, type AtWork } from './kit/card-panel';
-import type { Active, Dot, Sight, Table } from './kit/card';
+import { CHALLENGES, CURSED, type Live as LiveChallenge } from './kit/challenge-engine';
+import { CARDS, cursedLeft, decksFor, drawCard, DECKS, duringId, inHand, safely, seeded, sprungTraps, trapsSet, wordsOf, working, type Held } from './kit/card-engine';
+import { CardPanel, drawWorking, trapKind, twice, type AtWork } from './kit/card-panel';
+import type { Active, Dot, Ride, Sight, Table } from './kit/card';
 import { TrapWatch } from './kit/trap-watch';
 import { TravelMode, type TravelState } from './kit/travel-mode';
 import { ChallengePanel, type Saved } from './kit/challenge-panel';
@@ -457,7 +457,7 @@ async function collect() {
 // ---------- Coins, fares and trips ----------
 
 let network: Network | null = null;
-let spotter: { game: string; spot: TripSpotter } | null = null;
+let spotter: { game: string; spot: TripSpotter; travel: TravelMode } | null = null;
 let straySince: number | null = null;
 let strayed = false;
 
@@ -476,16 +476,47 @@ async function getNetwork() {
   render();
 }
 
+/** Works out this phone's own trips. The runner's are charged for, and cards can depend on anyone's. */
 function spotTrips(fix: Fix) {
-  if (!network) return;
-  if (amChaser() && playing()) return watchChaser(fix);
-  if (!keepsAccounts()) return;
+  if (!network || !playing() || !(amRunner() || amChaser())) return;
   if (spotter?.game !== game!.id) {
     const saved = store.get<{ game: string; state: SpotterState }>('spotter');
-    spotter = { game: game!.id, spot: new TripSpotter(network, charge, saved?.game === game!.id ? saved.state : null) };
+    const going = store.get<{ game: string; state: TravelState }>('travel');
+    spotter = {
+      game: game!.id,
+      spot: new TripSpotter(network, (t) => {
+        if (keepsAccounts()) charge(t);
+        if (t.mode === 'train') trainTrips = [...trainTrips, { at: t.at }].slice(-20);
+        // Practice players never walk away from a train properly, so take the trip as it comes.
+        if (t.mode === 'bus' || practice) noteRide(t.id, { mode: t.mode, from: t.from, to: t.to, stops: t.stops ?? 0, station: t.station, at: t.at });
+      }, saved?.game === game!.id ? saved.state : null),
+      travel: new TravelMode(going?.game === game!.id ? going.state : undefined),
+    };
   }
-  spotter.spot.feed(fix);
-  store.set('spotter', { game: spotter.game, state: spotter.spot.state });
+  const { spot, travel } = spotter;
+  spot.topFares = amRunner() && myCards().some((w) => w.file.runner?.topFares);
+  spot.feed(fix);
+  store.set('spotter', { game: spotter.game, state: spot.state });
+  if (fix.acc > TRACKING.maxAccuracyM) return;
+  const trip = travel.feed(fix, spot.pace);
+  store.set('travel', { game: spotter.game, state: travel.state });
+  if (!trip) return;
+  const nearest = (p: Fix) => { const n = network!.nearestStation(p, TRANSPORT.stationRadiusM); return n === null ? null : network!.stations[n].name; };
+  const [from, to] = [nearest(trip.from), nearest(trip.to)];
+  trapWatch.trip(from, to, trip.left, trip.at);
+  if (!practice) noteRide(`train${trip.left}`, { mode: 'train', from: trip.from, to: trip.to, stops: 0, station: to, at: trip.at });
+}
+/** Practice players jump about, which looks like taking trains, so there everyone who isn't on a bus is on foot. */
+const travelMode = () => {
+  const mode = spotter?.game === game?.id ? spotter?.travel.mode ?? 'foot' : 'foot';
+  return practice && mode === 'train' ? 'foot' : mode;
+};
+/** Rides this phone has taken, and the runner's train trips as soon as each is noticed. */
+let rides: (Ride & { id: string })[] = store.get('rides') ?? [];
+let trainTrips: { at: number }[] = [];
+function noteRide(id: string, ride: Ride) {
+  rides = [...rides.filter((b) => b.id !== id), { ...ride, id }].slice(-20);
+  store.set('rides', rides);
 }
 
 let spottedAt = 0;
@@ -524,7 +555,8 @@ function checkStray(now: number) {
 
 // ---------- Challenges ----------
 
-const PENALTY_MS = practice ? 20_000 : RULES.challenge.penaltyMs;
+// Development only: ?brisk makes penalties very short, for tests.
+const PENALTY_MS = import.meta.env.DEV && params.has('brisk') ? 3_000 : practice ? 20_000 : RULES.challenge.penaltyMs;
 
 function world(): World {
   const now = Date.now();
@@ -535,25 +567,59 @@ function world(): World {
   const inLondon = !!network && !!known && network.nearestStation(known, 1_500) !== null;
   return {
     now, at, random: Math.random, hasCompass: heading !== null || practice,
+    // Not during the head start, when everyone knows they are still at the start.
+    chasers: amRunner() && phase() === 'run' ? game!.teams.flat().flatMap((id) => { const f = lastFix(id); return f && f.at >= game!.startedAt ? [{ lat: f.lat, lng: f.lng, at: f.at }] : []; }) : [],
+    mode: travelMode(), trains: trainTrips, linesAt: (name) => network?.linesAt(name) ?? [],
+    canRide: !!game && purse(game).coins >= 0 && game.penaltyUntil <= now && !handicap('noTransport'), noMap: handicap('hidesMap'),
     stations: inLondon ? network!.stations : [],
     streets: inLondon ? [...network!.stops, ...network!.stations] : [],
     landmarks: inLondon ? [...PLACES, ...STARTS.map((s) => ({ ...s, name: `${s.name} station` }))] : [],
   };
 }
 
+/** Whether a handicap this runner accepted is doing this right now. */
+const handicap = (what: 'noTransport' | 'hidesMap' | 'topFares') => amRunner() && myCards().some((w) => w.file.runner?.[what]);
+const penaltyMs = (doubled: boolean) => myCards().reduce((ms, w) => ms * (w.file.runner?.penaltyTimes ?? 1), PENALTY_MS * (doubled ? 2 : 1));
+
 const challenges = new ChallengePanel($('challenge'), $('map-cover'), {
   world, practice,
   heading: () => heading,
   save: (saved, deck) => { store.set('challenge', saved); store.set('deck', deck); },
-  announce: (busy, penalty) => {
+  penalty: (doubled) => `${duration(penaltyMs(doubled))} with no transport and no challenges`,
+  offers: () => (game ? cursedLeft(game.cards, hasStations()) : []),
+  accept(id) {
+    if (!game || !playing()) return;
+    const { file } = CARDS.get(id)!;
+    const data = safely<unknown>(id, null, () => file.setUp?.(tableNow([])) ?? null);
+    if (data && typeof data === 'object' && 'say' in data) return banner(String(data.say));
+    playNow(id, data);
+  },
+  double: () => myCards().find((w) => w.file.runner?.doublesNext)?.held.key,
+  doubled(key) { const held = game?.cards.find((c) => c.key === key); if (held) sendCard(held, 'done'); },
+  showChasers(live, on) {
+    const id = duringId(live.id);
+    if (!game || !playing() || !CARDS.has(id)) return;
+    if (on) return playNow(id, live.state, eventKey(live));
+    const held = game.cards.find((c) => c.key === eventKey(live) && c.state === 'played');
+    if (held) sendCard(held, 'done');
+  },
+  announce: (busy, penalty, doubled) => {
     if (!room || !game) return;
     const now = Date.now();
-    void room.send({ type: 'challenge', game: game.id, busy, penaltyUntil: penalty ? now + PENALTY_MS : 0, sent: now });
+    void room.send({ type: 'challenge', game: game.id, busy, penaltyUntil: penalty ? now + penaltyMs(doubled) : 0, sent: now });
   },
   earn: (label, amount) => { if (room && game) void room.send({ type: 'earn', game: game.id, label, amount, at: Date.now() }); },
   sound: (good) => (good ? sounds.play([659, 784, 1047], [150, 80, 250]) : sounds.play([330, 262], [400])),
 }, store.get<string[]>('deck') ?? []);
 $('challenge').addEventListener('click', () => render());
+
+const eventKey = (live: LiveChallenge) => `during${live.startedAt}`;
+/** Takes and plays a card in one go, for handicaps and for what chasers see during a challenge. */
+function playNow(id: string, data: unknown, key = Math.random().toString(36).slice(2, 12)) {
+  const card = { key, id, deck: CARDS.get(id)!.deck, changedAt: Date.now() };
+  takeCard(id, 0, key);
+  sendCard(card, 'played', { data });
+}
 
 /** Runs or restores this runner's challenge, and shows the button to get one. */
 function drawChallenge(g: Game, now: number) {
@@ -561,11 +627,13 @@ function drawChallenge(g: Game, now: number) {
   challenges.update(map);
   const busy = challenges.busy;
   const hidden = challenges.hidden();
-  const noMap = hidden.has('map');
+  const dead = handicap('hidesMap');
+  const noMap = hidden.has('map') || dead;
+  $('map-cover').classList.toggle('see-through', dead && practice && !$('map-cover').children.length);
   $('view-game').classList.toggle('in-challenge', busy);
   $('view-game').classList.toggle('no-clock', hidden.has('clock'));
   show('map-cover', noMap);
-  if (noMap && !$('map-cover').children.length) setText($('map-cover'), 'The map is hidden for this challenge');
+  if (noMap && !$('map-cover').children.length) setText($('map-cover'), dead ? 'Your phone is dead, so there is no map' : 'The map is hidden for this challenge');
   else if (!noMap && $('map-cover').textContent) $('map-cover').textContent = '';
 
   const wait = g.penaltyUntil - now;
@@ -590,6 +658,7 @@ if (practice) {
   const pick = $<HTMLSelectElement>('ask-kind');
   pick.add(new Option('Random', ''));
   for (const [id, { title }] of CHALLENGES) pick.add(new Option(title, id));
+  for (const [id, { deck, file }] of CARDS) if (deck === 'cursed') pick.add(new Option(`Cursed: ${file.title}`, CURSED + id));
   pick.hidden = false;
 }
 
@@ -636,15 +705,14 @@ function dataOf(c: Held): unknown {
   return opened.get(c.key);
 }
 
-/** This phone's own notes about each card, and its longest bus ride since. */
+/** This phone's own notes about each card. */
 let notes: Record<string, Record<string, unknown>> = store.get('card-notes') ?? {};
-let busRides: { id: string; at: number; stops: number }[] = store.get('bus-rides') ?? [];
 
 function activeOf(held: Held, now: number): Active<unknown> {
   const w = world();
   return {
     data: dataOf(held), now, playedAt: held.playedAt, elapsed: now - held.playedAt, me: w.at, world: w, runnerAt,
-    busStops: Math.max(0, ...busRides.filter((b) => b.at >= held.playedAt).map((b) => b.stops)),
+    rides: rides.filter((r) => r.at >= held.playedAt), team: Math.max(0, game?.teams.findIndex((t) => t.includes(me())) ?? 0),
     notes: (notes[held.key] ??= {}), random: seeded(held.key),
   };
 }
@@ -663,8 +731,9 @@ function seenByMe(): View {
   const cards = myCards().filter((w) => w.file.chasers).sort((a, b) => a.held.playedAt - b.held.playedAt);
   for (const { held, file } of cards) {
     const c = file.chasers!;
-    if (c.hides?.includes('map')) out.noMap = wordsOf(c.told, activeOf(held, now), held.id) || 'No map';
-    if (c.hides?.includes('meter')) out.noMeter = true;
+    const hides = safely(held.id, [], () => (typeof c.hides === 'function' ? c.hides(activeOf(held, now)) : c.hides ?? []));
+    if (hides.includes('map')) out.noMap = wordsOf(c.told, activeOf(held, now), held.id) || 'No map';
+    if (hides.includes('meter')) out.noMeter = true;
     if (c.turnsMapOver) out.turned = true;
     if (c.marks) out.marks.push(...safely(held.id, [], () => c.marks!(activeOf(held, now))));
   }
@@ -739,6 +808,7 @@ function startPlacing(held: Held | null) {
   placing = held;
   const { file } = CARDS.get(held.id)!;
   placeLayer.addTo(map);
+  $('map').classList.add('choosing');
   setText($('placing-text'), isStationTrap(held) ? `${file.title}: tap a station` : `${file.title}: tap anywhere on the map`);
   show('placing', true);
   if (isStationTrap(held)) {
@@ -791,17 +861,23 @@ function stopPlacing() {
   placing = null;
   circle = null;
   placeLayer.clearLayers().remove();
+  $('map').classList.remove('choosing');
   map?.off('click', tapToPlace).closePopup();
   show('placing', false);
 }
 $('stop-placing').addEventListener('click', () => startPlacing(null));
 
 const hasStations = () => world().stations.length > 0;
+/** The card being looked at or played, which can't choose itself. */
+let playingKey = '';
 function tableNow(chosen: string[]): Table {
   const flags = amRunner() ? flagsNow() ?? [] : [];
   const shown = amRunner() ? me() : shownRunner();
   const runner = shown ? lastFix(shown) : null;
   return {
+    chaserTeams: amRunner() ? game!.teams.map((t) => middleOf(t.filter((id) => (lastFix(id)?.at ?? 0) >= game!.startedAt))) : [],
+    hand: inHand(game!.cards).filter((c) => c.key !== playingKey).map((c) => ({ key: c.key, id: c.id, title: CARDS.get(c.id)!.file.title })),
+    draw: () => { const decks = decksFor(hasStations()); return decks.length ? drawCard(decks[Math.floor(Math.random() * decks.length)], game!.cards, hasStations(), Math.random) : null; },
     world: world(), runner: runner && { lat: runner.lat, lng: runner.lng }, runnerHeading: runnerHeading(), chosen,
     flags: flags.map((place, index) => ({ place, index })).filter((f) => !game!.flags.includes(f.index)),
   };
@@ -829,7 +905,9 @@ function drawTraps() {
   for (const [key, { held, until, sprung }] of wanted) {
     if (trapPins.has(key)) continue;
     const { file } = CARDS.get(held.id)!;
-    const place = sprung ? held.sprungAt! : held.place!;
+    // One that pays works on its own circle, so show that rather than where they were.
+    const pays = !!file.runner?.paysInside;
+    const place = sprung && !pays ? held.sprungAt! : held.place!;
     const el = document.createElement('div');
     el.className = `pin trap${sprung ? ' sprung' : ''}`;
     const label = document.createElement('span');
@@ -839,18 +917,24 @@ function drawTraps() {
     const about = () => {
       const left = until === null ? '' : ` ${timeText(until - Date.now())} left.`;
       if (sprung) return popup(file.title, `${amRunner() ? `Went off! ${file.effect}` : toldTo(held, Date.now())}${file.lastsMs ? left : ''}`);
-      return popup(file.title, `${file.effect} ${file.trap ? trapKind(file.trap) : ''}`);
+      const box = popup(file.title, `${file.effect} ${file.trap ? trapKind(file.trap) : ''}`);
+      if (file.trap?.manual) {
+        const wait = held.setAt + (practice ? TRAPS.practiceArmMs : TRAPS.armMs) - Date.now();
+        if (wait > 0) box.append(document.createElement('br'), `Ready in ${Math.ceil(wait / 1000)} seconds.`);
+        else box.append(twice('Set it off', 'Tap again to set it off', () => { sendCard(held, 'fired'); map?.closePopup(); banner(`${file.title}: checking…`); }, 'main wide'));
+      }
+      return box;
     };
     const layers: L.Layer[] = [
       L.marker(place, { keyboard: false, zIndexOffset: 300, icon: L.divIcon({ html: el, className: '', iconSize: [90, 44], iconAnchor: [45, 11] }) }).bindPopup(about, { maxWidth: 230, autoPanPaddingTopLeft: [55, 62], autoPanPaddingBottomRight: [15, 60] }),
     ];
-    if (!sprung && file.trap) layers.push(L.circle(place, { radius: file.trap.radiusM, weight: 2, color: '#b45309', dashArray: '4 5', fillOpacity: 0.08, interactive: false }));
+    if ((!sprung || pays) && file.trap) layers.push(L.circle(place, { radius: file.trap.radiusM, weight: 2, color: '#b45309', dashArray: '4 5', fillOpacity: 0.08, interactive: false }));
     trapPins.set(key, L.layerGroup(layers).addTo(map!));
   }
 }
 
 const cardPanel = new CardPanel($('hand'), $('cards-title'), {
-  practice, table: tableNow,
+  practice, table: (chosen, held) => { playingKey = held.key; return tableNow(chosen); },
   buy(deck) {
     const price = DECKS.find((d) => d.deck === deck)!.price;
     if (!game || !playing() || purse(game).coins < price || inHand(game.cards).length >= RULES.maxCardsHeld) return;
@@ -861,10 +945,16 @@ const cardPanel = new CardPanel($('hand'), $('cards-title'), {
   place: startPlacing,
   use(held, chosen) {
     if (!room || !game || !playing() || game.cards.find((c) => c.key === held.key)?.state !== 'held') return null;
+    playingKey = held.key;
     const { file } = CARDS.get(held.id)!;
     const data = safely<unknown>(held.id, { say: "That didn't work. Try again." }, () => file.setUp?.(tableNow(chosen)) ?? null);
     if (data && typeof data === 'object' && 'say' in data) return String(data.say);
     sendCard(held, 'played', file.secret ? { locked: game.runners.map((id) => room!.lockFor(id, data)) } : { data });
+    if (file.runner?.dealsCards) {
+      const { drop, take } = data as { drop: string[]; take: string[] };
+      for (const key of drop) { const old = game.cards.find((c) => c.key === key); if (old) sendCard(old, 'dropped'); }
+      for (const id of take) if (CARDS.has(id)) takeCard(id, 0);
+    }
     return null;
   },
 });
@@ -873,7 +963,7 @@ function drawCards(g: Game, now: number, runner: boolean) {
   show('cards', runner);
   // The runner's traps are pins on their map instead. Chasers get both.
   const quick = runner ? [] : sprungTraps(g.cards, now).filter((t) => !myCards().some((w) => w.held.key === t.held.key) && !t.held.freed.includes(me()));
-  const rows = [...myCards().filter((w) => !runner || w.held.deck !== 'trap'), ...quick].flatMap(({ held, file, until }): AtWork[] => {
+  const rows = [...myCards().filter((w) => !runner || (w.held.deck !== 'trap' && w.held.deck !== 'event')), ...quick].flatMap(({ held, file, until }): AtWork[] => {
     const left = until === null ? '' : timeText(until - now);
     const active = activeOf(held, now);
     if (runner) {
@@ -890,12 +980,12 @@ function drawCards(g: Game, now: number, runner: boolean) {
   drawWorking($('working'), rows);
   if (!runner) return;
   // Stop if the card has gone, the third flag is in, or a challenge has hidden the map.
-  if (placing && (g.flags.length >= RULES.flags || challenges.hidden().has('map') || g.cards.find((c) => c.key === placing!.key)?.state !== 'held')) stopPlacing();
+  if (placing && (g.flags.length >= RULES.flags || challenges.hidden().has('map') || handicap('hidesMap') || g.cards.find((c) => c.key === placing!.key)?.state !== 'held')) stopPlacing();
   const { coins } = purse(g);
   cardPanel.update({
     cards: g.cards, coins, head: phase() === 'head', escaping: g.flags.length >= RULES.flags,
     decks: decksFor(hasStations()),
-    placing: placing?.key ?? null, noMap: challenges.hidden().has('map'),
+    placing: placing?.key ?? null, noMap: challenges.hidden().has('map') || handicap('hidesMap'),
   });
 }
 
@@ -919,6 +1009,12 @@ function announceCard(body: CardBody, before: Game | null) {
   } else if (body.step === 'played' && body.deck === 'curse' && amChaser()) {
     banner(`Curse! ${file.title}: ${words()}`, 10_000);
     sounds.play([392, 370, 349, 330], [250, 80, 250, 80, 400]);
+  } else if (body.step === 'played' && body.deck === 'event' && amChaser()) {
+    banner(`${file.title}! ${words()}`, 10_000);
+    sounds.play([523, 659, 523, 659], [250, 80, 250, 80, 400]);
+  } else if (body.step === 'done' && was === 'set' && amRunner()) {
+    banner(`${file.title}: nobody was inside, so it's wasted`, 10_000);
+    sounds.play([330, 262], [400]);
   } else if (body.step === 'sprung') {
     if (amChaser()) banner(`You set off a trap! ${file.title}: ${words()}`, 10_000);
     if (amRunner()) banner(`Your trap ${trapPlace(held)} went off! ${file.title}: ${file.effect}`, 10_000);
@@ -927,36 +1023,6 @@ function announceCard(body: CardBody, before: Game | null) {
 }
 
 const trapWatch = new TrapWatch(practice, store.get<TrapWatch['fair']>('trap-fair') ?? {});
-let ownSpotter: { game: string; spot: TripSpotter; travel: TravelMode } | null = null;
-/** Chasers travel free, but some cards depend on the trips they take. */
-function watchChaser(fix: Fix) {
-  if (ownSpotter?.game !== game!.id) {
-    const saved = store.get<{ game: string; state: SpotterState }>('spotter');
-    const going = store.get<{ game: string; state: TravelState }>('travel');
-    ownSpotter = {
-      game: game!.id,
-      spot: new TripSpotter(network!, (t) => {
-        if (t.stops) busRides = [...busRides.filter((b) => b.id !== t.id), { id: t.id, at: t.at, stops: t.stops }].slice(-10);
-        store.set('bus-rides', busRides);
-      }, saved?.game === game!.id ? saved.state : null),
-      travel: new TravelMode(going?.game === game!.id ? going.state : undefined),
-    };
-  }
-  ownSpotter.spot.feed(fix);
-  store.set('spotter', { game: ownSpotter.game, state: ownSpotter.spot.state });
-  if (fix.acc > TRACKING.maxAccuracyM) return;
-  const { travel, spot } = ownSpotter;
-  const trip = travel.feed(fix, spot.pace);
-  const nearest = (p: Fix) => { const i = network!.nearestStation(p, TRANSPORT.stationRadiusM); return i === null ? null : network!.stations[i].name; };
-  if (trip) trapWatch.trip(nearest(trip.from), nearest(trip.to), trip.left, trip.at);
-  store.set('travel', { game: ownSpotter.game, state: travel.state });
-}
-/** Practice players jump about, which looks like taking trains, so there everyone who isn't on a bus is on foot. */
-const travelMode = () => {
-  const mode = ownSpotter?.game === game?.id ? ownSpotter?.travel.mode ?? 'foot' : 'foot';
-  return practice && mode === 'train' ? 'foot' : mode;
-};
-
 const sentOnce = new Set<string>();
 const once = (what: string, act: () => void) => { if (!sentOnce.has(what)) { sentOnce.add(what); act(); } };
 let trailsSaved = 0;
@@ -977,7 +1043,16 @@ function runCards(now: number) {
         if (id) takeCard(id, 0, key);
       });
     }
+    for (const held of trapsSet(game.cards)) {
+      if (held.firedAt && now - held.firedAt > TRAPS.answerMs + 3_000) once(`miss${held.key}`, () => sendCard(held, 'done'));
+    }
     for (const { held, file } of myCards()) {
+      const free = file.runner?.until;
+      if (free && safely(held.id, false, () => free(activeOf(held, now)))) once(`free${held.key}`, () => {
+        sendCard(held, 'done');
+        banner(`${file.title} is over`);
+        sounds.play([659, 988], [200, 100, 200]);
+      });
       const within = file.runner?.warnsWithinM;
       if (!within || !myFix || problem) continue;
       const close = game.teams.flat().some((id) => { const f = lastFix(id); return f && now - f.at < 45_000 && distanceM(f, myFix!) <= within; });
@@ -994,7 +1069,7 @@ function runCards(now: number) {
   const nearest = (p: { lat: number; lng: number }) => { const i = network?.nearestStation(p, 400) ?? null; return i === null ? null : network!.stations[i].name; };
   for (const held of trapsSet(game.cards)) {
     const trap = CARDS.get(held.id)!.file.trap;
-    const where = held.place && trap && trapWatch.touched({ key: held.key, place: held.place, setAt: held.changedAt, ...trap }, now, lost, nearest, travelMode());
+    const where = held.place && trap && trapWatch.touched({ key: held.key, place: held.place, setAt: held.setAt, firedAt: held.firedAt, ...trap }, now, lost, nearest, travelMode());
     if (!where) continue;
     once(`trap${held.key}`, () => {
       const data = safely<unknown>(held.id, null, () => CARDS.get(held.id)!.file.setUp?.(tableNow([])) ?? null);
@@ -1003,6 +1078,14 @@ function runCards(now: number) {
   }
   if (trapsSet(game.cards).length) store.set('trap-fair', trapWatch.fair);
   for (const { held, file } of myCards()) {
+    const pays = file.runner?.paysInside;
+    const at = world().at;
+    if (pays && file.trap && held.place && at && travelMode() !== 'train' && distanceM(at, held.place) <= file.trap.radiusM) {
+      const note = (notes[held.key] ??= {});
+      const inside = note.inside = (Number(note.inside) || 0) + 1000;
+      const every = practice ? 10_000 : pays.everyMs;
+      if (inside % every === 0) sendCard(held, 'paid', { data: `${game.teams.findIndex((t) => t.includes(me()))}:${inside / every}` });
+    }
     const task = file.chasers?.until;
     if (task && safely(held.id, false, () => task.done(activeOf(held, now)))) once(`free${held.key}`, () => {
       sendCard(held, 'freed');
@@ -1033,7 +1116,7 @@ function drawFares() {
   } else if (!on && zoneLine) { zoneLine.remove(); zoneLine = null; }
 
   const from = network && myFix && amRunner() && playing() ? network.nearestStation(myFix, TRANSPORT.fareMapStationM) : null;
-  show('fares', from !== null && !placing && !challenges.hidden().has('map') && !challenges.hidden().has('me'));
+  show('fares', from !== null && !placing && !handicap('hidesMap') && !challenges.hidden().has('map') && !challenges.hidden().has('me'));
   for (const k of ['trains', 'buses'] as const) $(`show-${k}`).setAttribute('aria-pressed', String(layers[k]));
   if (from === null || placing || (!layers.trains && !layers.buses)) {
     if (faresDrawn) { fareLayer.clearLayers(); fareLayer.remove(); faresDrawn = ''; }
@@ -1044,21 +1127,23 @@ function drawFares() {
   // Buses depend on nearby stops, so redraw after about 50 metres.
   const spot = layers.buses ? `${Math.round(myFix!.lat * 2000)},${Math.round(myFix!.lng * 1300)}` : '';
   const off = amRunner() ? trainDiscount() : 0;
-  const key = `${off}|${game!.penaltyUntil > Date.now()}|${map.getZoom() < 13}|${game!.id}|${coins}|${layers.trains ? from : ''}|${spot}`;
+  const top = handicap('topFares');
+  const barred = game!.penaltyUntil > Date.now() || handicap('noTransport');
+  const perStop = top ? RULES.fares.topPerStop : RULES.fares.busPerStop;
+  const key = `${off}|${top}|${barred}|${map.getZoom() < 13}|${game!.id}|${coins}|${layers.trains ? from : ''}|${spot}`;
   if (key === faresDrawn) return;
   faresDrawn = key;
   fareLayer.clearLayers();
   fareLayer.addTo(map);
   // In debt, nothing is affordable until they are back above zero.
-  const barred = game!.penaltyUntil > Date.now();
   const can = (cost: number) => !barred && coins >= 0 && cost <= coins;
   const notes: string[] = [];
 
   if (layers.buses) {
-    const { fares, lines } = network!.busesFrom(myFix!, TRANSPORT.fareMapStopM, new Date().getHours());
+    const { fares, lines } = network!.busesFrom(myFix!, TRANSPORT.fareMapStopM, new Date().getHours(), perStop);
     for (const line of lines) {
       const stops = line[0];
-      const reach = Math.min(stops.length - 1, barred || coins < 0 ? 0 : Math.floor(coins / RULES.fares.busPerStop));
+      const reach = Math.min(stops.length - 1, barred || coins < 0 ? 0 : Math.floor(coins / perStop));
       L.polyline(stops.slice(reach), { color: '#b42318', weight: 3, opacity: 0.35, interactive: false }).addTo(fareLayer);
       if (reach) L.polyline(stops.slice(0, reach + 1), { color: '#15803d', weight: 4, opacity: 0.55, interactive: false }).addTo(fareLayer);
     }
@@ -1072,7 +1157,7 @@ function drawFares() {
     notes.push(fares.length ? 'Tap a stop for its price' : 'No bus stops nearby');
   }
   if (layers.trains) {
-    network!.faresFrom(from).forEach((full, i) => {
+    network!.faresFrom(from, top).forEach((full, i) => {
       if (!full) return;
       const f = { ...full, cost: Math.max(0, full.cost - off) };
       const station = network!.stations[i];
@@ -1601,7 +1686,7 @@ function draw() {
     // Practice chasers still need to tap the map to move, so they can half see it.
     $('map-cover').classList.toggle('see-through', !!dark && practice);
   }
-  if (!on || amRunner()) $('map-cover').classList.remove('see-through');
+  if (!on) $('map-cover').classList.remove('see-through');
   drawCancel();
   if (armed !== $('caught')) setText($('caught'), "I've been caught");
   drawMap();

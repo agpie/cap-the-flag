@@ -1,18 +1,31 @@
 /** The screen around every challenge: starting, vetoing, winning and losing. */
 import L from 'leaflet';
-import { addBlankMap } from '../basemap';
+import { addBasemap, addBlankMap } from '../basemap';
 import { duration } from '../report';
 import type { Hide, LatLng, Marks, Place, Result, Screen, World } from './challenge';
-import { canDouble, CHALLENGES, draw, runOf, settle, start, tick, type Live } from './challenge-engine';
+import { CARDS } from './card-engine';
+import { CHALLENGES, CURSED, draw, runOf, settle, start, tick, type Live } from './challenge-engine';
 
-export interface Saved { game: string; stage: 'active' | 'won' | 'lost'; live: Live }
+/** A challenge being played or just finished, or a handicap on offer. */
+export type Saved = { game: string } & ({ stage: 'active' | 'won' | 'lost'; live: Live } | { stage: 'offer'; cursed: string });
+type Playing = Extract<Saved, { live: Live }>;
 
 export interface Host {
   world(): World;
   heading(): number | null;
   save(saved: Saved | null, deck: string[]): void;
   /** Tells the other runner's phone, and starts a penalty if there is one. */
-  announce(busy: boolean, penalty: boolean): void;
+  announce(busy: boolean, penalty: boolean, doubled: boolean): void;
+  /** How long a penalty would be, in words. */
+  penalty(doubled: boolean): string;
+  /** Handicaps not yet used in this game. */
+  offers(): string[];
+  accept(cursed: string): void;
+  /** The Double up card waiting to be used, if any, and what to do once it has been. */
+  double(): string | undefined;
+  doubled(key: string): void;
+  /** Starts or ends whatever the chasers see during this challenge. */
+  showChasers(live: Live, on: boolean): void;
   earn(label: string, coins: number): void;
   sound(good: boolean): void;
   /** Practice mode can pick challenges, and fake a compass. */
@@ -20,7 +33,6 @@ export interface Host {
 }
 
 const coins = (n: number) => `${n.toLocaleString('en-GB')} coins`;
-const PENALTY = '5 minutes with no transport and no challenges';
 
 export class ChallengePanel {
   private saved: Saved | null = null;
@@ -42,7 +54,8 @@ export class ChallengePanel {
 
   /** Picks up a challenge after a reload, unless its file has gone since. */
   restore(saved: Saved | null, game: string) {
-    if (!this.saved && saved?.game === game && saved.live && CHALLENGES.has(saved.live.id)) this.saved = saved;
+    if (this.saved || saved?.game !== game) return;
+    if (saved.stage === 'offer' ? CARDS.has(saved.cursed) : saved.live && CHALLENGES.has(saved.live.id)) this.saved = saved;
   }
 
   /** What the player mustn't see right now. */
@@ -60,17 +73,28 @@ export class ChallengePanel {
   /** Starts a random challenge straight away, or a chosen one in practice. */
   request(game: string, id?: string): boolean {
     const world = this.host.world();
-    const live = id ? start(id, world) : null;
-    const got = id ? live && { live, deck: this.deck } : draw(this.deck, world);
+    const offers = this.host.offers();
+    const cursed = id?.startsWith(CURSED) ? id.slice(CURSED.length) : null;
+    const live = id && !cursed ? start(id, world) : null;
+    const got = !id ? draw(this.deck, world, offers)
+      : cursed ? (offers.includes(cursed) ? { live, cursed, deck: this.deck } : null)
+      : live && { live, cursed: null, deck: this.deck };
     if (!got) return false;
     this.deck = got.deck;
-    this.set({ game, stage: 'active', live: got.live });
-    this.host.announce(true, false);
+    if (got.cursed) this.set({ game, stage: 'offer', cursed: got.cursed });
+    else if (got.live) {
+      got.live.double = this.host.double();
+      if (got.live.double) this.host.doubled(got.live.double);
+      this.set({ game, stage: 'active', live: got.live });
+      this.host.showChasers(got.live, true);
+    }
+    this.host.announce(true, false, false);
     return true;
   }
 
   /** Forgets everything, such as when a game ends. */
   clear() {
+    if (this.saved?.stage === 'active') this.host.showChasers(this.saved.live, false);
     this.saved = null;
     this.shown = '';
     this.live = [];
@@ -88,21 +112,18 @@ export class ChallengePanel {
   /** Handles whatever a button or a tick gave back. */
   private after(result: Result) {
     const s = this.saved;
-    if (!s || !result || (typeof result === 'object' && 'say' in result)) return;
+    if (s?.stage !== 'active' || !result || (typeof result === 'object' && 'say' in result)) return;
     const stage = settle(s.live, result);
     this.host.sound(stage === 'won');
     this.set({ ...s, stage });
-    if (stage === 'lost') this.host.announce(false, true);
+    this.host.showChasers(s.live, false);
+    if (stage === 'lost') this.host.announce(false, true, !!s.live.double);
   }
 
-  private leave(penalty: boolean) {
+  private leave(penalty: boolean, doubled = false) {
+    if (this.saved?.stage === 'active') this.host.showChasers(this.saved.live, false);
     this.set(null);
-    this.host.announce(false, penalty);
-  }
-
-  private take(live: Live) {
-    this.host.earn(CHALLENGES.get(live.id)!.title, live.reward);
-    this.leave(false);
+    this.host.announce(false, penalty, doubled);
   }
 
   /** Runs every second, and after every tap. */
@@ -114,14 +135,16 @@ export class ChallengePanel {
     }
     const s = this.saved;
     if (!s) { if (this.shown) this.clear(); return; }
-    const key = `${s.stage}|${s.live.id}|${s.live.startedAt}|${this.presses}`;
+    const what = s.stage === 'offer' ? `offer|${s.cursed}|` : `${s.stage}|${s.live.id}|${s.live.startedAt}|`;
+    const key = what + this.presses;
     if (key !== this.shown) {
-      const fresh = !this.shown.startsWith(`${s.stage}|${s.live.id}|${s.live.startedAt}|`);
+      const fresh = !this.shown.startsWith(what);
       this.shown = key;
       this.live = [];
       this.usesBlank = false;
       this.el.replaceChildren();
-      if (s.stage === 'active') this.drawActive(s.live, fresh);
+      if (s.stage === 'offer') this.drawOffer(s.cursed);
+      else if (s.stage === 'active') this.drawActive(s.live, fresh);
       else if (s.stage === 'won') this.drawWon(s);
       else this.drawLost(s.live);
       if (!this.usesBlank) this.closeBlank();
@@ -133,55 +156,64 @@ export class ChallengePanel {
 
   // ---------- The three screens ----------
 
+  /** A veto takes two taps, because it costs time. */
+  private vetoButton(doubled: boolean, note: string) {
+    let sure = 0;
+    const veto = this.button('Veto', () => {
+      if (Date.now() - sure < 4_000) return this.leave(true, doubled);
+      sure = Date.now();
+      veto.textContent = 'Tap again to veto';
+      setTimeout(() => { veto.textContent = 'Veto'; }, 4_000);
+    }, 'wide');
+    this.el.append(veto);
+    this.add('p', `${note} It costs ${this.host.penalty(doubled)}, the same as failing.`, 'small');
+  }
+
+  private drawOffer(id: string) {
+    const { file } = CARDS.get(id)!;
+    this.add('h2', `Cursed! ${file.title}`);
+    this.add('p', `Take ${coins(file.runner?.coins ?? 0)} now, in return for this:`);
+    this.add('p', file.effect, 'curse-effect');
+    this.el.append(this.button(`Accept for ${coins(file.runner?.coins ?? 0)}`, () => {
+      this.host.accept(id);
+      this.leave(false);
+    }, 'main wide'));
+    this.vetoButton(false, 'You can veto it instead.');
+  }
+
   private drawActive(live: Live, fresh: boolean) {
     const file = CHALLENGES.get(live.id)!;
-    this.add('h2', live.hard ? `${file.title}: double or nothing` : file.title);
-    const worth = file.reward === undefined ? `Up to ${coins(file.upTo ?? 0)}` : coins(live.reward);
+    this.add('h2', file.title);
+    const worth = file.reward === undefined ? `Up to ${coins((file.upTo ?? 0) * (live.double ? 2 : 1))}` : coins(live.reward * (live.double ? 2 : 1));
     this.words('p', () => {
       const left = file.limitMs === undefined || this.hidden().has('clock') ? '' : `${duration(Math.max(0, file.limitMs - (this.host.world().now - live.startedAt)))} left · `;
-      return left + worth;
+      return left + worth + (live.double ? ' (doubled)' : '');
     }, 'worth');
     // The rules are open at first, then fold away to leave room.
     const rules = this.add('details', '', 'rules') as HTMLDetailsElement;
     rules.open = fresh;
-    rules.append(this.make('summary', 'How it works'), this.make('p', file.rules(live.hard)));
+    rules.append(this.make('summary', 'How it works'), this.make('p', file.rules));
 
     file.screen(this.screen(), runOf(live, this.host.world));
 
-    let sure = 0;
-    const veto = this.button('Veto', () => {
-      if (Date.now() - sure < 4_000) return this.leave(true);
-      sure = Date.now();
-      veto.textContent = live.hard ? `Tap again to veto and lose ${coins(live.reward / 2)}` : 'Tap again to veto';
-      setTimeout(() => { veto.textContent = 'Veto'; }, 4_000);
-    }, 'wide');
-    this.el.append(veto);
-    this.add('p', `You can veto at any time. It costs ${PENALTY}, the same as failing.`, 'small');
+    this.vetoButton(!!live.double, 'You can veto at any time.');
   }
 
-  private drawWon({ live }: Saved) {
+  private drawWon({ live }: Playing) {
     const file = CHALLENGES.get(live.id)!;
     this.add('h2', 'You did it!');
     this.add('p', file.story?.(runOf(live, this.host.world), true) ?? '');
-    const take = this.button(`Take ${coins(live.reward)}`, () => this.take(live), 'main');
-    const row = this.add('div', '', 'row actions');
-    if (canDouble(live)) {
-      row.append(this.button('Double or nothing', () => {
-        const harder = start(live.id, this.host.world(), true, live.reward * 2);
-        if (harder) this.set({ ...this.saved!, stage: 'active', live: harder });
-        else note.textContent = "The harder version can't be set up here.";
-      }));
-      const note = this.add('p', `Double or nothing starts a harder version straight away, for ${coins(live.reward * 2)}. Fail or veto it and you get nothing, plus the usual penalty.`, 'small');
-      this.add('p', `The harder version: ${file.rules(true)}`, 'small');
-    }
-    row.append(take);
+    this.el.append(this.button(`Take ${coins(live.reward)}`, () => {
+      this.host.earn(file.title, live.reward);
+      this.leave(false);
+    }, 'main wide'));
   }
 
   private drawLost(live: Live) {
     const story = CHALLENGES.get(live.id)!.story?.(runOf(live, this.host.world), false);
     this.add('h2', 'Not this time');
     this.add('p', story || 'You ran out of time.');
-    this.add('p', `The penalty is ${PENALTY}.`);
+    this.add('p', `The penalty is ${this.host.penalty(!!live.double)}.`);
     this.el.append(this.button('OK', () => this.set(null), 'main wide'));
   }
 
@@ -271,8 +303,8 @@ export class ChallengePanel {
         this.live.push(() => { dial.style.transform = `rotate(${-(read() ?? 0)}deg)`; });
         return read;
       },
-      pickOnBlankMap: ({ label, marked, pick }) => {
-        const map = this.openBlank(marked);
+      pickOnMap: ({ blank = false, label, marked, pick }) => {
+        const map = this.openBlank(marked, blank);
         let pin: L.Marker | null = null;
         const place = this.button('Tap the map first', () => { if (pin) { const { lat, lng } = pin.getLatLng(); run(() => pick({ lat, lng })); } }, 'main');
         place.disabled = true;
@@ -289,14 +321,14 @@ export class ChallengePanel {
 
   // ---------- Maps ----------
 
-  private openBlank(marked: LatLng[]): L.Map {
+  private openBlank(marked: LatLng[], nameless: boolean): L.Map {
     this.usesBlank = true;
     this.over.hidden = false;
     if (!this.blank) {
       const box = this.make('div', '', 'blank-map');
       this.over.replaceChildren(box);
       const map = this.blank = L.map(box, { maxZoom: 17, minZoom: 11 }).setView([51.5105, -0.125], 12);
-      addBlankMap(map);
+      if (nameless) addBlankMap(map); else void addBasemap(map);
       this.guesses.addTo(map);
       setTimeout(() => { if (this.blank === map) map.invalidateSize(); }, 60);
     }
@@ -340,7 +372,7 @@ export class ChallengePanel {
     for (const c of circles) ring(c.centre, c.radiusM);
 
     // Frame the challenge once, when it starts.
-    if (!s || this.framed === s.live.startedAt || !(places.length + circles.length)) return;
+    if (!s || s.stage === 'offer' || this.framed === s.live.startedAt || !(places.length + circles.length)) return;
     this.framed = s.live.startedAt;
     const me = this.host.world().at;
     const points = [...places.map((p) => p.place), ...(me && !this.hidden().has('me') ? [me] : [])];

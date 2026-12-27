@@ -37,15 +37,18 @@ export class Network {
   readonly edge: LatLng[];
   private links: { to: number; cost: number; minutes: number }[][];
   private routesAt = new Map<number, { bus: number; at: number }[]>();
-  private fares = new Map<number, (Fare | null)[]>();
+  private fares = new Map<string, (Fare | null)[]>();
+  private linesOf: Set<string>[];
 
   constructor(private data: TransportData) {
     const place = ([name, lat, lng]: [string, number, number]) => ({ name, lat, lng });
     this.stations = data.stations.map(place);
     this.stops = data.stops.map(place);
     this.links = this.stations.map(() => []);
+    this.linesOf = this.stations.map(() => new Set());
     for (const [a, b, minutes, line] of data.edges) {
       const cost = minutes * RATE[data.lines[line].kind];
+      for (const s of [a, b]) this.linesOf[s].add(data.lines[line].name);
       this.links[a].push({ to: b, cost, minutes });
       this.links[b].push({ to: a, cost, minutes });
     }
@@ -66,9 +69,16 @@ export class Network {
     return best;
   }
 
-  /** The cheapest fare from one station to every other. */
-  faresFrom(start: number): (Fare | null)[] {
-    const saved = this.fares.get(start);
+  /** The names of the lines through a station. */
+  linesAt(station: string): string[] {
+    const i = this.stations.findIndex((s) => s.name === station);
+    return i < 0 ? [] : [...this.linesOf[i]].sort();
+  }
+  busStop(bus: number, at: number): LatLng & { name: string } { return this.stops[this.data.buses[bus].stops[at]]; }
+
+  /** The cheapest fare from one station to every other. `top` charges the highest rate on every line. */
+  faresFrom(start: number, top = false): (Fare | null)[] {
+    const saved = this.fares.get(`${start}${top}`);
     if (saved) return saved;
     const best: (Fare | null)[] = this.stations.map(() => null);
     const done = new Set<number>();
@@ -79,19 +89,19 @@ export class Network {
       if (at < 0) break;
       done.add(at);
       for (const l of this.links[at]) {
-        const cost = best[at]!.cost + l.cost;
+        const cost = best[at]!.cost + (top ? l.minutes * RULES.fares.deepPerMin : l.cost);
         const minutes = best[at]!.minutes + l.minutes;
         const old = best[l.to];
         if (!old || cost < old.cost || (cost === old.cost && minutes < old.minutes)) best[l.to] = { cost, minutes };
       }
     }
     const fares = best.map((f) => f && { cost: Math.round(f.cost), minutes: f.minutes });
-    this.fares.set(start, fares);
+    this.fares.set(`${start}${top}`, fares);
     return fares;
   }
 
   /** Every stop reachable on one bus from the stops near here. */
-  busesFrom(here: LatLng, within: number, hour: number): { fares: BusStopFare[]; lines: LatLng[][][] } {
+  busesFrom(here: LatLng, within: number, hour: number, perStop: number = RULES.fares.busPerStop): { fares: BusStopFare[]; lines: LatLng[][][] } {
     const night = hour < 5;
     const best = new Map<number, BusStopFare>();
     const lines: LatLng[][][] = [];
@@ -110,7 +120,7 @@ export class Network {
       if (!ahead.length) continue;
       lines.push([stops.slice(from).map((s) => this.stops[s])]);
       ahead.forEach((stop, n) => {
-        const fare = { stop, stops: n + 1, cost: (n + 1) * RULES.fares.busPerStop, routes: [route] };
+        const fare = { stop, stops: n + 1, cost: (n + 1) * perStop, routes: [route] };
         const old = best.get(stop);
         if (!old || fare.cost < old.cost) best.set(stop, fare);
         else if (fare.cost === old.cost && !old.routes.includes(route)) old.routes.push(route);

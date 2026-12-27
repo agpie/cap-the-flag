@@ -3,7 +3,6 @@ import { challenge, distanceM, MINUTE, shuffled, type Here, type LatLng, type Pl
 const NEAR_M = 130;
 const FAR_M = 480;
 const FOUND_M = 40;
-const HARD_FOUND_M = 25;
 
 interface State { places: Place[]; middle: LatLng; missedBy: number | null }
 
@@ -33,15 +32,15 @@ function choose(world: Here): State | null {
   return null;
 }
 
-export function claim({ state, at, hard }: Run<State>) {
+export function claim({ state, at }: Run<State>) {
   if (!at) return { say: 'Waiting for GPS…' };
   state.missedBy = distanceM(at, state.middle);
-  return state.missedBy <= (hard ? HARD_FOUND_M : FOUND_M) ? 'won' as const : 'lost' as const;
+  return state.missedBy <= FOUND_M ? 'won' as const : 'lost' as const;
 }
 
 export default challenge<State>({
   title: 'Midpoint',
-  rules: (hard) => `Stand at the point the same distance from three places, within ${hard ? HARD_FOUND_M : FOUND_M} m. You won't see yourself on the map, and you get one try.`,
+  rules: `Stand at the point the same distance from three places, within ${FOUND_M} m. You won't see yourself on the map, and you get one try.`,
   reward: 500,
   limitMs: 10 * MINUTE,
   hides: ['me'],

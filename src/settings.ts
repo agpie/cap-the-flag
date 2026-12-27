@@ -17,9 +17,9 @@ export const RULES = {
   captureDrainRate: 0.25,
   startingCoins: 1000,
   startingCards: 1,
-  fares: { deepPerMin: 80, subsurfacePerMin: 50, otherRailPerMin: 50, busPerStop: 35 },
+  fares: { deepPerMin: 80, subsurfacePerMin: 50, otherRailPerMin: 50, busPerStop: 35, /** What a bus stop costs when a card makes everything cost the most. */ topPerStop: 80 },
   debtPenaltyMsPerCoin: 10_000,
-  challenge: { minReward: 200, maxReward: 1000, penaltyMs: 5 * MIN },
+  challenge: { penaltyMs: 5 * MIN },
   prices: { powerUp: 200, trap: 250, curse: 350 },
   maxCardsHeld: 3,
   maxTrapsSet: 2,
@@ -104,6 +104,8 @@ export const TRAPS = {
   offTrainForMs: 20_000,
   /** Or after having GPS all this time, longer than trains wait at the end of a line. */
   offTrainAfterMs: 8 * MIN,
+  /** After the runner sets one off by hand, chasers' phones have this long to say someone was inside. */
+  answerMs: 15_000,
   practiceArmMs: 5_000,
   practiceAwayMs: 10_000,
   practiceBesideMs: 10_000,

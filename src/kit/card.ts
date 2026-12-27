@@ -7,11 +7,12 @@ import type { Place } from '../places';
 import type { World } from './challenge';
 
 export {
-  along, bearingDeg, capital, closeEnough, distanceM, duration, MINUTE, pickOne, SECOND, travel, wander,
+  along, bearingDeg, capital, compassPoint, closeEnough, distanceM, duration, MINUTE, pickOne, SECOND, travel, wander,
   type LatLng, type Place, type World,
 } from './challenge';
 
-export type Deck = 'curse' | 'trap' | 'power-up';
+/** The three decks on sale, handicaps offered as challenges, and what chasers see during a challenge. */
+export type Deck = 'curse' | 'trap' | 'power-up' | 'cursed' | 'event';
 
 /** A dot on the map: where, how accurate, and when. */
 export interface Dot { lat: number; lng: number; acc: number; at: number }
@@ -29,6 +30,12 @@ export interface Table {
   runnerHeading: number | null;
   /** Flags still to collect. Empty on a chaser's phone. */
   flags: Flag[];
+  /** Where each group of chasers was last seen, or null. Never show this to the runner. */
+  chaserTeams: (LatLng | null)[];
+  /** The other cards in the runner's hand. */
+  hand: { key: string; id: string; title: string }[];
+  /** Draws a random card from any deck, and returns its id. */
+  draw: () => string | null;
   /** What the runner picked from the card's `choices`, in order. */
   chosen: string[];
 }
@@ -45,15 +52,22 @@ export interface Active<Data> {
   world: World;
   /** The last place the runner was seen at or before a time. */
   runnerAt: (time: number) => Dot | null;
-  /** The most stops this phone has ridden on one bus since the card was played. */
-  busStops: number;
+  /** Bus and train rides this phone has finished since the card was played. */
+  rides: Ride[];
+  /** Which group of chasers this phone is in, counting from 0. */
+  team: number;
   /** This phone's own notes about the card, saved for you. Use it for plain data. */
   notes: Record<string, unknown>;
   /** The same numbers from 0 to 1 every time, on every phone, for this one card. */
   random: () => number;
 }
 
+/** Where a ride began and ended. `station` is where a train ride ended. */
+export interface Ride { mode: 'bus' | 'train'; from: LatLng; to: LatLng; stops: number; station: string | null; at: number }
+
 type Words<Data> = string | ((card: Active<Data>) => string);
+
+type Hides = ('map' | 'meter')[];
 
 export interface CardFile<Data> {
   title: string;
@@ -68,7 +82,9 @@ export interface CardFile<Data> {
    * station trap, the circle is how near the entrances a chaser who loses GPS is
    * taken to have gone in.
    */
-  trap?: { at: 'station' | 'anywhere'; radiusM: number };
+  trap?: { at: 'station' | 'anywhere'; radiusM: number; /** The runner sets it off, instead of a chaser walking in. */ manual?: boolean };
+  /** Keeps working for the rest of the game. */
+  forever?: boolean;
   /** Things the runner picks first, such as a station. */
   choices?: (table: Table) => { label: string; options: { label: string; value: string }[] }[];
   /** Works out anything the card needs to remember. Return `{ say }` to refuse, and the card is kept. */
@@ -80,7 +96,7 @@ export interface CardFile<Data> {
   chasers?: {
     /** What they are told while it works. */
     told: Words<Data>;
-    hides?: ('map' | 'meter')[];
+    hides?: Hides | ((card: Active<Data>) => Hides);
     turnsMapOver?: boolean;
     /** Set this if `sees` ignores the real dot, so it goes before cards that change it. */
     replacesDot?: boolean;
@@ -101,6 +117,12 @@ export interface CardFile<Data> {
     /** Shows where the chasers have been, up to the moment it was played. */
     seesTrailMs?: number;
     seesMeter?: boolean;
+    /** Pays while a chaser is inside a sprung trap's circle, until `most` coins have been paid. */
+    paysInside?: { coins: number; everyMs: number; most: number };
+    /** Set if `setUp` returns `{ drop, take }`: the keys of cards to throw away, and the ids of cards to add. */
+    dealsCards?: boolean;
+    /** Doubles the coins and the penalty of the next challenge. */
+    doublesNext?: boolean;
     /** Sounds one alert if a chaser comes this close, then ends. */
     warnsWithinM?: number;
     /** Coins gained at once. */
@@ -108,6 +130,13 @@ export interface CardFile<Data> {
     /** Taken off the next train trip. */
     trainDiscount?: number;
     emptiesMeter?: boolean;
+    /** Handicaps: longer penalties, no map, every fare at the highest rate, or no transport. */
+    penaltyTimes?: number;
+    hidesMap?: boolean;
+    topFares?: boolean;
+    noTransport?: boolean;
+    /** What the runner must do to be free of it. */
+    until?: (card: Active<Data>) => boolean;
     /** Moves a flag. `setUp` must return `{ flag, place }`. */
     movesFlag?: boolean;
   };

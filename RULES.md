@@ -45,7 +45,7 @@ These are starting values, and playtesting will change them. Numbers for individ
 | DLR and Overground fare | 50 coins per timetabled minute |
 | Bus fare | 35 coins per stop |
 | Debt penalty | 10 seconds off the score per coin overspent |
-| Challenge reward | 200 to 1,000 coins, including bonuses |
+| Challenge reward | 300 to 1,000 coins |
 | Penalty for failing or vetoing a challenge | 5 minutes with no transport and no new challenge |
 | Power-up price | 200 coins |
 | Trap price | 250 coins |
@@ -153,23 +153,38 @@ When the runner asks for a challenge, the app starts one at random straight away
 
 - **Vetoing:** the runner can drop a challenge at any time while it’s active. This carries the same penalty as failing.
 - **Failing or vetoing:** the runner can’t use transport or start another challenge until the penalty ends, so it pays to keep walking.
-- **Double or nothing:** after winning a challenge with a fixed reward, the runner can try a harder version. Winning doubles the reward. Failing loses it and carries the usual penalty.
-- **Maximum:** one challenge can never earn more than 1,000 coins, including any bonus.
 
 | Challenge | How to pass | Coins |
 | --- | --- | --- |
 | Blank map | Place eight landmarks on a map with no names in 6 minutes, with an average error under 300 m | 300 |
-| True bearing | Point your phone at five landmarks you can’t see in 5 minutes, with an average error under 15° | 300 |
 | Call your shot | Predict how long a walk of at least 500 m will take, then arrive within 10 seconds of your guess with no clock | 400 |
+| Next move | See how far away the nearest chaser is, then predict how far they’ll be in 3 minutes, within 150 m or 20% | 400 |
+| No man’s land | Get at least 400 m from every station in 14 minutes, with no map | 400 |
 | Warmer, colder | Get within 25 m of a hidden point about 400 m away in 9 minutes, seeing only the distance | 500 |
 | Perfect loop | Walk a loop of about 600 m and finish within 35 m of your start, with no distance shown. Anything the GPS measures from 480 to 750 m counts | 500 |
 | Minefield | Cross about 400 m in 9 minutes without stepping on a hidden mine, seeing only how many are nearby | 500 |
-| Shrinking circle | Stay inside a moving, shrinking circle for 8 minutes | 500 |
 | Midpoint | Stand within 40 m of the point equally far from three named places in 10 minutes, without seeing your location | 500 |
+| Hold your ground | Stay inside a 200 m circle for 8 minutes | 500 |
+| Locate the chasers | Guess where the chasers are on the map. One of three guesses must be within 500 m of a chaser | 500 |
+| Dead reckoning | Go about 500 m in a set direction with no map, and stop within 60 m of the right spot in 12 minutes | 500 |
+| Lost | Find a landmark 400 to 850 m away in 14 minutes, with no map | 500 |
+| All aboard | Be on a moving train within 8 minutes | 600 |
+| Hideout | Vanish from the chasers’ map for 10 minutes. They see a 300 m circle that you must stay inside | 1,000 |
 | Hold the zone | Solve quick puzzles within an 80 m zone for up to 8 minutes. Puzzles get harder, and you can leave any time after solving two | 100 per puzzle, up to 1,000 |
-| Higher or lower | Compare facts about London places. You have 30 seconds for the first question and 12 for the rest, one mistake loses everything, and you can cash out after two right answers | 100 per right answer, up to 1,000 |
 
-A mistake in *Higher or lower* counts as a failure.
+Locate the chasers, Next move and Hideout only come up once the head start is over.
+
+### Cursed challenges
+
+Some draws offer coins in return for a handicap. The runner can accept, and is paid at once, or veto it with the usual penalty. Each can only be accepted once per game. Chasers aren’t told.
+
+| Handicap | What it does | Coins |
+| --- | --- | --- |
+| Follow the rat | No transport until you’ve gone 500 m in a random direction, or 30 minutes have passed | 500 |
+| Short names | The next station you get off at must have 8 letters or fewer in its name | 600 |
+| Dead phone | No map or prices for 15 minutes. You can still see your coins | 700 |
+| Triple penalty | Failing or vetoing costs three times as long for the rest of the game | 800 |
+| Price rise | Trains cost 80 coins a minute and buses 80 a stop for the rest of the game | 800 |
 
 ## Curses, traps and power-ups
 
@@ -188,10 +203,12 @@ Curses affect every chaser. They can be played back to back or at the same time.
 | Echo | The runner’s location shows 3 minutes late for 8 minutes |
 | Decoy | A second dot appears for 8 minutes |
 | Detour | They must walk to a point 300 m away to get the map back, or wait 15 minutes |
-| Closed stations | Two stations of the runner’s choice are off limits for 15 minutes |
-| Surface only | No trains for 6 minutes. Anyone already on one gets off at the next stop |
+| U-turn | Their next bus or train must take them further from the runner than where they got on. It ends after 20 minutes if they don’t take one |
+| Odd buses | Only odd-numbered buses for 15 minutes. Trains are fine |
+| Local lines | Only train lines that go through the station nearest to them when it’s played, for 30 minutes. Buses are fine |
+| Dead zone | No map on trains or within 60 m of a station for 15 minutes |
 
-Blackout, Blur, Echo and Decoy also hide the capture meter, but it still works.
+Blackout, Blur, Echo and Decoy also hide the capture meter, but it still works. U-turn, Odd buses and Local lines rely on trust.
 
 ### Traps
 
@@ -215,14 +232,17 @@ Set traps are pins on the runner’s map. When one goes off, a pin shows both si
 | Trap | Where | Circle | Effect |
 | --- | --- | --- | --- |
 | Pickpocket | Anywhere | 50 m | The runner gains 400 coins |
-| Tail | Stations | 120 m | The runner sees the chasers live for 10 minutes |
 | False trail | Anywhere | 50 m | The runner’s dot is replaced by a fake that heads the wrong way for 4 minutes |
 | Upside down | Anywhere | 75 m | The chasers’ map is flipped for 10 minutes |
 | Slippery | Anywhere | 100 m | The capture meter fills at half speed for 15 minutes |
+| Detonator | Anywhere | 100 m | The runner sets it off by hand. If a chaser is inside, they lose their map for 5 minutes and the runner sees them. If not, it’s wasted |
+| Vampire | Anywhere | 150 m | The runner earns 100 coins for every minute a chaser is inside, until it has paid 600 |
+| Tail | Stations | 120 m | The runner sees the chasers live for 10 minutes |
 | Rail replacement | Stations | 120 m | The chasers can’t take a train until they have ridden a bus for at least three stops |
+| Surface only | Stations | 150 m | The chasers can’t use trains for 10 minutes |
 | Signal failure | Stations | 180 m | Each train trip the chasers take can be two stops at most for 15 minutes |
 
-False trail also hides the capture meter, but it still works. Rail replacement and Signal failure rely partly on trust.
+False trail and Detonator also hide the capture meter, but it still works. Rail replacement, Surface only and Signal failure rely partly on trust.
 
 ### Power-ups
 
@@ -233,10 +253,11 @@ Power-ups can be played at any time, including during the final escape. Chasers 
 | Spyglass | See the chasers live for 3 minutes |
 | Footprints | See the chasers’ route over the last 15 minutes. It stays on the map for 5 minutes |
 | Early warning | Get one alert if chasers come within 200 m in the next 20 minutes |
-| Gut check | See the capture meter for 10 minutes |
 | Free ride | The next train trip costs up to 400 coins less |
 | Flag swap | Replace one uncollected flag with a closer one |
-| Clean slate | Empty the capture meter |
+| Double up | The next challenge pays double, and its penalty is doubled too |
+| Duplicate | Becomes a copy of another card in your hand |
+| Swap | Throw away another card and get two random ones from any deck |
 
 ## Safety and fair play
 

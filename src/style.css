@@ -212,3 +212,6 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--soft); p
 .placing[hidden] { display: none; }
 .map-area:has(.placing:not([hidden])) .map-buttons { display: none; }
 .ask-place { display: grid; gap: 8px; min-width: 150px; font-size: 1rem; }
+/* While choosing where a trap goes, taps pass through pins to the map. */
+#map.choosing .leaflet-marker-icon, #map.choosing .leaflet-marker-icon * { pointer-events: none !important; }
+.challenge .curse-effect { font-size: 1.2rem; font-weight: 600; padding: 12px; background: var(--soft); border-left: 4px solid #7c3aed; border-radius: 8px; }

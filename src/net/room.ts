@@ -12,6 +12,9 @@ export type Role = 'runner' | 'chaser';
 
 export interface Fix { lat: number; lng: number; acc: number; at: number }
 
+const CARD_STEPS = ['bought', 'set', 'fired', 'played', 'sprung', 'paid', 'freed', 'dropped', 'done'] as const;
+const DECK_NAMES: readonly Deck[] = ['curse', 'trap', 'power-up', 'cursed', 'event'];
+
 /** Live messages are passed on and forgotten. Stored ones can be fetched later. */
 export type Body =
   | { type: 'location'; fix: Fix }
@@ -36,9 +39,9 @@ export type Body =
   | { type: 'earn'; game: string; label: string; amount: number; at: number }
   /** A runner has started or finished a challenge, and any penalty that follows. */
   | { type: 'challenge'; game: string; busy: boolean; penaltyUntil: number; sent: number }
-  /** One card, from being bought to being used. A chaser's phone sends `sprung` and `freed`; the rest come from a runner. */
+  /** One card, from being bought to being used. A chaser's phone sends `sprung`, `paid` and `freed`; the rest come from a runner. */
   | {
-      type: 'card'; game: string; key: string; step: 'bought' | 'set' | 'played' | 'sprung' | 'freed' | 'done';
+      type: 'card'; game: string; key: string; step: (typeof CARD_STEPS)[number];
       deck: Deck; card: string; cost: number; place: Place | null; data: unknown; locked: string[] | null; at: number;
       /** Set off from a bus. */
       bus: boolean;
@@ -171,7 +174,7 @@ export function parseBody(v: unknown): Body | null {
       const place = b.place === null ? null : parsePlaces([b.place])?.[0];
       const locked = b.locked === null || (Array.isArray(b.locked) && b.locked.length <= 8 && b.locked.every((l) => str(l, 4_000)));
       if (!isId(b.game) || !str(b.key, 40) || !str(b.card, 60) || !num(b.at) || !num(b.cost) || b.cost < 0 || place === undefined || !locked) return null;
-      if (!['bought', 'set', 'played', 'sprung', 'freed', 'done'].includes(b.step as string) || !['curse', 'trap', 'power-up'].includes(b.deck as string)) return null;
+      if (!CARD_STEPS.includes(b.step as 'bought') || !DECK_NAMES.includes(b.deck as Deck)) return null;
       const data = b.data ?? null;
       if (JSON.stringify(data).length > 8_000) return null;
       return {

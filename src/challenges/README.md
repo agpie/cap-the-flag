@@ -19,16 +19,13 @@ interface State { target: Place }
 
 export default challenge<State>({
   title: 'Quick march',
-  rules: (hard) => `Reach the marked spot in ${hard ? 4 : 5} minutes. Walk, don't run.`,
+  rules: "Reach the marked spot in 5 minutes. Walk, don't run.",
   reward: 200,
   limitMs: 5 * MINUTE,
 
   setUp: (world) => ({ target: somewhere(world, 200, FAR_M) }),
 
-  tick({ state, at, hard, elapsed }) {
-    if (hard && elapsed > 4 * MINUTE) return 'lost';
-    return at && distanceM(at, state.target) < 30 ? 'won' : null;
-  },
+  tick: ({ state, at }) => (at && distanceM(at, state.target) < 30 ? 'won' : null),
   screen(screen, run) {
     screen.big(() => (run.at ? `${Math.round(distanceM(run.at, run.state.target))} m to go` : 'Waiting for GPS…'));
   },
@@ -41,8 +38,8 @@ export default challenge<State>({
 | Part | Needed? | What it does |
 | --- | --- | --- |
 | `title` | Yes | The name players see |
-| `rules` | Yes | How to win. `hard` is true for the double or nothing version |
-| `reward` | One of these | A fixed number of coins. The challenge can then be doubled |
+| `rules` | Yes | How to win |
+| `reward` | One of these | A fixed number of coins |
 | `upTo` | One of these | The most it can pay, for coins that build up. Win by returning `{ won: 400 }` |
 | `setUp` | Yes | Chooses this game's targets. Return `null` if it can't be played here |
 | `screen` | Yes | What the player sees and can press |
@@ -50,10 +47,14 @@ export default challenge<State>({
 | `tick` | No | Runs every second. Return `'won'`, `'lost'` or `null` to carry on |
 | `timeUp` | No | What happens at the time limit. Without it, the player loses |
 | `map` | No | Marks to put on the main map |
+| `needsMap` | No | Set this if it uses the map some other way, so it isn't drawn while the player's map is hidden |
+| `chasers` | No | What the chasers see while it's being played, written like the `chasers` part of [a card](../cards/README.md) |
 | `hides` | No | Any of `'map'`, `'me'` (the player's own marker) and `'clock'` |
 | `story` | No | A line about how it went, such as the right answer |
 
-The game does the rest: vetoes, penalties, coins, double or nothing, and carrying on after a reload. No challenge can pay more than 1,000 coins.
+The game does the rest: vetoes, penalties, coins, doubling, and carrying on after a reload.
+
+Handicaps that pay coins are drawn from the same deck, but they work like cards, so their files are in [`src/cards/cursed`](../cards/cursed).
 
 ## Good to know
 

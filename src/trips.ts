@@ -11,7 +11,19 @@ import type { Fix } from './net/room';
 import { RULES, TRACKING, TRANSPORT as T } from './settings';
 import type { BusRide, Network } from './transport';
 
-export interface Trip { id: string; mode: 'train' | 'bus'; label: string; cost: number; at: number; /** For buses. */ stops?: number }
+export interface Trip {
+  id: string;
+  mode: 'train' | 'bus';
+  label: string;
+  cost: number;
+  at: number;
+  /** For buses. */
+  stops?: number;
+  /** Where it began and ended, and the name of the last station for trains. */
+  from: LatLng;
+  to: LatLng;
+  station: string | null;
+}
 
 interface Ride { id: string; path: Fix[]; fastAt: number; fastCount: number; stops: number; bus: BusRide | null; /** Its best speed, averaged over half a minute. */ top?: number }
 /** A bus ride that ended, in case the bus was only stuck in traffic. */
@@ -21,6 +33,8 @@ export interface SpotterState { recent: Fix[]; ride: Ride | null; lastBus: LastB
 
 export class TripSpotter {
   state: SpotterState;
+  /** Charges the highest rate for everything. */
+  topFares = false;
 
   constructor(private net: Network, private onTrip: (t: Trip) => void, saved?: SpotterState | null) {
     this.state = saved ?? { recent: [], ride: null, lastBus: null };
@@ -89,7 +103,8 @@ export class TripSpotter {
     const stops = joined ? joined.stops + bus.to - joined.to : bus.stops;
     const id = joined?.id ?? ride.id;
     this.onTrip({
-      id: `bus${id}`, mode: 'bus', at: Number(id), stops, cost: stops * RULES.fares.busPerStop,
+      id: `bus${id}`, mode: 'bus', at: Number(id), stops, station: null,
+      from: this.net.busStop(bus.bus, joined ? Math.max(0, bus.to - stops) : bus.from), to: this.net.busStop(bus.bus, bus.to), cost: stops * (this.topFares ? RULES.fares.topPerStop : RULES.fares.busPerStop),
       label: `Bus ${joined?.route ?? bus.route}, ${stops} ${stops === 1 ? 'stop' : 'stops'}`,
     });
   }
@@ -120,10 +135,11 @@ export class TripSpotter {
     if (distanceM(from, to) < T.minTripM) return;
     const [a, b] = [from, to].map((p: LatLng) => this.net.nearestStation(p, T.stationRadiusM));
     if (a === null || b === null || a === b) return;
-    const fare = this.net.faresFrom(a)[b];
+    const fare = this.net.faresFrom(a, this.topFares)[b];
     if (!fare) return;
     this.onTrip({
       id: `train${from.at}`, mode: 'train', at: to.at, cost: fare.cost,
+      from: this.net.stations[a], to: this.net.stations[b], station: this.net.stations[b].name,
       label: `${this.net.stations[a].name} to ${this.net.stations[b].name}`,
     });
   }

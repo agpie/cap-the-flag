@@ -3,28 +3,24 @@ import { challenge, distanceM, MINUTE, type LatLng, type Run } from '../kit/chal
 // GPS reads a 600 m walk as anything from about 550 to 750 m, so the margin is wide.
 const TARGET_M = 600;
 const PASS_M = [480, 750];
-const HARD_PASS_M = [540, 690];
 const HOME_M = 35;
 /** Shorter moves are ignored, because a phone standing still seems to wander. */
 const STEP_M = 20;
 
 interface State { start: LatLng; last: LatLng; metres: number; furthest: number; done: boolean }
 
-export function finish({ state, at, hard }: Run<State>) {
+export function finish({ state, at }: Run<State>) {
   if (state.furthest < 80) return { say: 'You have barely left yet.' };
   if (!at || distanceM(at, state.start) > HOME_M) return { say: "You're not back at the start yet." };
   state.metres += distanceM(at, state.last);
   state.done = true;
-  const [min, max] = hard ? HARD_PASS_M : PASS_M;
+  const [min, max] = PASS_M;
   return state.metres >= min && state.metres <= max ? 'won' as const : 'lost' as const;
 }
 
 export default challenge<State>({
   title: 'Perfect loop',
-  rules(hard) {
-    const [min, max] = hard ? HARD_PASS_M : PASS_M;
-    return `Walk a loop of about ${TARGET_M} m and finish where you started. You won't be told how far you've gone. Anything that measures ${min} to ${max} m passes.`;
-  },
+  rules: `Walk a loop of about ${TARGET_M} m and finish where you started. You won't be told how far you've gone. Anything that measures ${PASS_M[0]} to ${PASS_M[1]} m passes.`,
   reward: 500,
   limitMs: 15 * MINUTE,
   hides: ['map'],
