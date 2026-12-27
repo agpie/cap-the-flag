@@ -4,9 +4,6 @@ name: Transport data
 # when stations or bus routes change.
 on:
   workflow_dispatch:
-  push:
-    branches: [stage-4-money]
-    paths: [tools/transport-data.ts]
 
 permissions:
   contents: write

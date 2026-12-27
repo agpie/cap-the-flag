@@ -36,12 +36,21 @@
     <div id="game" class="game" hidden>
       <div class="map-area">
         <div id="map"></div>
-        <button id="fit" type="button">Show all</button>
+        <div class="map-buttons">
+          <button id="fit" type="button">Show all</button>
+          <button id="bigger" type="button" aria-pressed="false">Bigger map</button>
+        </div>
+        <div id="fares" class="fares" hidden>
+          <button id="show-trains" type="button" aria-pressed="false">Trains</button>
+          <button id="show-buses" type="button" aria-pressed="false">Buses</button>
+          <p id="fares-note" hidden></p>
+        </div>
       </div>
       <div id="banner" class="banner" role="status" hidden></div>
       <section class="panel">
         <div id="practice-bar" class="practice" hidden>
           <span>Practice mode: tap the map to move</span>
+          <button id="gift" type="button" hidden>+500 coins</button>
           <select id="speed" aria-label="How to move"></select>
         </div>
         <div id="view-lobby">
@@ -63,7 +72,10 @@
         </div>
 
         <div id="view-game" hidden>
-          <div class="clock"><span id="clock-label" class="small"></span><strong id="clock" role="timer"></strong></div>
+          <div class="row">
+            <div class="clock"><span id="clock-label" class="small"></span><strong id="clock" role="timer"></strong></div>
+            <div id="purse" class="clock purse" hidden><span class="small">Coins</span><strong id="coins"></strong></div>
+          </div>
           <p id="orders"></p>
           <div id="chase" hidden>
             <div class="row"><span id="runner-state"></span><span id="meter-state" class="small"></span></div>
@@ -74,6 +86,10 @@
             <ul id="spots" class="players"></ul>
             <button id="collect" class="main wide" type="button" hidden></button>
           </div>
+          <details id="spending" hidden>
+            <summary id="spending-title"></summary>
+            <ul id="entries" class="players"></ul>
+          </details>
           <div id="photos" class="photos"></div>
           <ul id="mates" class="players"></ul>
           <button id="caught" type="button" class="danger wide" hidden></button>

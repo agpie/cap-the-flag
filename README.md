@@ -9,21 +9,24 @@ It is a web app with no server of its own. Phones talk to each other through pub
 - [x] **1. Street test:** join a party, see each other live, pocket mode, recovery after a lock
 - [x] **2. The chase:** head start, clock, capture meter, "I've been caught"
 - [x] **3. Flags:** secret flags, photos, exits, scoring
-- [ ] **4. Money:** coins, fares, fare map, debt
+- [x] **4. Money:** coins, fares, fare map, debt
 - [ ] **5. Challenges**
 - [ ] **6. Cards:** curses, traps, power-ups
 
 ## Playing
 
-Coins, challenges and cards aren't in yet, so for now travel is free.
+Challenges and cards aren't in yet, so for now the runner can't earn more coins.
 
 1. Everyone opens the site, enters a name and joins the same party. Allow location, and compass if asked.
 2. Pick sides in the lobby. A real game is 1 runner and 2 or 4 chasers, or 2 of each. With 4 chasers, tap **Pair A** or **Pair B** to set the pairs.
 3. Choose a game and a start, then press **Start game**. A full game lasts 2 hours and must start in Zone 1. The 10-minute test works anywhere, with made-up flags and exits a short walk away.
 4. The runner gets a head start, and their location stays on their own phone until it ends.
 5. The runner has three secret flags. At each one, a button appears to photograph it. Chasers get the photo and the count, but not the place.
-6. The third flag shows everyone the exits. The runner escapes by reaching one, and scores 2 hours plus the time left.
-7. Chasers fill the capture meter by keeping everyone in their pair within the capture distance. If they touch the runner, the runner presses **I've been caught**.
+6. The runner pays for travel in coins. **Trains** and **Buses** on the map show what they can afford, in green, and what they can't, in red. Trips are charged automatically from GPS. If one is wrong, open **Coins so far** and press **Wrong?**.
+7. Overspending puts the runner in debt: no flags, no exits, and 10 seconds off the score for every coin.
+8. In a full game, leaving the dashed line around Zone 1 loses all the runner's coins.
+9. The third flag shows everyone the exits. The runner escapes by reaching one, and scores 2 hours plus the time left.
+10. Chasers fill the capture meter by keeping everyone in their pair within the capture distance. If they touch the runner, the runner presses **I've been caught**.
 
 Test flags and exits are placed at random, so one can land somewhere you can't go. Never enter private land or cross a road unsafely to reach it.
 
@@ -47,3 +50,5 @@ Every number that affects the game is in `src/settings.ts`. **Spoilers:** `src/p
 Merging to `main` publishes the site. In the repository's Settings → Pages, the source must be set to **GitHub Actions**.
 
 The map is drawn from [OpenFreeMap](https://openfreemap.org) tiles, © [OpenMapTiles](https://www.openmaptiles.org/), with data from [OpenStreetMap](https://www.openstreetmap.org/copyright). Its colours and labels are in `src/map-style.ts`.
+
+Fares use `public/transport.json`, a copy of TfL's stations, timetables and bus routes. To refresh it, run **Transport data** from the repository's Actions tab, which takes about 20 minutes. Powered by TfL Open Data. Contains OS data © Crown copyright and database rights 2016, and Geomni UK Map data © and database rights 2019.

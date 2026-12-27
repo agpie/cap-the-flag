@@ -84,6 +84,32 @@ export const TRACKING = {
   maxAccuracyM: 50,
 } as const;
 
+/** How trips are spotted, and how the fare map works. */
+export const TRANSPORT = {
+  /** The map's edge is this far outside the outermost stations. */
+  zoneMarginM: 600,
+  /** Outside the map for this long costs the runner their coins. */
+  strayAfterMs: 30_000,
+  /** How close to a station a train trip must start and end. */
+  stationRadiusM: 320,
+  /** Fares are shown from the nearest station within this distance. */
+  fareMapStationM: 1_500,
+  /** Buses are shown from stops within this distance. */
+  fareMapStopM: 250,
+  stopRadiusM: 45,
+  minTripM: 350,
+  /** No location for this long counts as losing GPS. */
+  gapS: 25,
+  /** Faster than anyone walks, in metres per second. */
+  walkMps: 2.5,
+  vehicleMps: 3.5,
+  /** Faster than any bus: the phone must have been out of touch. */
+  impossibleMps: 30,
+  speedOverS: 30,
+  /** Slow for this long means they have got off. */
+  rideEndsAfterS: 120,
+} as const;
+
 /** How the app talks to other phones. */
 export const NETWORK = {
   /** Public Nostr relays. Every message goes to all of them, so a few can fail. */

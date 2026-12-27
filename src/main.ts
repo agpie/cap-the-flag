@@ -5,7 +5,7 @@ import { addBasemap } from './basemap';
 import { pretendPhoto, takePhoto } from './camera';
 import { KeepAwake, phoneName, pretendLocation, Sounds, startCompass, watchLocation } from './device';
 import {
-  clockEnd, clockStart, closeness, endOf, everyone, pairUp, phaseOf, replay, scoreOf, steadyPosition, stepMeter,
+  clockEnd, clockStart, closeness, debtPenaltyMs, endOf, everyone, pairUp, phaseOf, purse, replay, scoreOf, steadyPosition, stepMeter,
   teamAdvice, type Closeness, type Ending, type Game, type Person, type Phase, type Setup,
 } from './game';
 import { distanceM } from './geo';
@@ -13,9 +13,11 @@ import { CODE_LENGTH, isPartyCode, newPartyCode, showCode, tidyCode } from './ne
 import { parsePlaces, Room, type Fix, type Message, type Role } from './net/room';
 import { PLACES, STARTS, type Place } from './places';
 import { countFix, duration, newStats, reportText, type Stats } from './report';
-import { APP, LENGTHS, NETWORK, RULES, SPREAD, TRACKING, ZONE_EDGE_M } from './settings';
+import { APP, LENGTHS, NETWORK, RULES, SPREAD, TRACKING, TRANSPORT, ZONE_EDGE_M } from './settings';
 import { pickExits, pickFlags } from './spawn';
 import { phoneStorage } from './storage';
+import { loadNetwork, type Network } from './transport';
+import { TripSpotter, type SpotterState, type Trip } from './trips';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -140,6 +142,7 @@ async function enter(next: Session, announce: boolean) {
   $('game').hidden = false;
   $('party').textContent = showCode(next.code);
   startMap();
+  void getNetwork();
   awake.start();
   if (practice) {
     const walker = pretendLocation(onMyFix);
@@ -147,6 +150,9 @@ async function enter(next: Session, announce: boolean) {
     map!.on('click', (e) => walker.walkTo(e.latlng));
     $('speed').onchange = () => walker.setSpeed(APP.practiceSpeeds[Number($<HTMLSelectElement>('speed').value)].speed);
     $('practice-bar').hidden = false;
+    $('gift').onclick = () => {
+      if (game && playing()) void room?.send({ type: 'earn', game: game.id, label: 'Practice gift', amount: 500, at: Date.now() });
+    };
   } else {
     stopLocation = watchLocation(onMyFix, (why) => { problem = why; render(); });
   }
@@ -184,6 +190,8 @@ function onMyFix(fix: Fix) {
   problem = '';
   myFix = fix;
   if (room) keepFix(liveOf(room.me), fix);
+  spottedAt = Date.now();
+  spotTrips(fix);
   countFix(stats, fix.acc);
   shareFix(false);
   if (!centred && map) {
@@ -241,6 +249,9 @@ function onMessage(m: Message, replayed: boolean) {
     case 'flag':
     case 'exits':
     case 'escaped':
+    case 'trip':
+    case 'earn':
+    case 'stray':
     case 'caught':
     case 'cancel': {
       const before = game;
@@ -369,7 +380,8 @@ function checkEscape(now: number) {
     const exits = pickExits(myFix, game.teams.map(middleOf), plan?.flags ?? [], game.mode);
     return void room.send({ type: 'exits', game: game.id, exits, at: now });
   }
-  const close = !problem && myFix.acc <= TRACKING.maxAccuracyM &&
+  // A runner in debt has to earn their way out of it first.
+  const close = purse(game).coins >= 0 && !problem && myFix.acc <= TRACKING.maxAccuracyM &&
     game.exits.some((e) => distanceM(e, myFix!) <= SPREAD[game!.mode].exitRadiusM);
   if (close && escapeSentFor !== game.id) {
     escapeSentFor = game.id;
@@ -379,7 +391,7 @@ function checkEscape(now: number) {
 
 /** The flag this runner is standing at, if any. */
 function flagHere(): number | null {
-  if (!game || !plan || !myFix || problem || myFix.acc > TRACKING.maxAccuracyM) return null;
+  if (!game || !plan || !myFix || problem || purse(game).coins < 0 || myFix.acc > TRACKING.maxAccuracyM) return null;
   const i = plan.flags.findIndex((f, n) => !game!.flags.includes(n) && distanceM(f, myFix!) <= SPREAD[game!.mode].flagRadiusM);
   return i < 0 ? null : i;
 }
@@ -399,6 +411,182 @@ async function collect() {
   // The count goes separately, so it still arrives if a relay refuses the photo.
   await room.send({ type: 'flag', game: id, flag, at: Date.now() });
   await room.send({ type: 'photo', game: id, flag, jpeg });
+}
+
+// ---------- Coins, fares and trips ----------
+
+let network: Network | null = null;
+let spotter: { game: string; spot: TripSpotter } | null = null;
+let straySince: number | null = null;
+let strayed = false;
+
+/** In a pair of runners, the first one's phone keeps the accounts for both. */
+const keepsAccounts = () => !!room && playing() && game!.runners[0] === room.me;
+
+async function getNetwork() {
+  for (let wait = 2_000; !network; wait = Math.min(60_000, wait * 2)) {
+    try {
+      network = await loadNetwork();
+    } catch (e) {
+      console.warn('No fares yet:', e);
+      await new Promise((done) => setTimeout(done, wait));
+    }
+  }
+  render();
+}
+
+function spotTrips(fix: Fix) {
+  if (!network || !keepsAccounts()) return;
+  if (spotter?.game !== game!.id) {
+    const saved = store.get<{ game: string; state: SpotterState }>('spotter');
+    spotter = { game: game!.id, spot: new TripSpotter(network, charge, saved?.game === game!.id ? saved.state : null) };
+  }
+  spotter.spot.feed(fix);
+  store.set('spotter', { game: spotter.game, state: spotter.spot.state });
+}
+
+let spottedAt = 0;
+/** A phone standing still may report nothing new, so note that it is still there. */
+function stillHere(now: number) {
+  if (now - spottedAt < 5_000 || !myFix || problem) return;
+  spottedAt = now;
+  spotTrips({ ...myFix, at: now });
+}
+
+function charge(t: Trip) {
+  if (!room || !game) return;
+  const old = game.money.find((e) => e.kind === 'trip' && e.id === t.id);
+  void room.send({
+    type: 'trip', game: game.id, trip: t.id, mode: t.mode, label: t.label, cost: t.cost,
+    undone: old?.kind === 'trip' && old.undone, at: Math.max(t.at, game.startedAt), sent: Date.now(),
+  });
+}
+
+/** Losing every coin for leaving Zone 1, unless a bus is taking them out and back. */
+function checkStray(now: number) {
+  if (!network || !keepsAccounts() || game!.mode !== 'full' || !myFix || problem || myFix.acc > TRACKING.maxAccuracyM) return;
+  if (network.insideZone(myFix)) {
+    straySince = null;
+    strayed = false;
+    return;
+  }
+  if (spotter?.spot.onBus) { straySince = null; return; }
+  straySince ??= now;
+  if (strayed || now - straySince < TRANSPORT.strayAfterMs) return;
+  strayed = true;
+  void room!.send({ type: 'stray', game: game!.id, at: now });
+  banner('You left the map and lost your coins. Head back in.');
+  sounds.play([440, 330], [400]);
+}
+
+const layers = { trains: false, buses: false };
+const fareLayer = L.layerGroup();
+let faresDrawn = '';
+let zoneLine: L.Polygon | null = null;
+
+function popup(title: string, detail: string) {
+  const el = document.createElement('div');
+  const strong = document.createElement('strong');
+  strong.textContent = title;
+  el.append(strong, document.createElement('br'), detail);
+  return el;
+}
+
+/** The runner's fare map: every place they could go, and what it would cost. */
+function drawFares() {
+  if (!map) return;
+  const on = playing() && !!game && (amRunner() || amChaser()) && game.mode === 'full' && !!network;
+  if (on && !zoneLine) {
+    zoneLine = L.polygon(network!.edge, { color: '#33415f', weight: 2, dashArray: '6 8', fill: false, interactive: false }).addTo(map);
+  } else if (!on && zoneLine) { zoneLine.remove(); zoneLine = null; }
+
+  const from = network && myFix && amRunner() && playing() ? network.nearestStation(myFix, TRANSPORT.fareMapStationM) : null;
+  show('fares', from !== null);
+  for (const k of ['trains', 'buses'] as const) $(`show-${k}`).setAttribute('aria-pressed', String(layers[k]));
+  if (from === null || (!layers.trains && !layers.buses)) {
+    if (faresDrawn) { fareLayer.clearLayers(); fareLayer.remove(); faresDrawn = ''; }
+    show('fares-note', false);
+    return;
+  }
+  const { coins } = purse(game!);
+  // Buses depend on nearby stops, so redraw after about 50 metres.
+  const spot = layers.buses ? `${Math.round(myFix!.lat * 2000)},${Math.round(myFix!.lng * 1300)}` : '';
+  const key = `${map.getZoom() < 13}|${game!.id}|${coins}|${layers.trains ? from : ''}|${spot}`;
+  if (key === faresDrawn) return;
+  faresDrawn = key;
+  fareLayer.clearLayers();
+  fareLayer.addTo(map);
+  // In debt, nothing is affordable until they are back above zero.
+  const can = (cost: number) => coins >= 0 && cost <= coins;
+  const notes: string[] = [];
+
+  if (layers.buses) {
+    const { fares, lines } = network!.busesFrom(myFix!, TRANSPORT.fareMapStopM, new Date().getHours());
+    for (const line of lines) {
+      const stops = line[0];
+      const reach = Math.min(stops.length - 1, coins < 0 ? 0 : Math.floor(coins / RULES.fares.busPerStop));
+      L.polyline(stops.slice(reach), { color: '#b42318', weight: 3, opacity: 0.35, interactive: false }).addTo(fareLayer);
+      if (reach) L.polyline(stops.slice(0, reach + 1), { color: '#15803d', weight: 4, opacity: 0.55, interactive: false }).addTo(fareLayer);
+    }
+    for (const f of fares) {
+      const stop = network!.stops[f.stop];
+      const routes = f.routes.slice(0, 6).join(', ') + (f.routes.length > 6 ? '…' : '');
+      L.circleMarker(stop, {
+        radius: 6, weight: 2, color: '#fff', fillColor: can(f.cost) ? '#15803d' : '#b42318', fillOpacity: 1, bubblingMouseEvents: false,
+      }).bindPopup(popup(stop.name, `Bus ${routes}: ${f.cost} coins (${f.stops} ${f.stops === 1 ? 'stop' : 'stops'})`)).addTo(fareLayer);
+    }
+    notes.push(fares.length ? 'Tap a stop for its price' : 'No bus stops nearby');
+  }
+  if (layers.trains) {
+    network!.faresFrom(from).forEach((f, i) => {
+      if (!f) return;
+      const station = network!.stations[i];
+      const el = document.createElement('div');
+      el.className = `price ${i === from ? 'from' : can(f.cost) ? '' : 'no'}`;
+      el.append(Object.assign(document.createElement('b'), { textContent: i === from ? 'From' : String(f.cost) }));
+      L.marker(station, { icon: L.divIcon({ html: el, className: '', iconSize: [50, 20], iconAnchor: [58, 10] }), keyboard: false, zIndexOffset: -300 })
+        .bindPopup(popup(station.name, i === from ? 'Your nearest station' : `${f.cost} coins (about ${Math.round(f.minutes)} min)`))
+        .addTo(fareLayer);
+    });
+    notes.unshift(`Trains from ${network!.stations[from].name}. ${map.getZoom() < 13 ? 'Zoom in for prices' : 'Prices in coins'}`);
+  }
+  setText($('fares-note'), notes.join('. '));
+  show('fares-note', true);
+}
+
+function drawPurse(g: Game, runner: boolean) {
+  show('purse', runner);
+  show('spending', runner && g.money.length > 0);
+  if (!runner) return;
+  const { coins } = purse(g);
+  setText($('coins'), coins.toLocaleString('en-GB'));
+  $('purse').classList.toggle('debt', coins < 0);
+  setText($('spending-title'), `Coins so far: ${g.money.length} ${g.money.length === 1 ? 'entry' : 'entries'}`);
+  const list = $('entries');
+  while (list.children.length > g.money.length) list.lastElementChild!.remove();
+  g.money.forEach((e, i) => {
+    let li = list.children[i] as HTMLElement | undefined;
+    if (!li) {
+      li = document.createElement('li');
+      li.append(...['who', 'state'].map((c) => Object.assign(document.createElement('span'), { className: c })));
+      const button = Object.assign(document.createElement('button'), { type: 'button' });
+      button.addEventListener('click', () => {
+        const entry = game?.money[i];
+        if (!room || entry?.kind !== 'trip') return;
+        const { id, mode, label, cost, undone, at } = entry;
+        void room.send({ type: 'trip', game: game!.id, trip: id, mode, label, cost, undone: !undone, at, sent: Date.now() });
+      });
+      li.append(button);
+      list.append(li);
+    }
+    const [who, state, button] = li.children as unknown as HTMLElement[];
+    const trip = e.kind === 'trip' ? e : null;
+    li.className = trip?.undone ? 'undone' : '';
+    setText(who, e.kind === 'stray' ? 'Left the map' : e.label);
+    setText(state, e.kind === 'stray' ? 'Lost all' : e.kind === 'earn' ? `+${e.amount}` : `−${e.cost}`);
+    button.hidden = !trip;
+    setText(button, trip?.undone ? 'Put back' : 'Wrong?');
+  });
 }
 
 function announceFlags(before: Game | null) {
@@ -428,6 +616,9 @@ function startMap() {
   if (map) return;
   map = L.map('map', { zoomControl: true, maxZoom: 19 }).setView(APP.mapCentre, APP.mapZoom);
   void addBasemap(map);
+  const setFar = () => $('map').classList.toggle('far', map!.getZoom() < 13);
+  map.on('zoomend', () => { setFar(); render(); });
+  setFar();
   new ResizeObserver(() => map?.invalidateSize()).observe($('map'));
 }
 
@@ -496,6 +687,7 @@ function drawSpots() {
 function drawMap() {
   if (!map) return;
   drawSpots();
+  drawFares();
   const ids = new Set([me(), ...live.keys()].filter((id) => id && onMap(id)));
   for (const [id, pin] of pins) {
     if (ids.has(id)) continue;
@@ -670,8 +862,13 @@ function drawGame(now: number) {
     ? g.exits ? 'Get to an exit without being caught.'
       : head ? "Get away. The chasers can't see you yet." : 'The chasers can see you. Collect flags, and keep your distance.'
     : head ? "Stay at the start. You'll see the runner when this reaches zero." : g.exits ? 'Stop the runner reaching an exit.' : 'Find the runner, and stay with your partner.');
+  if (runner && purse(g).coins < 0) {
+    setText($('orders'), "You're in debt. No buses, trains, flags or exits until you've earned it back.");
+  }
   drawFlags(g, runner);
+  drawPurse(g, runner);
   show('caught', runner);
+
   show('chase', !runner && !head);
   // Runners are never told anything about where the chasers are.
   const mates = runner ? g.runners : g.teams.flat();
@@ -768,7 +965,8 @@ function drawOver(now: number) {
     cancelled: 'Everyone agreed to stop.',
   };
   setText($('result'), title[end.how]);
-  setText($('result-detail'), detail[end.how]);
+  const penalty = debtPenaltyMs(g);
+  setText($('result-detail'), detail[end.how] + (penalty && end.how !== 'cancelled' ? `, after losing ${duration(penalty)} for overspending` : ''));
 }
 
 function drawCancel() {
@@ -822,6 +1020,7 @@ function draw() {
   const over = at === 'over' && inGame && store.get('seen') !== game!.id;
   const on = playing() && inGame;
   show('view-game', on);
+  show('gift', on && practice && amRunner());
   show('view-over', over);
   show('view-lobby', !on && !over);
   if (on) drawGame(now);
@@ -882,9 +1081,15 @@ for (const m of [RULES.captureDistanceM, RULES.captureFallbackM]) $<HTMLSelectEl
 $<HTMLSelectElement>('start-at').add(new Option('Where we are now', 'here'));
 STARTS.forEach((p, i) => $<HTMLSelectElement>('start-at').add(new Option(p.name, String(i))));
 $('collect').addEventListener('click', () => void collect());
+for (const k of ['trains', 'buses'] as const) $(`show-${k}`).addEventListener('click', () => { layers[k] = !layers[k]; render(); });
 $('viewer').addEventListener('click', () => { $('viewer').hidden = true; });
 
 $('fit').addEventListener('click', showEveryone);
+$('bigger').addEventListener('click', () => {
+  const big = $('game').classList.toggle('big-map');
+  $('bigger').setAttribute('aria-pressed', String(big));
+  $('bigger').textContent = big ? 'Smaller map' : 'Bigger map';
+});
 $('switch').addEventListener('click', () => {
   if (!room || !session) return;
   session.role = people.get(me())?.role === 'runner' ? 'chaser' : 'runner';
@@ -980,6 +1185,8 @@ function tick() {
   if (!room) return;
   referee(Date.now());
   checkEscape(Date.now());
+  checkStray(Date.now());
+  stillHere(Date.now());
   shareFix(false);
   render();
 }

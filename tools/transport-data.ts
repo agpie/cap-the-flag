@@ -35,7 +35,7 @@ async function get(path: string, tries = 4): Promise<any | null> {
 }
 
 const tidy = (s: string) =>
-  s.replace(/ (Underground|Rail|DLR|Overground|ELL Rail|\(Berks\) Rail)? ?Station$/i, '').replace(/ \(London\)/, '').replace(/^London (?!Bridge)/, '').trim();
+  s.replace(/ \(H&C Line\)-Underground$/, '').replace(/ (Underground|Rail|DLR|Overground|ELL Rail|\(Berks\) Rail)? ?Station$/i, '').replace(/ \(London\)/, '').replace(/^London (?!Bridge)/, '').trim();
 const inZone1 = (zone: unknown) => String(zone ?? '').split(/\D+/).includes('1');
 const round = (n: number) => Math.round(n * 1e5) / 1e5;
 
@@ -96,9 +96,17 @@ for (const line of (await get('/Line/Mode/tube,elizabeth-line,dlr,overground')) 
   }
 }
 
+/** TfL publishes no Elizabeth line timetable here. Paddington to Liverpool Street takes about 10 minutes. */
+const KNOWN: [string, string, number][] = [
+  ['Paddington', 'Bond Street', 3], ['Bond Street', 'Tottenham Court Road', 2],
+  ['Tottenham Court Road', 'Farringdon', 2.5], ['Farringdon', 'Liverpool Street', 2.5],
+];
+
 // Where TfL gives no timetable, ask its journey planner, then estimate.
 for (const t of times.values()) {
   if (t.samples.length) continue;
+  const known = KNOWN.find(([a, b]) => [stations.get(t.a)!.name, stations.get(t.b)!.name].sort().join() === [a, b].sort().join());
+  if (t.line === 'elizabeth' && known) { t.samples = [known[2]]; t.from = 'by hand'; continue; }
   const mode = lines[t.line].kind === 'other' ? 'overground,dlr' : 'tube,elizabeth-line';
   const idOn = (hub: string) => [...stations.get(hub)!.ids].find((i) => (t.line === 'elizabeth' ? i.startsWith('910G') : true)) ?? hub;
   const j = await get(`/Journey/JourneyResults/${idOn(t.a)}/to/${idOn(t.b)}?mode=${mode}`, 2);
@@ -157,5 +165,5 @@ writeFileSync('public/transport.json', JSON.stringify(out));
 const by = (f: string) => [...times.values()].filter((t) => t.from === f).map((t) => `${stations.get(t.a)!.name}-${stations.get(t.b)!.name} (${t.line})`);
 writeFileSync('tools/transport-report.txt', [
   `calls ${calls}`, `stations ${hubs.length}`, `edges ${edges.length}`, `bus stops ${stops.size}`, `bus route directions ${buses.length}`,
-  `planner: ${by('planner').join(', ')}`, `estimate: ${by('estimate').join(', ')}`, `problems: ${problems.join('; ') || 'none'}`,
+  `by hand: ${by('by hand').join(', ')}`, `planner: ${by('planner').join(', ')}`, `estimate: ${by('estimate').join(', ')}`, `problems: ${problems.join('; ') || 'none'}`,
 ].join('\n') + '\n');
