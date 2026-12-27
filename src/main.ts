@@ -2,8 +2,8 @@ import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import './style.css';
 import { CHALLENGES } from './kit/challenge-engine';
-import { CARDS, decksFor, drawCard, DECKS, inHand, safely, seeded, trapsSet, wordsOf, working, type Held } from './kit/card-engine';
-import { CardPanel, drawWorking, type AtWork } from './kit/card-panel';
+import { CARDS, decksFor, drawCard, DECKS, inHand, safely, seeded, sprungTraps, trapsSet, wordsOf, working, type Held } from './kit/card-engine';
+import { CardPanel, drawWorking, trapKind, type AtWork } from './kit/card-panel';
 import type { Active, Dot, Sight, Table } from './kit/card';
 import { TrapWatch } from './kit/trap-watch';
 import { ChallengePanel, type Saved } from './kit/challenge-panel';
@@ -735,6 +735,51 @@ function stationHere(): Place | null {
   return i === null ? null : network.stations[i];
 }
 
+/** Where a trap that can go anywhere would be set: right here, named after the nearest street point. */
+function spotHere(): Place | null {
+  if (!myFix || problem || myFix.acc > TRACKING.maxAccuracyM) return null;
+  const at = { lat: myFix.lat, lng: myFix.lng };
+  const { streets } = world();
+  const near = streets.reduce<Place | null>((best, p) => (distanceM(p, at) < (best ? distanceM(best, at) : 400) ? p : best), null);
+  return { name: near?.name ?? 'the marked spot', lat: at.lat, lng: at.lng };
+}
+const isStationTrap = (held: Held) => CARDS.get(held.id)?.file.trap?.at === 'station';
+const trapPlace = (held: Held) => `${isStationTrap(held) ? 'at' : 'near'} ${held.place?.name}`;
+
+const trapPins = new Map<string, L.LayerGroup>();
+/** Traps are pins: the runner's own, and for both sides, ones that have gone off. */
+function drawTraps() {
+  const wanted = new Map<string, { held: Held; until: number | null; sprung: boolean }>();
+  if (game && playing() && (amRunner() || amChaser())) {
+    if (amRunner()) for (const held of trapsSet(game.cards)) if (held.place) wanted.set(`${held.key}|set`, { held, until: null, sprung: false });
+    for (const { held, until } of sprungTraps(game.cards, Date.now())) {
+      if (held.sprungAt && !held.freed.includes(me())) wanted.set(`${held.key}|sprung`, { held, until, sprung: true });
+    }
+  }
+  for (const [key, layer] of trapPins) if (!wanted.has(key)) { layer.remove(); trapPins.delete(key); }
+  for (const [key, { held, until, sprung }] of wanted) {
+    if (trapPins.has(key)) continue;
+    const { file } = CARDS.get(held.id)!;
+    const place = sprung ? held.sprungAt! : held.place!;
+    const el = document.createElement('div');
+    el.className = `pin trap${sprung ? ' sprung' : ''}`;
+    const label = document.createElement('span');
+    label.textContent = file.title;
+    el.append(document.createElement('b'), label);
+    // Worked out when it is tapped, so the time left is right.
+    const about = () => {
+      const left = until === null ? '' : ` ${timeText(until - Date.now())} left.`;
+      if (sprung) return popup(file.title, `${amRunner() ? `Went off! ${file.effect}` : wordsOf(file.chasers?.told, activeOf(held, Date.now()), held.id)}${file.lastsMs ? left : ''}`);
+      return popup(file.title, `${file.effect} ${file.trap ? trapKind(file.trap) : ''}`);
+    };
+    const layers: L.Layer[] = [
+      L.marker(place, { keyboard: false, zIndexOffset: 300, icon: L.divIcon({ html: el, className: '', iconSize: [90, 44], iconAnchor: [45, 11] }) }).bindPopup(about, { maxWidth: 230, autoPanPaddingTopLeft: [55, 62], autoPanPaddingBottomRight: [15, 60] }),
+    ];
+    if (!sprung && file.trap) layers.push(L.circle(place, { radius: file.trap.radiusM, weight: 2, color: '#b45309', dashArray: '4 5', fillOpacity: 0.08, interactive: false }));
+    trapPins.set(key, L.layerGroup(layers).addTo(map!));
+  }
+}
+
 const cardPanel = new CardPanel($('hand'), $('cards-title'), {
   practice, table: tableNow,
   buy(deck) {
@@ -747,8 +792,10 @@ const cardPanel = new CardPanel($('hand'), $('cards-title'), {
   use(held, chosen) {
     if (!room || !game || !playing() || game.cards.find((c) => c.key === held.key)?.state !== 'held') return null;
     if (held.deck === 'trap') {
-      const at = stationHere();
-      if (!at || trapsSet(game.cards).length >= RULES.maxTrapsSet) return 'Go to a station to set this trap.';
+      const station = isStationTrap(held);
+      const at = station ? stationHere() : spotHere();
+      if (trapsSet(game.cards).length >= RULES.maxTrapsSet) return `You already have ${RULES.maxTrapsSet} traps set.`;
+      if (!at) return station ? 'Go to a station to set this trap.' : 'Waiting for a good GPS signal.';
       sendCard(held, 'set', { place: { name: at.name, lat: at.lat, lng: at.lng } });
       return null;
     }
@@ -762,7 +809,9 @@ const cardPanel = new CardPanel($('hand'), $('cards-title'), {
 
 function drawCards(g: Game, now: number, runner: boolean) {
   show('cards', runner);
-  const rows = myCards().flatMap(({ held, file, until }): AtWork[] => {
+  // The runner's traps are pins on their map instead. Chasers get both.
+  const quick = runner ? [] : sprungTraps(g.cards, now).filter((t) => !myCards().some((w) => w.held.key === t.held.key) && !t.held.freed.includes(me()));
+  const rows = [...myCards().filter((w) => !runner || w.held.deck !== 'trap'), ...quick].flatMap(({ held, file, until }): AtWork[] => {
     const left = until === null ? '' : timeText(until - now);
     const active = activeOf(held, now);
     if (runner) {
@@ -782,7 +831,7 @@ function drawCards(g: Game, now: number, runner: boolean) {
   cardPanel.update({
     cards: g.cards, coins, head: phase() === 'head', escaping: g.flags.length >= RULES.flags,
     decks: decksFor(hasStations()),
-    station: stationHere(), nearStart: !!myFix && distanceM(myFix, g.start) < TRAPS.clearOfStartM, ready: !!myFix,
+    station: stationHere(), nearStart: !!myFix && distanceM(myFix, g.start) < TRAPS.clearOfStartM, spot: spotHere() !== null,
   });
 }
 
@@ -801,12 +850,12 @@ function announceCard(body: CardBody, before: Game | null) {
     sounds.play([392, 370, 349, 330], [250, 80, 250, 80, 400]);
   } else if (body.step === 'sprung') {
     if (amChaser()) banner(`You set off a trap! ${file.title}: ${words()}`, 10_000);
-    if (amRunner()) banner(`Your trap at ${held.place?.name} went off! ${file.title}: ${file.effect}`, 10_000);
+    if (amRunner()) banner(`Your trap ${trapPlace(held)} went off! ${file.title}: ${file.effect}`, 10_000);
     sounds.play(amRunner() ? [659, 880, 1175] : [392, 370, 349, 330], [250, 80, 250, 80, 400]);
   }
 }
 
-const trapWatch = new TrapWatch(practice ? 10_000 : undefined);
+const trapWatch = new TrapWatch(practice);
 let ownSpotter: { game: string; spot: TripSpotter } | null = null;
 /** Chasers travel free, but some cards depend on the trips they take. */
 function watchChaser(fix: Fix) {
@@ -861,10 +910,12 @@ function runCards(now: number) {
   const lost = !!problem || !myFix || myFix.acc > TRACKING.maxAccuracyM;
   const nearest = (p: { lat: number; lng: number }) => { const i = network?.nearestStation(p, 400) ?? null; return i === null ? null : network!.stations[i].name; };
   for (const held of trapsSet(game.cards)) {
-    if (!held.place || !trapWatch.touched(held.place, held.changedAt, now, lost, nearest)) continue;
+    const trap = CARDS.get(held.id)!.file.trap;
+    const where = held.place && trap && trapWatch.touched({ key: held.key, place: held.place, setAt: held.changedAt, ...trap }, now, lost, nearest);
+    if (!where) continue;
     once(`trap${held.key}`, () => {
       const data = safely<unknown>(held.id, null, () => CARDS.get(held.id)!.file.setUp?.(tableNow([])) ?? null);
-      sendCard(held, 'sprung', { data });
+      sendCard(held, 'sprung', { data, place: { name: held.place!.name, lat: where.lat, lng: where.lng } });
     });
   }
   for (const { held, file } of myCards()) {
@@ -1091,6 +1142,7 @@ function drawMap() {
   drawSpots();
   drawFares();
   drawTrails();
+  drawTraps();
   $('map').classList.toggle('turned', playing() && amChaser() && seenByMe().turned);
   const items = pinItems();
   const keys = new Set(items.map((i) => i.key));

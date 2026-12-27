@@ -6,6 +6,7 @@ const WALK_MPS = 1.4;
 export default card<{ path: LatLng[] | null }>({
   title: 'False trail',
   effect: 'The chasers see a fake dot heading the wrong way for 4 minutes, instead of yours.',
+  trap: { at: 'anywhere', radiusM: 50 },
   lastsMs: LASTS_MS,
   setUp({ runner, runnerHeading, world }) {
     if (!runner) return { path: null };

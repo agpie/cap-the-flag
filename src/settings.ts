@@ -84,17 +84,25 @@ export const TRACKING = {
   maxAccuracyM: 50,
 } as const;
 
-/** How a chaser's phone notices that it has used a station with a trap. */
+/** How a chaser's phone notices that it has set off a trap. Each trap's own circle is in its file. */
 export const TRAPS = {
-  /** The runner must be this close to a station to set a trap there. */
+  /** The runner must be this close to a station to set a station trap. */
   setWithinM: 200,
   /** Not this close to the start during the head start, because the chasers are standing there. */
   clearOfStartM: 500,
+  /** Traps set anywhere wait this long before they work, so one can't be dropped on a chaser. */
+  armMs: 30_000,
+  /** Being inside the circle this long rules out a single bad GPS reading. */
+  confirmMs: 3_000,
+  /** Waiting right beside a station counts as using it. Longer than it takes to walk straight past. */
   besideM: 40,
-  /** Longer than it takes to walk straight past. */
   besideForMs: 75_000,
-  doorM: 120,
+  /** Losing GPS near a station for this long counts as going in. */
   lostForMs: 25_000,
+  practiceArmMs: 5_000,
+  practiceBesideMs: 10_000,
+  /** A trap that works at once still shows on the map for this long. */
+  showForMs: 60_000,
 } as const;
 
 /** How trips are spotted, and how the fare map works. */

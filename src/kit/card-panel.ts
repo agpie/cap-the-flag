@@ -1,7 +1,7 @@
 /** The runner's cards, and the list of cards at work that both sides see. */
 import type { Place } from '../places';
 import { RULES } from '../settings';
-import type { Deck, Table } from './card';
+import type { CardFile, Deck, Table } from './card';
 import { CARDS, DECKS, deckName, inHand, safely, trapsSet, type Held } from './card-engine';
 
 export interface Hand {
@@ -10,13 +10,12 @@ export interface Hand {
   head: boolean;
   /** The third flag is in, so curses and traps are over. */
   escaping: boolean;
-  /** Decks that make sense here. Traps need stations. */
+  /** Decks that make sense here. */
   decks: Deck[];
-  /** The station a trap could be set at now. */
+  /** The station a station trap could be set at now, and the spot for any other. */
   station: Place | null;
+  spot: boolean;
   nearStart: boolean;
-  /** True once there is a location to play cards from. */
-  ready: boolean;
 }
 export interface CardHost {
   buy(deck: Deck): void;
@@ -29,6 +28,11 @@ export interface CardHost {
 }
 
 const make = (tag: string, words = '', cls = '') => Object.assign(document.createElement(tag), { textContent: words, className: cls });
+
+/** Where a trap goes, and how close is too close. */
+export const trapKind = ({ at, radiusM }: NonNullable<CardFile<unknown>['trap']>) => (at === 'station'
+  ? `Station trap: goes off when a chaser uses the station. Its circle is ${radiusM} m.`
+  : `Set anywhere: goes off when a chaser comes within ${radiusM} m.`);
 
 /** Asks for a second tap, because cards cost coins and can't be taken back. */
 function twice(label: string, question: string, act: () => void, cls = '') {
@@ -55,13 +59,13 @@ export class CardPanel {
     const why = (d: (typeof DECKS)[number]) =>
       hand.length >= RULES.maxCardsHeld ? 'full' : h.escaping && d.deck !== 'power-up' ? 'over' : h.coins < d.price ? 'poor' : '';
     const key = JSON.stringify([
-      hand.map((c) => [c.key, this.blocked(c, h, set)]), set.map((c) => c.key), decks.map(why), h.station?.name, h.ready,
+      hand.map((c) => [c.key, this.blocked(c, h, set)]), set.length, decks.map(why), h.station?.name,
     ]);
     if (key === this.shown) return;
     this.shown = key;
     this.title.textContent = `Cards: ${hand.length} of ${RULES.maxCardsHeld}`;
     this.el.replaceChildren(...hand.map((c) => this.cardBox(c, h, set)));
-    for (const c of set) this.el.append(make('p', `Trap set at ${c.place?.name}: ${CARDS.get(c.id)!.file.title}`, 'small'));
+    if (set.length) this.el.append(make('p', `${set.length} of ${RULES.maxTrapsSet} traps set. Tap a trap's pin on the map to see what it does.`, 'small'));
 
     const row = make('div', '', 'row actions buy');
     for (const d of decks) {
@@ -91,13 +95,15 @@ export class CardPanel {
     if (c.deck !== 'trap') return '';
     if (set.length >= RULES.maxTrapsSet) return `You already have ${RULES.maxTrapsSet} traps set.`;
     if (h.head && h.nearStart) return "Get further from the start first, because that's where the chasers are.";
-    return h.station ? '' : 'Go to a station to set this trap.';
+    if (CARDS.get(c.id)!.file.trap?.at === 'station') return h.station ? '' : 'Go to a station to set this trap.';
+    return h.spot ? '' : 'Waiting for a good GPS signal.';
   }
 
   private cardBox(c: Held, h: Hand, set: Held[]) {
     const { file } = CARDS.get(c.id)!;
     const box = make('div', '', `card ${c.deck}`);
     box.append(make('strong', file.title), make('span', deckName(c.deck), 'small'), make('p', file.effect));
+    if (file.trap) box.append(make('p', trapKind(file.trap), 'small'));
     const reason = this.blocked(c, h, set);
     if (reason) { box.append(make('p', reason, 'small')); return box; }
     const picks = safely(c.id, [], () => file.choices?.(this.host.table([])) ?? []).map(({ label, options }) => {
@@ -109,7 +115,7 @@ export class CardPanel {
       return select;
     });
     const note = make('p', '', 'small note');
-    const label = c.deck === 'trap' ? `Set at ${h.station!.name}` : 'Play';
+    const label = c.deck === 'trap' ? file.trap?.at === 'station' ? `Set at ${h.station!.name}` : 'Set it here' : 'Play';
     box.append(note, twice(label, c.deck === 'trap' ? 'Tap again to set it' : 'Tap again to play it', () => {
       note.textContent = this.host.use(c, picks.map((p) => p.value)) ?? '';
     }, 'main wide'));

@@ -61,8 +61,14 @@ export interface CardFile<Data> {
   effect: string;
   /** How long it works for. Leave out if it happens at once, or lasts until something is done. */
   lastsMs?: number;
-  /** Set this if it makes no sense away from Zone 1. Traps always need stations. */
+  /** Set this if it makes no sense away from Zone 1. For traps, use `trap` instead. */
   needsStations?: boolean;
+  /**
+   * Traps only: where it can be set, and how close a chaser must come. For a
+   * station trap, the circle is how near the entrances a chaser who loses GPS is
+   * taken to have gone in.
+   */
+  trap?: { at: 'station' | 'anywhere'; radiusM: number };
   /** Things the runner picks first, such as a station. */
   choices?: (table: Table) => { label: string; options: { label: string; value: string }[] }[];
   /** Works out anything the card needs to remember. Return `{ say }` to refuse, and the card is kept. */

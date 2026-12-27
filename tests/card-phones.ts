@@ -32,7 +32,7 @@ const cardBox = (title: string) => r.locator('#hand .card', { has: r.locator('st
 const options = await r.locator('#give option').evaluateAll((o) => o.map((x) => ({ id: (x as HTMLOptionElement).value, name: x.textContent!.split(': ')[1] })));
 const has21 = options.length - 1;
 /** Takes a card for free, and plays it. */
-const play = async (title: string, at?: string) => {
+const play = async (title: string, label?: string) => {
   const id = options.find((o) => o.name === title)?.id;
   if (!id) { console.log(`skip  ${title} has gone`); return false; }
   await r.selectOption('#give', id);
@@ -42,7 +42,7 @@ const play = async (title: string, at?: string) => {
   await r.waitForTimeout(400);
   const before = await count();
   const button = cardBox(title).locator('button');
-  if (at) await r.waitForFunction((s) => document.getElementById('hand')!.innerText.includes(`Set at ${s}`), at);
+  if (label) await button.filter({ hasText: label }).waitFor();
   await button.click();
   await button.click();
   for (let i = 0; (await count()) >= before; i++) {
@@ -107,39 +107,54 @@ await shot(r, 'working');
 
 // ---------- Traps ----------
 const station = (name: string) => network.stations.find((s) => s[0].startsWith(name))!;
-const trapAt = async (title: string, where: string, who: typeof r) => {
-  const [name, lat, lng] = station(where);
+const trapPins = (p: typeof r) => p.locator('.pin.trap').allInnerTexts();
+const trapAt = async (title: string, lat: number, lng: number, button: string) => {
   await goTo(r, lat, lng);
-  if (!(await play(title, name))) return false;
-  check((await r.innerText('#hand')).includes(`Trap set at ${name}: ${title}`), `${title} can be set at a station`);
-  check(!(await d.innerText('.panel')).includes(title), 'chasers cannot see a trap');
-  await r.waitForTimeout(500);
-  await goTo(r, 51.5145, -0.124);
-  await goTo(who, lat, lng);
-  await has(r, 'banner', `Your trap at ${name.replace(/[()']/g, '.')} went off`, 25_000);
+  if (!(await play(title, button))) return false;
+  await r.waitForFunction((t) => [...document.querySelectorAll('.pin.trap')].some((e) => e.textContent === t), title);
+  check(!(await r.innerText('#working')).includes(title), `${title} is a pin for the runner, not a callout`);
+  check(!(await trapPins(d)).includes(title) && !(await d.innerText('.panel')).includes(title), 'chasers cannot see it');
   return true;
 };
-if (await trapAt('Pickpocket', 'Holborn', d)) {
-  await has(d, 'banner', 'You set off a trap');
-  check(true, 'waiting at a station sets off its trap, and both sides are told');
+const [holborn, holLat, holLng] = station('Holborn');
+if (await trapAt('Pickpocket', 51.5145, -0.1220, 'Set it here')) {
+  await r.locator('.pin.trap').first().click();
+  await r.waitForSelector('.leaflet-popup-content');
+  const words = await r.innerText('.leaflet-popup-content');
+  check(words.includes('You gain 400 coins') && words.includes('within 50 m'), 'tapping the pin says what the trap does and how close is too close');
+  await r.waitForTimeout(900);
+  await shot(r, 'trap-pin');
+  await goTo(r, 51.5120, -0.1240);
+  await goTo(d, 51.5145, -0.1224);
+  await has(d, 'banner', 'You set off a trap', 20_000);
+  await has(r, 'banner', 'Your trap near .* went off');
+  check(true, 'a trap set anywhere goes off, and both sides are told');
+  await has(d, 'working', 'Pickpocket');
+  await c.waitForSelector('.pin.trap.sprung');
+  check((await trapPins(d)).includes('Pickpocket'), 'chasers get a pin and a callout');
   await r.waitForFunction(() => document.getElementById('entries')!.textContent!.includes('Pickpocket'));
   check(true, 'pickpocket pays the runner');
 }
-if (await trapAt('Upside down', 'Angel', d)) {
-  await d.waitForSelector('#map.turned');
-  await c.waitForSelector('#map.turned');
-  check(true, 'a trap set off by one chaser affects them all');
-  await shot(d, 'upside');
-}
-if (await trapAt('Rail replacement', 'Old Street', d)) {
-  await has(d, 'working', 'No trains until');
+if (await trapAt('Rail replacement', holLat, holLng, `Set at ${holborn}`)) {
+  await goTo(r, 51.5120, -0.1240);
+  await goTo(d, holLat, holLng);
+  await has(d, 'working', 'No trains until', 25_000);
+  check(true, 'a station trap goes off at its station');
+  await shot(d, 'trap-chaser');
   const b = d.locator('#working button');
   await b.click(); await b.click();
-  await d.waitForFunction(() => !document.getElementById('working')!.innerText.includes('Rail replacement'));
+  await d.waitForFunction(() => !document.getElementById('working')!.innerText.includes('Rail replacement') && ![...document.querySelectorAll('.pin.trap')].some((e) => e.textContent === 'Rail replacement'));
   check((await c.innerText('#working')).includes('Rail replacement'), 'each chaser clears it for themselves');
 }
+if (await trapAt('Upside down', 51.5180, -0.1240, 'Set it here')) {
+  await goTo(r, 51.5120, -0.1240);
+  await goTo(d, 51.5180, -0.1240);
+  await d.waitForSelector('#map.turned', { timeout: 20_000 });
+  await c.waitForSelector('#map.turned');
+  check(true, 'a trap set off by one chaser affects them all');
+}
 await r.reload();
-await has(r, 'working', 'Upside down', 15_000);
+await r.waitForFunction(() => [...document.querySelectorAll('.pin.trap.sprung')].some((e) => e.textContent === 'Upside down'), null, { timeout: 15_000 });
 check((await r.innerText('#cards-title')).includes('2 of 3'), 'cards survive a reload');
 check(has21 === 21, `all ${has21} cards can be taken in practice`);
 
