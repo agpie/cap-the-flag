@@ -179,15 +179,15 @@ Chasers are told that a card was bought, but not which deck it came from.
 
 ### Curses
 
-Curses affect every chaser. They can be played back to back or at the same time. They can’t be played after the third flag.
+Curses affect every chaser. They can be played back to back or at the same time. They can’t be played during the head start or after the third flag.
 
 | Curse | Effect on the chasers |
 | --- | --- |
 | Blackout | No map for 4 minutes |
-| Blur | The runner’s dot becomes a 500 m circle for 8 minutes |
+| Blur | The runner’s dot becomes a circle 500 m wide for 8 minutes |
 | Echo | The runner’s location shows 3 minutes late for 8 minutes |
 | Decoy | A second dot appears for 8 minutes |
-| Detour | They must walk to a point 300 m away to get the map back |
+| Detour | They must walk to a point 300 m away to get the map back, or wait 15 minutes |
 | Closed stations | Two stations of the runner’s choice are off limits for 15 minutes |
 | Surface only | No trains for 6 minutes. Anyone already on one gets off at the next stop |
 
@@ -199,6 +199,8 @@ The runner sets a trap at the station they are at. It stays hidden until a chase
 
 - The runner gets an alert when a trap goes off, which also reveals where the chasers are.
 - A set trap no longer counts towards the cards the runner is holding.
+- During the head start, traps can’t be set within 500 m of the start.
+- Up to two traps can be set at once.
 - New traps can’t be set after the third flag, but traps already set still work.
 
 | Trap | Effect |
@@ -220,7 +222,7 @@ Power-ups can be played at any time, including during the final escape. Chasers 
 | Power-up | Effect for the runner |
 | --- | --- |
 | Spyglass | See the chasers live for 3 minutes |
-| Footprints | See the chasers’ route over the last 15 minutes |
+| Footprints | See the chasers’ route over the last 15 minutes. It stays on the map for 5 minutes |
 | Early warning | Get one alert if chasers come within 200 m in the next 20 minutes |
 | Gut check | See the capture meter for 10 minutes |
 | Free ride | The next train trip costs up to 400 coins less |

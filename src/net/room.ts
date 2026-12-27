@@ -2,6 +2,7 @@ import { finalizeEvent, generateSecretKey, getPublicKey, type Event } from 'nost
 import type { Filter } from 'nostr-tools/filter';
 import * as nip44 from 'nostr-tools/nip44';
 import type { Closeness, Setup } from '../game';
+import type { Deck } from '../kit/card';
 import type { Place } from '../places';
 import { NETWORK, PHOTO } from '../settings';
 import { open, partyKeys, seal, type PartyKeys } from './crypto';
@@ -35,6 +36,11 @@ export type Body =
   | { type: 'earn'; game: string; label: string; amount: number; at: number }
   /** A runner has started or finished a challenge, and any penalty that follows. */
   | { type: 'challenge'; game: string; busy: boolean; penaltyUntil: number; sent: number }
+  /** One card, from being bought to being used. A chaser's phone sends `sprung` and `freed`; the rest come from a runner. */
+  | {
+      type: 'card'; game: string; key: string; step: 'bought' | 'set' | 'played' | 'sprung' | 'freed' | 'done';
+      deck: Deck; card: string; cost: number; place: Place | null; data: unknown; locked: string[] | null; at: number;
+    }
   /** The runner left the map and lost their coins. */
   | { type: 'stray'; game: string; at: number }
   | { type: 'cancel'; game: string }
@@ -46,7 +52,7 @@ export interface Message { id: string; from: string; at: number; body: Body }
 const LIVE_KIND = 24_517;
 const STORED_KIND = 4_517;
 const STORED: readonly Body['type'][] = [
-  'join', 'leave', 'start', 'plan', 'flag', 'photo', 'exits', 'escaped', 'trip', 'earn', 'stray', 'challenge', 'caught', 'cancel', 'alert',
+  'join', 'leave', 'start', 'plan', 'flag', 'photo', 'exits', 'escaped', 'trip', 'earn', 'stray', 'challenge', 'card', 'caught', 'cancel', 'alert',
 ];
 const isStored = (b: Body) => STORED.includes(b.type);
 
@@ -159,6 +165,18 @@ export function parseBody(v: unknown): Body | null {
       return isId(b.game) && typeof b.busy === 'boolean' && num(b.penaltyUntil) && num(b.sent)
         ? { type: 'challenge', game: b.game, busy: b.busy, penaltyUntil: b.penaltyUntil, sent: b.sent }
         : null;
+    case 'card': {
+      const place = b.place === null ? null : parsePlaces([b.place])?.[0];
+      const locked = b.locked === null || (Array.isArray(b.locked) && b.locked.length <= 8 && b.locked.every((l) => str(l, 4_000)));
+      if (!isId(b.game) || !str(b.key, 40) || !str(b.card, 60) || !num(b.at) || !num(b.cost) || b.cost < 0 || place === undefined || !locked) return null;
+      if (!['bought', 'set', 'played', 'sprung', 'freed', 'done'].includes(b.step as string) || !['curse', 'trap', 'power-up'].includes(b.deck as string)) return null;
+      const data = b.data ?? null;
+      if (JSON.stringify(data).length > 8_000) return null;
+      return {
+        type: 'card', game: b.game, key: b.key, step: b.step as 'bought', deck: b.deck as Deck, card: b.card, cost: b.cost, place, data,
+        locked: b.locked as string[] | null, at: b.at,
+      };
+    }
     case 'stray':
       return isId(b.game) && num(b.at) ? { type: 'stray', game: b.game, at: b.at } : null;
     case 'cancel':

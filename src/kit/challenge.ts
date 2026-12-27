@@ -99,6 +99,7 @@ export const challenge = <State>(file: ChallengeFile<State>) => file;
 
 // ---------- Helpers ----------
 
+export { along, wander } from './walk';
 /** "4 min 30 s" */
 export { duration } from '../report';
 export const average = (n: number[]) => n.reduce((a, b) => a + b, 0) / n.length;

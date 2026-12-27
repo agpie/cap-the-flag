@@ -1,0 +1,139 @@
+/** The runner's cards, and the list of cards at work that both sides see. */
+import type { Place } from '../places';
+import { RULES } from '../settings';
+import type { Deck, Table } from './card';
+import { CARDS, DECKS, deckName, inHand, safely, trapsSet, type Held } from './card-engine';
+
+export interface Hand {
+  cards: Held[];
+  coins: number;
+  head: boolean;
+  /** The third flag is in, so curses and traps are over. */
+  escaping: boolean;
+  /** Decks that make sense here. Traps need stations. */
+  decks: Deck[];
+  /** The station a trap could be set at now. */
+  station: Place | null;
+  nearStart: boolean;
+  /** True once there is a location to play cards from. */
+  ready: boolean;
+}
+export interface CardHost {
+  buy(deck: Deck): void;
+  /** Practice only: takes a chosen card for nothing. */
+  give(id: string): void;
+  /** Plays or sets a card. Returns a message if it couldn't. */
+  use(held: Held, chosen: string[]): string | null;
+  table(chosen: string[]): Table;
+  practice: boolean;
+}
+
+const make = (tag: string, words = '', cls = '') => Object.assign(document.createElement(tag), { textContent: words, className: cls });
+
+/** Asks for a second tap, because cards cost coins and can't be taken back. */
+function twice(label: string, question: string, act: () => void, cls = '') {
+  const b = make('button', label, cls) as HTMLButtonElement;
+  b.type = 'button';
+  let sure = 0;
+  b.addEventListener('click', () => {
+    if (Date.now() - sure < 4_000) { sure = 0; b.textContent = label; return act(); }
+    sure = Date.now();
+    b.textContent = question;
+    setTimeout(() => { if (Date.now() - sure >= 4_000) b.textContent = label; }, 4_050);
+  });
+  return b;
+}
+
+export class CardPanel {
+  private shown = '';
+  constructor(private el: HTMLElement, private title: HTMLElement, private host: CardHost) {}
+
+  update(h: Hand) {
+    const hand = inHand(h.cards);
+    const set = trapsSet(h.cards);
+    const decks = DECKS.filter((d) => h.decks.includes(d.deck));
+    const why = (d: (typeof DECKS)[number]) =>
+      hand.length >= RULES.maxCardsHeld ? 'full' : h.escaping && d.deck !== 'power-up' ? 'over' : h.coins < d.price ? 'poor' : '';
+    const key = JSON.stringify([
+      hand.map((c) => [c.key, this.blocked(c, h, set)]), set.map((c) => c.key), decks.map(why), h.station?.name, h.ready,
+    ]);
+    if (key === this.shown) return;
+    this.shown = key;
+    this.title.textContent = `Cards: ${hand.length} of ${RULES.maxCardsHeld}`;
+    this.el.replaceChildren(...hand.map((c) => this.cardBox(c, h, set)));
+    for (const c of set) this.el.append(make('p', `Trap set at ${c.place?.name}: ${CARDS.get(c.id)!.file.title}`, 'small'));
+
+    const row = make('div', '', 'row actions buy');
+    for (const d of decks) {
+      const b = twice(`${d.name}\n${d.price}`, 'Tap again\nto buy', () => this.host.buy(d.deck));
+      b.disabled = why(d) !== '';
+      row.append(b);
+    }
+    const note = hand.length >= RULES.maxCardsHeld ? 'Your hand is full. Use a card to buy another.'
+      : h.escaping ? 'Curses and traps are over once you have every flag.'
+      : 'Buy a random card. The chasers are told you bought one, but not which kind.';
+    this.el.append(row, make('p', note, 'small'));
+    if (this.host.practice) {
+      const pick = make('select') as HTMLSelectElement;
+      pick.id = 'give';
+      pick.setAttribute('aria-label', 'Practice: take a card');
+      pick.append(new Option('Practice: take any card for free', ''));
+      for (const [id, { deck, file }] of CARDS) if (h.decks.includes(deck)) pick.append(new Option(`${deckName(deck)}: ${file.title}`, id));
+      pick.addEventListener('change', () => { if (pick.value) this.host.give(pick.value); pick.value = ''; });
+      this.el.append(pick);
+    }
+  }
+
+  /** Why a card can't be used right now, or ''. */
+  private blocked(c: Held, h: Hand, set: Held[]): string {
+    if (c.deck !== 'power-up' && h.escaping) return "You have every flag, so this can't be used any more.";
+    if (c.deck === 'curse' && h.head) return 'Curses can be played once the head start ends.';
+    if (c.deck !== 'trap') return '';
+    if (set.length >= RULES.maxTrapsSet) return `You already have ${RULES.maxTrapsSet} traps set.`;
+    if (h.head && h.nearStart) return "Get further from the start first, because that's where the chasers are.";
+    return h.station ? '' : 'Go to a station to set this trap.';
+  }
+
+  private cardBox(c: Held, h: Hand, set: Held[]) {
+    const { file } = CARDS.get(c.id)!;
+    const box = make('div', '', `card ${c.deck}`);
+    box.append(make('strong', file.title), make('span', deckName(c.deck), 'small'), make('p', file.effect));
+    const reason = this.blocked(c, h, set);
+    if (reason) { box.append(make('p', reason, 'small')); return box; }
+    const picks = safely(c.id, [], () => file.choices?.(this.host.table([])) ?? []).map(({ label, options }) => {
+      const wrap = make('label', `${label} `);
+      const select = make('select') as HTMLSelectElement;
+      options.forEach((o) => select.add(new Option(o.label, o.value)));
+      wrap.append(select);
+      box.append(wrap);
+      return select;
+    });
+    const note = make('p', '', 'small note');
+    const label = c.deck === 'trap' ? `Set at ${h.station!.name}` : 'Play';
+    box.append(note, twice(label, c.deck === 'trap' ? 'Tap again to set it' : 'Tap again to play it', () => {
+      note.textContent = this.host.use(c, picks.map((p) => p.value)) ?? '';
+    }, 'main wide'));
+    return box;
+  }
+}
+
+export interface AtWork { key: string; title: string; left: string; words: string; button?: string; press?: () => void }
+
+/** Shows what is working now, with countdowns. */
+export function drawWorking(el: HTMLElement, rows: AtWork[]) {
+  const key = JSON.stringify(rows.map((r) => [r.key, r.button]));
+  if (el.dataset.shown !== key) {
+    el.dataset.shown = key;
+    el.replaceChildren(...rows.map((r) => {
+      const li = make('li');
+      li.append(make('strong', r.title), make('span', '', 'left'), make('p'));
+      if (r.button) li.append(twice(r.button, 'Tap again to confirm', () => r.press?.()));
+      return li;
+    }));
+  }
+  rows.forEach((r, i) => {
+    const [, left, words] = el.children[i].children;
+    if (left.textContent !== r.left) left.textContent = r.left;
+    if (words.textContent !== r.words) words.textContent = r.words;
+  });
+}

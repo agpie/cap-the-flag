@@ -84,6 +84,19 @@ export const TRACKING = {
   maxAccuracyM: 50,
 } as const;
 
+/** How a chaser's phone notices that it has used a station with a trap. */
+export const TRAPS = {
+  /** The runner must be this close to a station to set a trap there. */
+  setWithinM: 200,
+  /** Not this close to the start during the head start, because the chasers are standing there. */
+  clearOfStartM: 500,
+  besideM: 40,
+  /** Longer than it takes to walk straight past. */
+  besideForMs: 75_000,
+  doorM: 120,
+  lostForMs: 25_000,
+} as const;
+
 /** How trips are spotted, and how the fare map works. */
 export const TRANSPORT = {
   /** The map's edge is this far outside the outermost stations. */

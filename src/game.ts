@@ -4,6 +4,7 @@
  * answer, so a phone that reopens after a lock is straight back in the game.
  */
 import { distanceM, type LatLng } from './geo';
+import { CARDS, deckName, takeDiscounts, type Held } from './kit/card-engine';
 import type { Fix, Message, Role } from './net/room';
 import type { Place } from './places';
 import { RULES, TRACKING, type Mode } from './settings';
@@ -37,11 +38,13 @@ export interface Game extends Setup {
   challenger: { id: string; since: number } | null;
   /** No transport or new challenges until this time, after failing or vetoing one. */
   penaltyUntil: number;
+  cards: Held[];
 }
 
 /** One line in the runner's accounts. */
 export type Entry = { at: number } & (
-  | { kind: 'trip'; id: string; mode: 'train' | 'bus'; label: string; cost: number; undone: boolean; sent: number }
+  | { kind: 'trip'; id: string; mode: 'train' | 'bus'; label: string; cost: number; undone: boolean; sent: number; /** Taken off by a card. */ off?: number }
+  | { kind: 'card'; label: string; cost: number }
   | { kind: 'earn'; label: string; amount: number }
   | { kind: 'stray' }
 );
@@ -53,9 +56,9 @@ export function purse(g: Pick<Game, 'money'>): { coins: number; overspent: numbe
   for (const e of [...g.money].sort((a, b) => a.at - b.at)) {
     if (e.kind === 'earn') coins += e.amount;
     else if (e.kind === 'stray') coins = Math.min(coins, 0);
-    else if (!e.undone) {
+    else if (e.kind === 'card' || !e.undone) {
       const before = Math.max(0, -coins);
-      coins -= e.cost;
+      coins -= e.cost - (e.kind === 'trip' ? e.off ?? 0 : 0);
       overspent += Math.max(0, -coins) - before;
     }
   }
@@ -100,7 +103,7 @@ export function scoreOf(g: Game, now: number): number {
  */
 function timeOf({ at, body }: Message): number {
   if (body.type === 'start') return body.setup.startedAt;
-  if (body.type === 'caught' || body.type === 'escaped' || body.type === 'flag' || body.type === 'exits') return body.at;
+  if (body.type === 'caught' || body.type === 'escaped' || body.type === 'flag' || body.type === 'exits' || body.type === 'card') return body.at;
   if (body.type === 'trip' || body.type === 'challenge') return body.sent;
   if (body.type === 'earn' || body.type === 'stray') return body.at;
   return at + 999;
@@ -117,7 +120,7 @@ export function replay(messages: readonly Message[]): { people: Map<string, Pers
       people.delete(from);
     } else if (body.type === 'start') {
       // Two people can press start together. The first one counts.
-      if (!game || endOf(game, body.setup.startedAt)) game = { ...body.setup, id, end: null, cancelVotes: [], flags: [], exits: null, money: [], challenger: null, penaltyUntil: 0 };
+      if (!game || endOf(game, body.setup.startedAt)) game = { ...body.setup, id, end: null, cancelVotes: [], flags: [], exits: null, money: [], challenger: null, penaltyUntil: 0, cards: [] };
     } else if (body.type === 'flag' || body.type === 'exits' || body.type === 'escaped' || body.type === 'caught') {
       if (game?.id !== body.game || !game.runners.includes(from)) continue;
       if (body.at >= clockEnd(game) || body.at < game.startedAt || game.end) continue;
@@ -142,6 +145,8 @@ export function replay(messages: readonly Message[]): { people: Map<string, Pers
         const entry = { kind: 'trip' as const, id, mode, label, cost, undone, sent, at: before?.at ?? body.at };
         if (before) game.money[old] = entry; else game.money.push(entry);
       }
+    } else if (body.type === 'card') {
+      if (game?.id === body.game && body.at >= game.startedAt && body.at <= (game.end?.at ?? clockEnd(game))) cardStep(game, from, body);
     } else if (body.type === 'cancel' && game?.id === body.game) {
       const all = everyone(game);
       if (!all.includes(from) || game.cancelVotes.includes(from) || endOf(game, at)) continue;
@@ -149,7 +154,38 @@ export function replay(messages: readonly Message[]): { people: Map<string, Pers
       if (game.cancelVotes.length === all.length) game.end = { how: 'cancelled', at };
     }
   }
+  if (game) {
+    const trips = game.money.filter((e) => e.kind === 'trip' && !e.undone) as { at: number; cost: number; off: number }[];
+    takeDiscounts(game.cards, trips);
+  }
   return { people, game };
+}
+
+/** Moves a card on, if this player can do that to it. */
+function cardStep(game: Game, from: string, body: Extract<Message['body'], { type: 'card' }>) {
+  const { key, step, at } = body;
+  const runner = game.runners.includes(from);
+  const chaser = game.teams.some((t) => t.includes(from));
+  const held = game.cards.find((c) => c.key === key);
+  if (step === 'bought') {
+    if (!runner || held) return;
+    game.cards.push({ key, id: body.card, deck: body.deck, state: 'held', playedAt: 0, place: null, data: null, locked: null, by: from, freed: [], changedAt: at });
+    if (body.cost) game.money.push({ kind: 'card', at, label: `${deckName(body.deck)}: ${CARDS.get(body.card)?.file.title ?? 'unknown card'}`, cost: body.cost });
+    return;
+  }
+  if (!held) return;
+  if (step === 'set' && runner && held.state === 'held' && held.deck === 'trap') {
+    Object.assign(held, { state: 'set', place: body.place, changedAt: at });
+  } else if ((step === 'played' && runner && held.state === 'held' && held.deck !== 'trap') || (step === 'sprung' && chaser && held.state === 'set')) {
+    Object.assign(held, { state: 'played', playedAt: at, data: body.data, locked: body.locked, by: from, changedAt: at });
+    const card = CARDS.get(held.id)?.file;
+    if (card?.runner?.coins) game.money.push({ kind: 'earn', at, label: card.title, amount: card.runner.coins });
+  } else if (step === 'freed' && chaser && held.state === 'played') {
+    if (!held.freed.includes(from)) held.freed.push(from);
+    if (game.teams.flat().every((id) => held.freed.includes(id))) held.state = 'done';
+  } else if (step === 'done' && runner && held.state === 'played') {
+    held.state = 'done';
+  }
 }
 
 // ---------- The capture meter ----------
