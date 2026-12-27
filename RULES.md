@@ -202,6 +202,8 @@ The runner can place a trap from anywhere, by choosing a spot on the map inside 
 
 Chasers can’t set off a trap while they are on a train, even when it stops at a station. If they set one off from a bus, they must also get off at the next stop.
 
+A trap ignores any chaser who was already inside its circle when it was placed, until they have been outside for at least 30 seconds and come back.
+
 Set traps are pins on the runner’s map. When one goes off, a pin shows both sides where it happened until the effect ends.
 
 - The runner gets an alert when a trap goes off, which also reveals where the chasers are.

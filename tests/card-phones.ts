@@ -173,6 +173,16 @@ if (await trapAt('Pickpocket', 51.5145, -0.1220, 'Place trap here?')) {
   await r.waitForFunction(() => document.getElementById('entries')!.textContent!.includes('Pickpocket'));
   check(true, 'pickpocket pays the runner');
 }
+await goTo(d, 51.5150, -0.1300);
+if (await trapAt('False trail', 51.5150, -0.1300, 'Place trap here?')) {
+  await r.waitForTimeout(12_000);
+  check(!(await trapPins(d)).includes('False trail'), 'a trap placed on top of a chaser ignores them');
+  await goTo(d, 51.5190, -0.1300);
+  await r.waitForTimeout(12_500);
+  await goTo(d, 51.5150, -0.1300);
+  await d.waitForFunction(() => [...document.querySelectorAll('.pin.trap')].some((e) => e.textContent === 'False trail'), null, { timeout: 15_000 });
+  check(true, 'until they leave for a while and come back');
+}
 if (await trapAt('Rail replacement', holLat, holLng, `Place trap at ${holborn}?`)) {
   await goTo(d, holLat, holLng);
   await has(d, 'working', 'No trains until', 25_000);

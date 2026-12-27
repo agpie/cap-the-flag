@@ -926,7 +926,7 @@ function announceCard(body: CardBody, before: Game | null) {
   }
 }
 
-const trapWatch = new TrapWatch(practice);
+const trapWatch = new TrapWatch(practice, store.get<TrapWatch['fair']>('trap-fair') ?? {});
 let ownSpotter: { game: string; spot: TripSpotter; travel: TravelMode } | null = null;
 /** Chasers travel free, but some cards depend on the trips they take. */
 function watchChaser(fix: Fix) {
@@ -1001,6 +1001,7 @@ function runCards(now: number) {
       sendCard(held, 'sprung', { data, place: { name: held.place!.name, lat: where.lat, lng: where.lng }, bus: travelMode() === 'bus' });
     });
   }
+  if (trapsSet(game.cards).length) store.set('trap-fair', trapWatch.fair);
   for (const { held, file } of myCards()) {
     const task = file.chasers?.until;
     if (task && safely(held.id, false, () => task.done(activeOf(held, now)))) once(`free${held.key}`, () => {
