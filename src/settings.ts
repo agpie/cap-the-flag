@@ -86,8 +86,6 @@ export const TRACKING = {
 
 /** How a chaser's phone notices that it has set off a trap. Each trap's own circle is in its file. */
 export const TRAPS = {
-  /** The runner must be this close to a station to set a station trap. */
-  setWithinM: 200,
   /** Not this close to the start during the head start, because the chasers are standing there. */
   clearOfStartM: 500,
   /** Traps set anywhere wait this long before they work, so one can't be dropped on a chaser. */
@@ -99,6 +97,11 @@ export const TRAPS = {
   besideForMs: 75_000,
   /** Losing GPS near a station for this long counts as going in. */
   lostForMs: 25_000,
+  /** A chaser is off the train after walking this far from it, and staying at walking pace for this long. */
+  offTrainM: 50,
+  offTrainForMs: 20_000,
+  /** Or after having GPS all this time, longer than trains wait at the end of a line. */
+  offTrainAfterMs: 8 * MIN,
   practiceArmMs: 5_000,
   practiceBesideMs: 10_000,
   /** A trap that works at once still shows on the map for this long. */
@@ -124,6 +127,9 @@ export const TRANSPORT = {
   /** Faster than anyone walks, in metres per second. */
   walkMps: 2.5,
   vehicleMps: 3.5,
+  /** Faster than this for half a minute is a train, not a bus. Most central roads have a 20 mph limit, which is 9 m/s. */
+  busTopMps: 9.5,
+  busSureMs: 45_000,
   /** Faster than any bus: the phone must have been out of touch. */
   impossibleMps: 30,
   /** Readings worse than this aren't used to spot buses. */

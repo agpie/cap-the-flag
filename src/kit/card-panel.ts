@@ -1,5 +1,4 @@
 /** The runner's cards, and the list of cards at work that both sides see. */
-import type { Place } from '../places';
 import { RULES } from '../settings';
 import type { CardFile, Deck, Table } from './card';
 import { CARDS, DECKS, deckName, inHand, safely, trapsSet, type Held } from './card-engine';
@@ -12,16 +11,18 @@ export interface Hand {
   escaping: boolean;
   /** Decks that make sense here. */
   decks: Deck[];
-  /** The station a station trap could be set at now, and the spot for any other. */
-  station: Place | null;
-  spot: boolean;
-  nearStart: boolean;
+  /** The trap being placed on the map, if any. */
+  placing: string | null;
+  /** A challenge is hiding the map, so nothing can be placed on it. */
+  noMap: boolean;
 }
 export interface CardHost {
   buy(deck: Deck): void;
   /** Practice only: takes a chosen card for nothing. */
   give(id: string): void;
-  /** Plays or sets a card. Returns a message if it couldn't. */
+  /** Starts placing a trap on the map, or stops. */
+  place(held: Held | null): void;
+  /** Plays a card. Returns a message if it couldn't. */
   use(held: Held, chosen: string[]): string | null;
   table(chosen: string[]): Table;
   practice: boolean;
@@ -31,8 +32,8 @@ const make = (tag: string, words = '', cls = '') => Object.assign(document.creat
 
 /** Where a trap goes, and how close is too close. */
 export const trapKind = ({ at, radiusM }: NonNullable<CardFile<unknown>['trap']>) => (at === 'station'
-  ? `Station trap: goes off when a chaser uses the station. Its circle is ${radiusM} m.`
-  : `Set anywhere: goes off when a chaser comes within ${radiusM} m.`);
+  ? `Station trap: goes off when a chaser walks in or out of the station. Its circle is ${radiusM} m.`
+  : `Goes anywhere: set off when a chaser comes within ${radiusM} m, on foot or by bus.`);
 
 /** Asks for a second tap, because cards cost coins and can't be taken back. */
 function twice(label: string, question: string, act: () => void, cls = '') {
@@ -59,7 +60,7 @@ export class CardPanel {
     const why = (d: (typeof DECKS)[number]) =>
       hand.length >= RULES.maxCardsHeld ? 'full' : h.escaping && d.deck !== 'power-up' ? 'over' : h.coins < d.price ? 'poor' : '';
     const key = JSON.stringify([
-      hand.map((c) => [c.key, this.blocked(c, h, set)]), set.length, decks.map(why), h.station?.name,
+      hand.map((c) => [c.key, this.blocked(c, h, set)]), set.length, decks.map(why), h.placing,
     ]);
     if (key === this.shown) return;
     this.shown = key;
@@ -94,9 +95,7 @@ export class CardPanel {
     if (c.deck === 'curse' && h.head) return 'Curses can be played once the head start ends.';
     if (c.deck !== 'trap') return '';
     if (set.length >= RULES.maxTrapsSet) return `You already have ${RULES.maxTrapsSet} traps set.`;
-    if (h.head && h.nearStart) return "Get further from the start first, because that's where the chasers are.";
-    if (CARDS.get(c.id)!.file.trap?.at === 'station') return h.station ? '' : 'Go to a station to set this trap.';
-    return h.spot ? '' : 'Waiting for a good GPS signal.';
+    return h.noMap ? "You can place this once you can see the map again." : '';
   }
 
   private cardBox(c: Held, h: Hand, set: Held[]) {
@@ -115,8 +114,15 @@ export class CardPanel {
       return select;
     });
     const note = make('p', '', 'small note');
-    const label = c.deck === 'trap' ? file.trap?.at === 'station' ? `Set at ${h.station!.name}` : 'Set it here' : 'Play';
-    box.append(note, twice(label, c.deck === 'trap' ? 'Tap again to set it' : 'Tap again to play it', () => {
+    if (c.deck === 'trap') {
+      const on = h.placing === c.key;
+      const b = make('button', on ? 'Cancel placing' : 'Place on the map', on ? 'wide' : 'main wide') as HTMLButtonElement;
+      b.type = 'button';
+      b.addEventListener('click', () => this.host.place(on ? null : c));
+      box.append(b);
+      return box;
+    }
+    box.append(note, twice('Play', 'Tap again to play it', () => {
       note.textContent = this.host.use(c, picks.map((p) => p.value)) ?? '';
     }, 'main wide'));
     return box;

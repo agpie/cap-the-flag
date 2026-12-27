@@ -23,7 +23,7 @@ It is a web app with no server of its own. Phones talk to each other through pub
 6. The runner pays for travel in coins. **Trains** and **Buses** on the map show what they can afford, in green, and what they can't, in red. Trips are charged automatically from GPS. If one is wrong, open **Coins so far** and press **Wrong?**.
 7. Overspending puts the runner in debt: no flags, no exits, and 10 seconds off the score for every coin.
 8. To earn coins, the runner presses **Get a challenge**, which starts one straight away. It can be vetoed at any time, but failing or vetoing means 5 minutes with no transport and no new challenge.
-9. The runner starts with one random card and can buy more. Curses hit the chasers straight away, traps wait for them at a station or anywhere the runner has been, and power-ups help the runner. Chasers are only told that a card was bought.
+9. The runner starts with one random card and can buy more. Curses hit the chasers straight away, traps wait for them wherever the runner places them on the map, and power-ups help the runner. Chasers are only told that a card was bought.
 10. In a full game, leaving the dashed line around Zone 1 loses all the runner's coins.
 11. The third flag shows everyone the exits. The runner escapes by reaching one, and scores 2 hours plus the time left.
 12. Chasers fill the capture meter by keeping everyone in their pair within the capture distance. If they touch the runner, the runner presses **I've been caught**.

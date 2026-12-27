@@ -169,7 +169,7 @@ function cardStep(game: Game, from: string, body: Extract<Message['body'], { typ
   const held = game.cards.find((c) => c.key === key);
   if (step === 'bought') {
     if (!runner || held) return;
-    game.cards.push({ key, id: body.card, deck: body.deck, state: 'held', playedAt: 0, place: null, sprungAt: null, data: null, locked: null, by: from, freed: [], changedAt: at });
+    game.cards.push({ key, id: body.card, deck: body.deck, state: 'held', playedAt: 0, place: null, sprungAt: null, onBus: false, data: null, locked: null, by: from, freed: [], changedAt: at });
     if (body.cost) game.money.push({ kind: 'card', at, label: `${deckName(body.deck)}: ${CARDS.get(body.card)?.file.title ?? 'unknown card'}`, cost: body.cost });
     return;
   }
@@ -178,7 +178,7 @@ function cardStep(game: Game, from: string, body: Extract<Message['body'], { typ
     Object.assign(held, { state: 'set', place: body.place, changedAt: at });
   } else if ((step === 'played' && runner && held.state === 'held' && held.deck !== 'trap') || (step === 'sprung' && chaser && held.state === 'set')) {
     Object.assign(held, { state: 'played', playedAt: at, data: body.data, locked: body.locked, by: from, changedAt: at });
-    if (step === 'sprung') held.sprungAt = body.place ?? held.place;
+    if (step === 'sprung') Object.assign(held, { sprungAt: body.place ?? held.place, onBus: body.bus });
     const card = CARDS.get(held.id)?.file;
     if (card?.runner?.coins) game.money.push({ kind: 'earn', at, label: card.title, amount: card.runner.coins });
   } else if (step === 'freed' && chaser && held.state === 'played') {
