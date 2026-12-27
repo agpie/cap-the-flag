@@ -108,23 +108,61 @@ await shot(r, 'working');
 // ---------- Traps ----------
 const station = (name: string) => network.stations.find((s) => s[0].startsWith(name))!;
 const trapPins = (p: typeof r) => p.locator('.pin.trap').allInnerTexts();
-const trapAt = async (title: string, lat: number, lng: number, button: string) => {
-  await goTo(r, lat, lng);
-  if (!(await play(title, button))) return false;
-  await r.waitForFunction((t) => [...document.querySelectorAll('.pin.trap')].some((e) => e.textContent === t), title);
-  check(!(await r.innerText('#working')).includes(title), `${title} is a pin for the runner, not a callout`);
+const look = (lat: number, lng: number) => r.evaluate(([a, b]) => (window as unknown as { gameMap: { setView(c: [number, number], z: number): void } }).gameMap.setView([a, b], 17), [lat, lng] as const);
+const tapMiddle = async () => { const box = (await r.locator('#map').boundingBox())!; await r.mouse.click(box.x + box.width / 2, box.y + box.height / 2); };
+const isPin = (title: string) => r.waitForFunction((t) => [...document.querySelectorAll('.pin.trap')].some((e) => e.textContent === t), title);
+/** Puts a trap somewhere the runner isn't. */
+const trapAt = async (title: string, lat: number, lng: number, question: string) => {
+  const id = options.find((o) => o.name === title)?.id;
+  if (!id) { console.log(`skip  ${title} has gone`); return false; }
+  await r.selectOption('#give', id);
+  await cardBox(title).locator('button', { hasText: 'Place on the map' }).click();
+  await r.waitForSelector('#placing:not([hidden])');
+  await r.waitForTimeout(500);
+  await shot(r, `placing-${id}`);
+  const pinsBefore = await trapPins(r);
+  await look(lat, lng);
+  await r.waitForTimeout(500);
+  await tapMiddle();
+  await r.waitForSelector('.ask-place button');
+  check((await r.innerText('.ask-place')).includes(question), `${title} asks "${question}"`);
+  await shot(r, `confirm-${id}`);
+  check((await trapPins(r)).length === pinsBefore.length, 'and is not placed until that is confirmed');
+  await r.click('.ask-place button');
+  await isPin(title);
+  await r.waitForTimeout(500);
+  check(await r.isHidden('#placing') && !(await r.innerText('#working')).includes(title), `${title} becomes a pin, not a callout`);
   check(!(await trapPins(d)).includes(title) && !(await d.innerText('.panel')).includes(title), 'chasers cannot see it');
   return true;
 };
+if (options.some((o) => o.name === 'Slippery')) {
+  await r.selectOption('#give', options.find((o) => o.name === 'Slippery')!.id);
+  await cardBox('Slippery').locator('button', { hasText: 'Place on the map' }).click();
+  await look(51.60, -0.1240);
+  await r.waitForTimeout(400);
+  await tapMiddle();
+  await r.waitForSelector('.ask-place');
+  check((await r.innerText('.ask-place')).includes('inside the dashed line') && !(await r.locator('.ask-place button').count()), 'traps cannot go outside Zone 1');
+  await r.click('#stop-placing');
+  await r.waitForTimeout(500); // the pop-up fades out
+  check(await r.isHidden('#placing') && await cardBox('Slippery').isVisible() && !(await r.locator('.ask-place').count()), 'placing can be cancelled, and the card is kept');
+  // Use it up, to make room in the hand.
+  await cardBox('Slippery').locator('button', { hasText: 'Place on the map' }).click();
+  await look(51.4950, -0.1500);
+  await r.waitForTimeout(400);
+  await tapMiddle();
+  await r.click('.ask-place button');
+  await isPin('Slippery');
+}
 const [holborn, holLat, holLng] = station('Holborn');
-if (await trapAt('Pickpocket', 51.5145, -0.1220, 'Set it here')) {
-  await r.locator('.pin.trap').first().click();
+await goTo(r, 51.5120, -0.1240);
+if (await trapAt('Pickpocket', 51.5145, -0.1220, 'Place trap here?')) {
+  await r.locator('.pin.trap', { hasText: 'Pickpocket' }).click();
   await r.waitForSelector('.leaflet-popup-content');
   const words = await r.innerText('.leaflet-popup-content');
   check(words.includes('You gain 400 coins') && words.includes('within 50 m'), 'tapping the pin says what the trap does and how close is too close');
   await r.waitForTimeout(900);
   await shot(r, 'trap-pin');
-  await goTo(r, 51.5120, -0.1240);
   await goTo(d, 51.5145, -0.1224);
   await has(d, 'banner', 'You set off a trap', 20_000);
   await has(r, 'banner', 'Your trap near .* went off');
@@ -135,8 +173,7 @@ if (await trapAt('Pickpocket', 51.5145, -0.1220, 'Set it here')) {
   await r.waitForFunction(() => document.getElementById('entries')!.textContent!.includes('Pickpocket'));
   check(true, 'pickpocket pays the runner');
 }
-if (await trapAt('Rail replacement', holLat, holLng, `Set at ${holborn}`)) {
-  await goTo(r, 51.5120, -0.1240);
+if (await trapAt('Rail replacement', holLat, holLng, `Place trap at ${holborn}?`)) {
   await goTo(d, holLat, holLng);
   await has(d, 'working', 'No trains until', 25_000);
   check(true, 'a station trap goes off at its station');
@@ -146,8 +183,7 @@ if (await trapAt('Rail replacement', holLat, holLng, `Set at ${holborn}`)) {
   await d.waitForFunction(() => !document.getElementById('working')!.innerText.includes('Rail replacement') && ![...document.querySelectorAll('.pin.trap')].some((e) => e.textContent === 'Rail replacement'));
   check((await c.innerText('#working')).includes('Rail replacement'), 'each chaser clears it for themselves');
 }
-if (await trapAt('Upside down', 51.5180, -0.1240, 'Set it here')) {
-  await goTo(r, 51.5120, -0.1240);
+if (await trapAt('Upside down', 51.5180, -0.1240, 'Place trap here?')) {
   await goTo(d, 51.5180, -0.1240);
   await d.waitForSelector('#map.turned', { timeout: 20_000 });
   await c.waitForSelector('#map.turned');

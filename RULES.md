@@ -195,16 +195,18 @@ Blackout, Blur, Echo and Decoy also hide the capture meter, but it still works.
 
 ### Traps
 
-The runner sets a trap where they are standing. It stays hidden until a chaser sets it off, then affects every chaser. Each trap has its own circle, and there are two types:
+The runner can place a trap from anywhere, by choosing a spot on the map inside Zone 1. It stays hidden until a chaser sets it off, then affects every chaser. Each trap has its own circle, and there are two types:
 
-- **Station traps** can only be set at a station. They go off when a chaser takes a train to or from it, loses GPS inside the circle, or waits right beside it for over a minute. Walking or riding past doesn’t count.
-- **Other traps** can be set anywhere. They go off when a chaser comes inside the circle, on foot or on a bus. They start working 30 seconds after being set.
+- **Station traps** can be placed at any station. They go off when a chaser walks in or out of it, or waits right beside it for over a minute. Walking or riding past doesn’t count.
+- **Other traps** can be placed anywhere. They go off when a chaser comes inside the circle, on foot or on a bus. They start working 30 seconds after being placed.
+
+Chasers can’t set off a trap while they are on a train, even when it stops at a station. If they set one off from a bus, they must also get off at the next stop.
 
 Set traps are pins on the runner’s map. When one goes off, a pin shows both sides where it happened until the effect ends.
 
 - The runner gets an alert when a trap goes off, which also reveals where the chasers are.
 - A set trap no longer counts towards the cards the runner is holding.
-- During the head start, traps can’t be set within 500 m of the start.
+- During the head start, traps can’t be placed within 500 m of the start.
 - Up to two traps can be set at once.
 - New traps can’t be set after the third flag, but traps already set still work.
 

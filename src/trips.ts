@@ -6,13 +6,14 @@
  * stops of a route, including when it is stuck in traffic. Long trips may be spotted in parts, which cost the same.
  */
 import { distanceM, type LatLng } from './geo';
+import type { Pace } from './kit/travel-mode';
 import type { Fix } from './net/room';
 import { RULES, TRACKING, TRANSPORT as T } from './settings';
 import type { BusRide, Network } from './transport';
 
-export interface Trip { id: string; mode: 'train' | 'bus'; label: string; cost: number; at: number; /** For buses. */ stops?: number; /** For trains: the stations, and when the phone was last seen at the first. */ from?: string; to?: string; left?: number }
+export interface Trip { id: string; mode: 'train' | 'bus'; label: string; cost: number; at: number; /** For buses. */ stops?: number }
 
-interface Ride { id: string; path: Fix[]; fastAt: number; fastCount: number; stops: number; bus: BusRide | null }
+interface Ride { id: string; path: Fix[]; fastAt: number; fastCount: number; stops: number; bus: BusRide | null; /** Its best speed, averaged over half a minute. */ top?: number }
 /** A bus ride that ended, in case the bus was only stuck in traffic. */
 interface LastBus { id: string; bus: number; route: string; to: number; stops: number; fix: Fix }
 
@@ -27,6 +28,16 @@ export class TripSpotter {
 
   /** On a bus right now, as far as we can tell. */
   get onBus(): boolean { return !!this.state.ride?.stops; }
+
+  /** Whether this looks like a bus, for traps. Trains beside a road can match a stop, but they go faster. */
+  get pace(): Pace | null {
+    const { ride, recent } = this.state;
+    if (!ride) return null;
+    // A train is slow at first too, so give it time to show its speed.
+    const long = ride.path[ride.path.length - 1].at - ride.path[0].at >= T.busSureMs;
+    const bus = long && ride.stops >= 2 && (ride.top ?? 0) <= T.busTopMps;
+    return { kind: bus ? 'bus' : 'other', began: ride.path[0], fastNow: ride.fastAt === recent.at(-1)?.at };
+  }
 
   feed(fix: Fix) {
     if (fix.acc > TRACKING.maxAccuracyM) return;
@@ -62,6 +73,7 @@ export class TripSpotter {
       if (fast) { s.ride.fastAt = fix.at; s.ride.fastCount = s.ride.path.length; }
     }
     if (!s.ride) return;
+    if (fast) s.ride.top = Math.max(s.ride.top ?? 0, far / span);
     if (fast) this.countStops(s.ride);
     else if (fix.at - s.ride.fastAt > T.rideEndsAfterS * 1000) this.endRide();
   }
@@ -112,7 +124,6 @@ export class TripSpotter {
     if (!fare) return;
     this.onTrip({
       id: `train${from.at}`, mode: 'train', at: to.at, cost: fare.cost,
-      from: this.net.stations[a].name, to: this.net.stations[b].name, left: from.at,
       label: `${this.net.stations[a].name} to ${this.net.stations[b].name}`,
     });
   }

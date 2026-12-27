@@ -1,10 +1,12 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { purse, replay, type Setup } from '../src/game';
-import { distanceM, travel, type LatLng } from '../src/geo';
+import { bearingDeg, distanceM, travel, type LatLng } from '../src/geo';
 import type { Active, Dot, Table, World } from '../src/kit/card';
 import { CARDS, drawCard, seeded, working, wordsOf, type Held } from '../src/kit/card-engine';
 import { TrapWatch } from '../src/kit/trap-watch';
+import { TravelMode, type Journey } from '../src/kit/travel-mode';
+import { TripSpotter } from '../src/trips';
 import { parseBody, type Body, type Message } from '../src/net/room';
 import { PLACES, STARTS } from '../src/places';
 import { Network } from '../src/transport';
@@ -257,5 +259,101 @@ describe('springing a trap', () => {
     v.feed(at(10, 100_000));
     expect(anywhere(v, 129_000, false, 100_000)).toBe(false);
     expect(anywhere(v, 134_000, false, 100_000)).toBe(true);
+  });
+});
+
+describe('chasers on the move', () => {
+  const st = (name: string) => net.stations.find((s) => s.name === name || s.name.startsWith(`${name} `))!;
+  const line = ['Westminster', 'Embankment', 'Temple', 'Blackfriars'].map(st);
+  const nearest = (p: LatLng, within = 320) => { const i = net.nearestStation(p, within); return i === null ? null : net.stations[i].name; };
+  /** A chaser's phone: one reading a second, with a little GPS wobble. */
+  function phone(traps: { place: LatLng & { name: string }; at: 'station' | 'anywhere' }[]) {
+    const spot = new TripSpotter(net, () => {}), mode = new TravelMode(), watch = new TrapWatch();
+    const random = seeded('gps');
+    const log = { sprung: [] as { name: string; mode: string; now: number }[], journeys: [] as Journey[], modes: new Set<string>() };
+    let now = 1_000_000, at: LatLng = line[0], quietFor = 0;
+    const step = (p: LatLng, signal: boolean) => {
+      now += 1000; at = p;
+      if (signal) {
+        quietFor = 0;
+        const fix = { ...travel(p, random() * 360, random() * 8), acc: 12, at: now };
+        watch.feed(fix); spot.feed(fix);
+        const j = mode.feed(fix, spot.pace);
+        if (j) { log.journeys.push(j); watch.trip(nearest(j.from), nearest(j.to), j.left, j.at); }
+      } else quietFor++;
+      log.modes.add(mode.mode);
+      traps.forEach((t, i) => {
+        if (log.sprung.some((s) => s.name === t.place.name)) return;
+        if (watch.touched({ key: String(i), place: t.place, at: t.at, radiusM: 120, setAt: 0 }, now, quietFor > 5, (p) => nearest(p, 400), mode.mode)) log.sprung.push({ name: t.place.name, mode: mode.mode, now });
+      });
+    };
+    return {
+      log, get now() { return now; },
+      wait(s: number, signal = true) { for (let i = 0; i < s; i++) step(at, signal); },
+      go(to: LatLng, mps: number, signal = true) {
+        const from = at, far = distanceM(from, to), way = bearingDeg(from, to);
+        for (let m = mps; m < far; m += mps) step(travel(from, way, m), signal);
+        step(to, signal);
+      },
+      put(p: LatLng) { at = p; },
+    };
+  }
+  const both = (p: LatLng & { name: string }) => [{ place: p, at: 'station' as const }];
+
+  it.each([['the whole way', true, 10], ['the whole way', true, 14], ['only at stations', false, 10]])('a train with GPS %s sets off nothing at the stations it stops at (%s, %d m/s)', (_, signal, mps) => {
+    const p = phone([...line.slice(1, 3).flatMap(both), { place: { ...line[1], name: 'anywhere trap' }, at: 'anywhere' }]);
+    p.put(travel(line[0], 0, 150));
+    p.go(line[0], 1.4);
+    p.wait(40);
+    for (const next of line.slice(1)) { p.go(next, mps, signal); p.wait(35); }
+    expect(p.log.sprung).toEqual([]);
+    expect([...p.log.modes]).toContain('train');
+    p.go(travel(line[3], 0, 250), 1.4);
+    expect(p.log.journeys).toHaveLength(1);
+    expect(nearest(p.log.journeys[0].from)).toBe(line[0].name);
+    expect(nearest(p.log.journeys[0].to)).toBe(line[3].name);
+    expect(p.log.sprung).toEqual([]);
+  });
+  it('a long wait on a train at a station is not leaving it', () => {
+    const p = phone([...both(line[2]), { place: { ...line[2], name: 'anywhere trap' }, at: 'anywhere' }]);
+    p.put(line[0]); p.wait(40);
+    p.go(line[1], 11); p.wait(30); p.go(line[2], 11); p.wait(300);
+    expect(p.log.sprung).toEqual([]);
+    p.go(line[3], 11); p.wait(30);
+    expect(p.log.sprung).toEqual([]);
+  });
+  it('walking out of a station sets off its trap, once they are clear of the train', () => {
+    const p = phone(both(line[2]));
+    p.put(line[0]); p.wait(40);
+    p.go(line[1], 11, false); p.wait(30); p.go(line[2], 11, false); p.wait(20);
+    const arrived = p.now;
+    p.go(travel(line[2], 0, 250), 1.4);
+    expect(p.log.sprung.map((s) => s.mode)).toEqual(['foot']);
+    expect(p.log.sprung[0].now - arrived).toBeLessThan(90_000);
+  });
+  it('walking in sets it off before the train leaves', () => {
+    const p = phone(both(line[0]));
+    p.put(travel(line[0], 0, 200));
+    p.go(travel(line[0], 0, 60), 1.4);
+    p.wait(40, false);
+    expect(p.log.sprung.map((s) => s.mode)).toEqual(['foot']);
+  });
+  it('buses set off traps that go anywhere, but not station ones', () => {
+    let tried = 0, went = 0;
+    for (const { stops } of (net as any).data.buses.filter((b: any) => b.stops.length > 14).slice(0, 5)) {
+      const path = stops.slice(0, 13).map((s: number) => net.stops[s]);
+      const p = phone([{ place: { ...path[10], name: 'anywhere trap' }, at: 'anywhere' }, { place: { ...path[8], name: 'station trap' }, at: 'station' }]);
+      p.put(path[0]); p.wait(30);
+      for (const stop of path.slice(1)) { p.go(stop, 6); p.wait(12); }
+      tried++;
+      expect(p.log.sprung.map((s) => s.name)).not.toContain('station trap');
+      if (p.log.sprung[0]?.mode === 'bus') went++;
+    }
+    expect(went).toBe(tried);
+  }, 60_000);
+  it('a bus rider has to get off, and only a bus rider', () => {
+    const base = [step(R, 'k', 'pickpocket', 'bought', 1000), step(R, 'k', 'pickpocket', 'set', 2000)];
+    expect(play(...base, step(A, 'k', 'pickpocket', 'sprung', 3000, { bus: true })).cards[0].onBus).toBe(true);
+    expect(play(...base, step(A, 'k', 'pickpocket', 'sprung', 3000, { bus: false })).cards[0].onBus).toBe(false);
   });
 });

@@ -35,6 +35,8 @@ export interface Held {
   /** Where a trap is set, and where a chaser set it off. */
   place: Place | null;
   sprungAt: Place | null;
+  /** Whoever set it off was on a bus, so they have to get off it. */
+  onBus: boolean;
   data: unknown;
   /** The data, locked for each runner in turn, when the chasers mustn't have it. */
   locked: string[] | null;

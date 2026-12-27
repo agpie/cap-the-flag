@@ -40,6 +40,8 @@ export type Body =
   | {
       type: 'card'; game: string; key: string; step: 'bought' | 'set' | 'played' | 'sprung' | 'freed' | 'done';
       deck: Deck; card: string; cost: number; place: Place | null; data: unknown; locked: string[] | null; at: number;
+      /** Set off from a bus. */
+      bus: boolean;
     }
   /** The runner left the map and lost their coins. */
   | { type: 'stray'; game: string; at: number }
@@ -174,7 +176,7 @@ export function parseBody(v: unknown): Body | null {
       if (JSON.stringify(data).length > 8_000) return null;
       return {
         type: 'card', game: b.game, key: b.key, step: b.step as 'bought', deck: b.deck as Deck, card: b.card, cost: b.cost, place, data,
-        locked: b.locked as string[] | null, at: b.at,
+        locked: b.locked as string[] | null, at: b.at, bus: b.bus === true,
       };
     }
     case 'stray':
