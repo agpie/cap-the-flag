@@ -1,31 +1,45 @@
-/** Notices when this chaser has used a station with a trap at it. */
+/** Notices when this chaser has set off a trap. */
 import { distanceM, type LatLng } from '../geo';
 import type { Place } from '../places';
 import { TRAPS } from '../settings';
 
+export interface SetTrap { key: string; place: Place; at: 'station' | 'anywhere'; radiusM: number; setAt: number }
+
 export class TrapWatch {
   private last: (LatLng & { at: number }) | null = null;
-  private near = new Map<string, number>();
+  /** When this phone came inside each trap's circle, or right beside its station. */
+  private inside = new Map<string, number>();
   private trips: { from: string; to: string; left: number; at: number }[] = [];
 
-  constructor(private besideForMs: number = TRAPS.besideForMs) {}
+  /** Practice phones never lose GPS, so there, waiting anywhere in a station's circle counts as going in. */
+  constructor(private practice = false) {}
 
   /** A location good enough to trust, straight from GPS. */
   feed(fix: LatLng & { at: number }) { this.last = fix; }
   trip(from: string, to: string, left: number, at: number) { this.trips.push({ from, to, left, at }); }
 
-  /** `lost` means GPS isn't working, as happens underground. `nearest` is the station closest to a place. */
-  touched(trap: Place, setAt: number, now: number, lost: boolean, nearest: (p: LatLng) => string | null): boolean {
-    // Took a train from it or to it.
-    if (this.trips.some((t) => (t.from === trap.name && t.left >= setAt) || (t.to === trap.name && t.at >= setAt))) return true;
-    if (!this.last) return false;
-    const away = distanceM(this.last, trap);
-    // Waited right beside it, or inside it.
-    if (away > TRAPS.besideM) this.near.delete(trap.name);
-    else if (!this.near.has(trap.name)) this.near.set(trap.name, this.last.at);
-    const since = this.near.get(trap.name);
-    if (since !== undefined && now - Math.max(since, setAt) >= this.besideForMs) return true;
-    // Went in: GPS was fine at the door and then stopped.
-    return lost && away <= TRAPS.doorM && this.last.at >= setAt && now - this.last.at >= TRAPS.lostForMs && nearest(this.last) === trap.name;
+  /**
+   * Where the trap was set off, or null if it wasn't. `lost` means GPS isn't
+   * working, as happens underground. `nearest` is the station closest to a place.
+   */
+  touched(trap: SetTrap, now: number, lost: boolean, nearest: (p: LatLng) => string | null): LatLng | null {
+    const { place, radiusM, setAt } = trap;
+    const station = trap.at === 'station';
+    // Took a train from the station or to it.
+    if (station && this.trips.some((t) => (t.from === place.name && t.left >= setAt) || (t.to === place.name && t.at >= setAt))) return place;
+    if (!this.last) return null;
+    const { lat, lng, at } = this.last;
+    const here = { lat, lng };
+    const away = distanceM(here, place);
+
+    if (away > (station && !this.practice ? Math.min(TRAPS.besideM, radiusM) : radiusM)) this.inside.delete(trap.key);
+    else if (!this.inside.has(trap.key)) this.inside.set(trap.key, at);
+    const since = this.inside.get(trap.key);
+    const waited = since === undefined ? 0 : now - Math.max(since, setAt + (station ? 0 : this.practice ? TRAPS.practiceArmMs : TRAPS.armMs));
+    if (since !== undefined && waited >= (!station ? TRAPS.confirmMs : this.practice ? TRAPS.practiceBesideMs : TRAPS.besideForMs)) return here;
+
+    // Went into the station: GPS was fine near the entrance, and then stopped.
+    const wentIn = station && lost && away <= radiusM && at >= setAt && now - at >= TRAPS.lostForMs && nearest(here) === place.name;
+    return wentIn ? here : null;
   }
 }

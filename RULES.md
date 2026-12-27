@@ -195,7 +195,12 @@ Blackout, Blur, Echo and Decoy also hide the capture meter, but it still works.
 
 ### Traps
 
-The runner sets a trap at the station they are at. It stays hidden until a chaser enters or leaves that station at street level, then affects every chaser.
+The runner sets a trap where they are standing. It stays hidden until a chaser sets it off, then affects every chaser. Each trap has its own circle, and there are two types:
+
+- **Station traps** can only be set at a station. They go off when a chaser takes a train to or from it, loses GPS inside the circle, or waits right beside it for over a minute. Walking or riding past doesn’t count.
+- **Other traps** can be set anywhere. They go off when a chaser comes inside the circle, on foot or on a bus. They start working 30 seconds after being set.
+
+Set traps are pins on the runner’s map. When one goes off, a pin shows both sides where it happened until the effect ends.
 
 - The runner gets an alert when a trap goes off, which also reveals where the chasers are.
 - A set trap no longer counts towards the cards the runner is holding.
@@ -203,15 +208,15 @@ The runner sets a trap at the station they are at. It stays hidden until a chase
 - Up to two traps can be set at once.
 - New traps can’t be set after the third flag, but traps already set still work.
 
-| Trap | Effect |
-| --- | --- |
-| Pickpocket | The runner gains 400 coins |
-| Tail | The runner sees the chasers live for 10 minutes |
-| False trail | The runner’s dot is replaced by a fake that heads the wrong way for 4 minutes |
-| Upside down | The chasers’ map is flipped for 10 minutes |
-| Slippery | The capture meter fills at half speed for 15 minutes |
-| Rail replacement | The chasers can’t take a train until they have ridden a bus for at least three stops |
-| Signal failure | Each train trip the chasers take can be two stops at most for 15 minutes |
+| Trap | Where | Circle | Effect |
+| --- | --- | --- | --- |
+| Pickpocket | Anywhere | 50 m | The runner gains 400 coins |
+| Tail | Stations | 120 m | The runner sees the chasers live for 10 minutes |
+| False trail | Anywhere | 50 m | The runner’s dot is replaced by a fake that heads the wrong way for 4 minutes |
+| Upside down | Anywhere | 75 m | The chasers’ map is flipped for 10 minutes |
+| Slippery | Anywhere | 100 m | The capture meter fills at half speed for 15 minutes |
+| Rail replacement | Stations | 120 m | The chasers can’t take a train until they have ridden a bus for at least three stops |
+| Signal failure | Stations | 180 m | Each train trip the chasers take can be two stops at most for 15 minutes |
 
 False trail also hides the capture meter, but it still works. Rail replacement and Signal failure rely partly on trust.
 

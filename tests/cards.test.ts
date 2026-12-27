@@ -37,10 +37,16 @@ describe.each([...CARDS.keys()])('card: %s', (id) => {
     expect([...CARDS.values()].filter((c) => c.file.title === file.title), 'two cards have the same title').toHaveLength(1);
     expect(file.chasers || file.runner || file.meterSpeed, 'the card does nothing').toBeTruthy();
     if (deck === 'curse') expect(file.chasers?.told, 'chasers must be told about a curse').toBeTruthy();
+    if (deck === 'trap') {
+      expect(['station', 'anywhere'], 'a trap must say where it can be set').toContain(file.trap?.at);
+      expect(file.trap!.radiusM, 'GPS is only good to about 20 m').toBeGreaterThanOrEqual(30);
+      expect(file.trap!.radiusM).toBeLessThanOrEqual(300);
+      expect(file.chasers?.told, 'chasers must be told about a trap').toBeTruthy();
+    } else expect(file.trap, 'only traps can be set').toBeUndefined();
     if (deck === 'trap') expect(file.choices, 'nobody can choose when a trap goes off').toBeUndefined();
   });
   it('can be played, sent to other phones and shown', () => {
-    for (const world of file.needsStations || deck === 'trap' ? [london] : [london, away]) {
+    for (const world of file.needsStations || file.trap?.at === 'station' ? [london] : [london, away]) {
       const data = set(id, world);
       expect(data && typeof data === 'object' && 'say' in data, `refused: ${JSON.stringify(data)}`).toBeFalsy();
       expect(JSON.parse(JSON.stringify(data)), 'data must be plain').toEqual(data);
@@ -66,10 +72,10 @@ describe('the decks', () => {
     }
   });
   it('leave out cards that need stations when there are none', () => {
-    expect(drawCard('trap', [], false, Math.random)).toBeNull();
-    for (let i = 0; i < 100; i++) for (const d of ['curse', 'power-up'] as const) {
+    for (let i = 0; i < 100; i++) for (const d of ['curse', 'trap', 'power-up'] as const) {
       const id = drawCard(d, [], false, Math.random);
-      if (id) expect(CARDS.get(id)!.file.needsStations).toBeFalsy();
+      const file = id ? CARDS.get(id)!.file : null;
+      expect(!!file?.needsStations || file?.trap?.at === 'station').toBe(false);
     }
   });
 });
@@ -107,7 +113,7 @@ describe('cards in a game', () => {
     const setIt = step(R, 'k', TRAP, 'set', 2000, { place: { name: 'Bank', lat: 51.51, lng: -0.09 } });
     expect(play(buy, setIt, step(R, 'k', TRAP, 'sprung', 3000)).cards[0].state).toBe('set');
     const g = play(buy, setIt, step(A, 'k', TRAP, 'sprung', 3000), step(B, 'k', TRAP, 'sprung', 3500));
-    expect(g.cards[0]).toMatchObject({ state: 'played', playedAt: 3000, place: { name: 'Bank' } });
+    expect(g.cards[0]).toMatchObject({ state: 'played', playedAt: 3000, place: { name: 'Bank' }, sprungAt: { name: 'Bank' } });
     expect(play(buy, buy).cards).toHaveLength(1);
   });
   it.skipIf(!CARDS.has('pickpocket'))('pickpocket pays once', () => {
@@ -192,35 +198,64 @@ describe('what they do', () => {
 });
 
 describe('springing a trap', () => {
-  const bank = net.stations.find((s) => s.name.startsWith('Angel'))!;
+  const angel = net.stations.find((s) => s.name.startsWith('Angel'))!;
   const nearest = (p: LatLng) => { const i = net.nearestStation(p, 400); return i === null ? null : net.stations[i].name; };
-  const at = (m: number, t: number) => ({ ...travel(bank, 0, m), at: t });
-  const touched = (w: TrapWatch, now: number, lost = false, setAt = 0) => w.touched(bank, setAt, now, lost, nearest);
-  it('happens on going in, and on waiting beside it', () => {
+  const at = (m: number, t: number) => ({ ...travel(angel, 0, m), at: t });
+  const go = (kind: 'station' | 'anywhere', radiusM: number) => (w: TrapWatch, now: number, lost = false, setAt = 0) =>
+    w.touched({ key: 'k', place: angel, at: kind, radiusM, setAt }, now, lost, nearest) !== null;
+  const station = go('station', 120), anywhere = go('anywhere', 50);
+  /** Moves in a straight line past the middle, and says whether it ever went off, and where. */
+  const pass = (touched: typeof station, mps: number, side = 0) => {
     const w = new TrapWatch();
-    w.feed(at(90, 1_000));
-    expect(touched(w, 20_000, true)).toBe(false);
-    expect(touched(w, 27_000, true)).toBe(true);
+    for (let m = -300; m <= 300; m += mps) {
+      const t = 100_000 + ((m + 300) / mps) * 1000;
+      w.feed({ ...travel(travel(angel, 90, side), 0, m), at: t });
+      if (touched(w, t)) return m;
+    }
+    return null;
+  };
+
+  it('station: happens on going in, and on waiting beside it', () => {
+    const w = new TrapWatch();
+    w.feed(at(110, 1_000));
+    expect(station(w, 20_000, true)).toBe(false);
+    expect(station(w, 27_000, true)).toBe(true);
+    expect(go('station', 100)(w, 27_000, true)).toBe(false); // outside a smaller circle
     const v = new TrapWatch();
     v.feed(at(20, 1_000));
-    expect(touched(v, 5_000)).toBe(false);
-    expect(touched(v, 77_000)).toBe(true);
+    expect(station(v, 5_000)).toBe(false);
+    expect(station(v, 77_000)).toBe(true);
   });
-  it('happens on a train trip to or from it', () => {
+  it('station: happens on a train trip to or from it', () => {
     const w = new TrapWatch();
-    w.trip('Oval', bank.name, 1_000, 300_000);
-    expect(touched(w, 300_001)).toBe(true);
+    w.trip('Oval', angel.name, 1_000, 300_000);
+    expect(station(w, 300_001)).toBe(true);
+    expect(anywhere(w, 300_001)).toBe(false);
     const early = new TrapWatch();
-    early.trip(bank.name, 'Oval', 1_000, 300_000);
-    expect(touched(early, 300_001, false, 100_000)).toBe(false); // left before it was set
+    early.trip(angel.name, 'Oval', 1_000, 300_000);
+    expect(station(early, 300_001, false, 100_000)).toBe(false); // left before it was set
   });
-  it('does not happen on walking or riding past, or standing still further off', () => {
-    for (const mps of [1.1, 1.4, 6]) {
-      const w = new TrapWatch();
-      for (let m = -300; m <= 300; m += mps) { const t = ((m + 300) / mps) * 1000; w.feed(at(m, t)); expect(touched(w, t)).toBe(false); }
-    }
+  it('station: does not happen on walking or riding past, or standing further off', () => {
+    for (const mps of [1.1, 1.4, 6]) expect(pass(station, mps)).toBeNull();
     const s = new TrapWatch();
     s.feed(at(90, 1_000));
-    expect(touched(s, 600_000)).toBe(false);
+    expect(station(s, 600_000)).toBe(false);
+  });
+  it('anywhere: happens within a few seconds of walking into the circle', () => {
+    expect(pass(anywhere, 1.4)).toBeGreaterThan(-51);
+    expect(pass(anywhere, 1.4)).toBeLessThan(-40);
+    expect(pass(go('anywhere', 100), 1.4)).toBeLessThan(-90); // a bigger circle goes off sooner
+    expect(pass(anywhere, 1.4, 60)).toBeNull(); // passed 60 m to the side
+  });
+  it('anywhere: one bad GPS reading is not enough, and it takes 30 seconds to arm', () => {
+    const w = new TrapWatch();
+    w.feed(at(10, 100_000));
+    expect(anywhere(w, 101_000)).toBe(false);
+    w.feed(at(200, 102_000));
+    expect(anywhere(w, 106_000)).toBe(false);
+    const v = new TrapWatch();
+    v.feed(at(10, 100_000));
+    expect(anywhere(v, 129_000, false, 100_000)).toBe(false);
+    expect(anywhere(v, 134_000, false, 100_000)).toBe(true);
   });
 });

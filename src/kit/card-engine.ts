@@ -1,5 +1,5 @@
 /** Finds the card files, and works out what they are doing. There are no screens here. */
-import { RULES } from '../settings';
+import { RULES, TRAPS } from '../settings';
 import type { Place } from '../places';
 import type { Active, CardFile, Deck } from './card';
 
@@ -32,8 +32,9 @@ export interface Held {
   state: 'held' | 'set' | 'played' | 'done';
   /** When it was played, or a trap went off. */
   playedAt: number;
-  /** The station a trap is set at. */
+  /** Where a trap is set, and where a chaser set it off. */
   place: Place | null;
+  sprungAt: Place | null;
   data: unknown;
   /** The data, locked for each runner in turn, when the chasers mustn't have it. */
   locked: string[] | null;
@@ -47,7 +48,7 @@ export interface Held {
 
 /** Draws at random. No card repeats until its deck runs out. */
 export function drawCard(deck: Deck, cards: readonly Held[], stations: boolean, random: () => number): string | null {
-  const ids = [...CARDS].filter(([, c]) => c.deck === deck && (stations || (deck !== 'trap' && !c.file.needsStations))).map(([id]) => id);
+  const ids = [...CARDS].filter(([, c]) => c.deck === deck && (stations || (c.file.trap?.at !== 'station' && !c.file.needsStations))).map(([id]) => id);
   if (!ids.length) return null;
   const times = (id: string) => cards.filter((c) => c.id === id).length;
   const least = Math.min(...ids.map(times));
@@ -67,6 +68,18 @@ export function working(cards: readonly Held[], now: number): { held: Held; file
     const lasting = until !== null ? now < until : !!file.chasers?.until || file.runner?.trainDiscount !== undefined;
     return lasting ? [{ held, file, until }] : [];
   });
+}
+
+/** Traps that have gone off and should still be on the map. Ones that work at once stay for a minute. */
+export function sprungTraps(cards: readonly Held[], now: number): { held: Held; file: AnyCard; until: number | null }[] {
+  const going = working(cards, now).filter((w) => w.held.deck === 'trap');
+  const quick = cards.flatMap((held) => {
+    const file = CARDS.get(held.id)?.file;
+    const until = held.playedAt + TRAPS.showForMs;
+    const atOnce = file && held.deck === 'trap' && held.state === 'played' && file.lastsMs === undefined && !file.chasers?.until;
+    return atOnce && now < until ? [{ held, file, until }] : [];
+  });
+  return [...going, ...quick];
 }
 
 /** Numbers that look random, but come out the same on every phone. */
