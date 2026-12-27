@@ -1,6 +1,9 @@
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import './style.css';
+import { CHALLENGES } from './kit/challenge-engine';
+import { ChallengePanel, type Saved } from './kit/challenge-panel';
+import type { World } from './kit/challenge';
 import { addBasemap } from './basemap';
 import { pretendPhoto, takePhoto } from './camera';
 import { KeepAwake, phoneName, pretendLocation, Sounds, startCompass, watchLocation } from './device';
@@ -8,8 +11,6 @@ import {
   clockEnd, clockStart, closeness, debtPenaltyMs, endOf, everyone, pairUp, phaseOf, purse, replay, scoreOf, steadyPosition, stepMeter,
   teamAdvice, type Closeness, type Ending, type Game, type Person, type Phase, type Setup,
 } from './game';
-import type { Kind, World } from './challenges/logic';
-import { ChallengePanel, kindNames, type Saved } from './challenges/ui';
 import { distanceM } from './geo';
 import { CODE_LENGTH, isPartyCode, newPartyCode, showCode, tidyCode } from './net/crypto';
 import { parsePlaces, Room, type Fix, type Message, type Role } from './net/room';
@@ -516,23 +517,21 @@ const challenges = new ChallengePanel($('challenge'), $('map-cover'), {
   },
   earn: (label, amount) => { if (room && game) void room.send({ type: 'earn', game: game.id, label, amount, at: Date.now() }); },
   sound: (good) => (good ? sounds.play([659, 784, 1047], [150, 80, 250]) : sounds.play([330, 262], [400])),
-}, null, store.get<Kind[]>('deck') ?? []);
+}, store.get<string[]>('deck') ?? []);
 $('challenge').addEventListener('click', () => render());
 
 /** Runs or restores this runner's challenge, and shows the button to get one. */
 function drawChallenge(g: Game, now: number) {
-  if (!challenges.saved) {
-    const saved = store.get<Saved>('challenge');
-    if (saved?.game === g.id) challenges.saved = saved;
-  }
+  if (!challenges.busy) challenges.restore(store.get<Saved>('challenge'), g.id);
   challenges.update(map);
   const busy = challenges.busy;
-  const needs = challenges.needs();
+  const hidden = challenges.hidden();
+  const noMap = hidden.has('map');
   $('view-game').classList.toggle('in-challenge', busy);
-  $('view-game').classList.toggle('no-clock', needs.hideClock);
-  show('map-cover', needs.hide);
-  if (needs.hide && !$('map-cover').children.length) setText($('map-cover'), 'The map is hidden for this challenge');
-  else if (!needs.hide && $('map-cover').textContent) $('map-cover').textContent = '';
+  $('view-game').classList.toggle('no-clock', hidden.has('clock'));
+  show('map-cover', noMap);
+  if (noMap && !$('map-cover').children.length) setText($('map-cover'), 'The map is hidden for this challenge');
+  else if (!noMap && $('map-cover').textContent) $('map-cover').textContent = '';
 
   const wait = g.penaltyUntil - now;
   const partner = g.challenger && g.challenger.id !== me() && now - g.challenger.since < 25 * 60_000;
@@ -548,15 +547,14 @@ let askNote = '';
 
 $('ask').addEventListener('click', () => {
   if (!game || !playing() || !amRunner()) return;
-  const kind = $<HTMLSelectElement>('ask-kind').value as Kind | '';
-  const ok = challenges.request(game.id, kind || undefined);
+  const ok = challenges.request(game.id, $<HTMLSelectElement>('ask-kind').value || undefined);
   askNote = ok ? '' : world().at ? "That one can't be set up here." : "Waiting for a good GPS signal. You can't start a challenge underground.";
   render();
 });
 if (practice) {
   const pick = $<HTMLSelectElement>('ask-kind');
   pick.add(new Option('Random', ''));
-  for (const [kind, name] of kindNames) pick.add(new Option(name, kind));
+  for (const [id, { title }] of CHALLENGES) pick.add(new Option(title, id));
   pick.hidden = false;
 }
 
@@ -582,7 +580,7 @@ function drawFares() {
   } else if (!on && zoneLine) { zoneLine.remove(); zoneLine = null; }
 
   const from = network && myFix && amRunner() && playing() ? network.nearestStation(myFix, TRANSPORT.fareMapStationM) : null;
-  show('fares', from !== null && !challenges.needs().hide && !challenges.needs().hideMe);
+  show('fares', from !== null && !challenges.hidden().has('map') && !challenges.hidden().has('me'));
   for (const k of ['trains', 'buses'] as const) $(`show-${k}`).setAttribute('aria-pressed', String(layers[k]));
   if (from === null || (!layers.trains && !layers.buses)) {
     if (faresDrawn) { fareLayer.clearLayers(); fareLayer.remove(); faresDrawn = ''; }
@@ -708,7 +706,7 @@ function startMap() {
 /** Who should be on this phone's map right now. */
 function onMap(id: string): boolean {
   if (!lastFix(id)) return false;
-  if (id === me()) return !challenges.needs().hideMe || !playing();
+  if (id === me()) return !challenges.hidden().has('me') || !playing();
   if (!playing()) return people.has(id);
   if (!amRunner() && !amChaser()) return false; // arrived mid-game
   if (amRunner()) return game!.runners.includes(id);
@@ -1135,7 +1133,7 @@ function draw() {
     { phone: phoneLabel(), awake: awake.on, heading, relays, unsent: room?.unsent ?? 0 },
     now,
   ));
-  const secretTime = on && amRunner() && challenges.needs().hideClock;
+  const secretTime = on && amRunner() && challenges.hidden().has('clock');
   $('cover-clock').hidden = secretTime;
   setText($('cover-note'), secretTime ? '' : on ? `${at === 'head' ? 'Head start' : 'Time left'} ${timeText((at === 'head' ? clockStart(game!) : clockEnd(game!)) - now)}` : '');
 }
