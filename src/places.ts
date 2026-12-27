@@ -93,7 +93,7 @@ export const PLACES: readonly Place[] = [
  * building or was only noted roughly. These are estimates: change them after a visit.
  */
 const EDGE_M: Record<string, number> = {
-  'Royal Albert Hall': 45, Harrods: 60, 'Royal Courts of Justice': 60, 'Smithfield Market': 60, 'Brunswick Centre': 60,
+  'Royal Albert Hall': 45, Harrods: 75, 'Royal Courts of Justice': 60, 'Smithfield Market': 60, 'Brunswick Centre': 60,
   'The Shard': 40, 'The Gherkin': 40, 'BT Tower': 40, 'Royal Exchange': 40, 'Royal Festival Hall': 45, 'London Eye': 35,
   'Westminster Cathedral': 45, 'Madame Tussauds': 35, "Sadler's Wells Theatre": 40, 'The Old Vic': 30, 'Centre Point': 30,
   'Oxo Tower': 35, "Shakespeare's Globe": 35, 'Borough Market': 35, 'Leadenhall Market': 30, 'British Library, Euston Road': 45,

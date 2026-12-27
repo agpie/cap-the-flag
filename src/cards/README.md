@@ -34,7 +34,7 @@ export default card({
 | `lastsMs` | How long it works for. Leave it out if it happens at once, or lasts until something is done |
 | `needsStations` | Leaves the card out of games away from Zone 1. Not needed for traps |
 | `trap` | Traps only, and always needed. For example, `{ at: 'anywhere', radiusM: 50 }`. Use `at: 'station'` for one that can only be placed at stations. The radius can be 30 to 300 m. Add `manual: true` if the runner sets it off by hand |
-| `oneAtATime` | Any word, such as `'buses'`. Two cards with the same word can't work at the same time |
+| `onePerGame` | Any word, such as `'buses'`. Of all the cards with the same word, only one comes up in a game, and it can't be copied |
 | `choices` | Things the runner picks first, such as a station. Not for traps |
 | `setUp` | Works out anything the card must remember. Return `{ say: '...' }` to refuse, and the runner keeps the card |
 | `secret` | Keeps what `setUp` returned from the chasers' phones |

@@ -33,7 +33,7 @@ export interface Table {
   /** Where each group of chasers was last seen, or null. Never show this to the runner. */
   chaserTeams: (LatLng | null)[];
   /** The other cards in the runner's hand. */
-  hand: { key: string; id: string; title: string }[];
+  hand: { key: string; id: string; title: string; /** It only comes up once a game, so it can't be copied. */ once?: boolean }[];
   /** Draws a random card, and returns its id. */
   draw: () => string | null;
   /** What the runner picked from the card's `choices`, in order. */
@@ -85,8 +85,8 @@ export interface CardFile<Data> {
   trap?: { at: 'station' | 'anywhere'; radiusM: number; /** The runner sets it off, instead of a chaser walking in. */ manual?: boolean };
   /** Keeps working for the rest of the game. */
   forever?: boolean;
-  /** Only one card with the same word here can work at a time. */
-  oneAtATime?: string;
+  /** Only one card with the same word here comes up in a game, and it can't be copied. */
+  onePerGame?: string;
   /** Things the runner picks first, such as a station. */
   choices?: (table: Table) => { label: string; options: { label: string; value: string }[] }[];
   /** Works out anything the card needs to remember. Return `{ say }` to refuse, and the card is kept. */

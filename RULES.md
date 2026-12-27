@@ -33,7 +33,7 @@ These are starting values, and playtesting will change them. Numbers for individ
 | Time limit | 2 hours, starting after the head start |
 | Flags | 3 |
 | Exits | One more than the number of chasing pairs |
-| Distance between exits | At least 3 km, or as close to that as the map allows |
+| Distance between exits | At least 2.5 km, or as close to that as the map allows |
 | Exit safe zone | 100 m radius |
 | Capture distance | 25 m, or 50 m if GPS is unreliable |
 | Time to fill the capture meter | 15 seconds in total |
@@ -159,7 +159,7 @@ When the runner asks for a challenge, the app starts one at random straight away
 | Next move | See how far away the nearest chaser is, then predict how far they’ll be in 5 minutes, within 100 m or 10%. Decide within 5 minutes | 400 |
 | No man’s land | See the map for 10 seconds, then get at least 300 m from every station and 250 m from where you started in 15 minutes, with no map | 650 |
 | Warmer, colder | Get within 25 m of a hidden point 200 to 400 m away in 8 minutes, seeing only the distance | 350 |
-| Perfect loop | Walk a loop of about 500 m and finish within 40 m of your start, with no distance shown. Anything the GPS measures from 400 to 600 m counts | 500 |
+| Perfect loop | Walk a loop of about 500 m and finish within 40 m of your start, with no distance shown. Anything the GPS measures from 400 to 750 m counts | 500 |
 | Minefield | Cross 300 to 500 m in 15 minutes without stepping on a hidden mine, seeing only how many are nearby | 450 |
 | Midpoint | Stand within 200 m of the point equally far from three named places in 30 minutes, without seeing your location. It’s 750 m to 1.5 km away | 850 |
 | Hold your ground | Stay within 250 m of where you are for 10 minutes | 500 |
@@ -186,7 +186,7 @@ Some draws offer coins in return for a handicap. The runner can accept, and is p
 
 ## Curses, traps and power-ups
 
-The runner can buy a card at any time unless they are in debt or already hold the maximum. Curses, traps and power-ups are all in one deck and every card costs 400 coins. No card repeats until the deck runs out.
+The runner can buy a card at any time unless they are in debt or already hold the maximum. Curses, traps and power-ups are all in one deck and every card costs 400 coins. No card repeats until the deck runs out, and the bus curses never do.
 
 Chasers are told that a card was bought, but not which kind.
 
@@ -206,7 +206,7 @@ Curses affect every chaser. They can be played back to back or at the same time.
 | Local lines | Only train lines that go through the station nearest to them when it’s played, for 30 minutes. Buses are fine |
 | Dead zone | No map on trains or within 60 m of a station for 25 minutes |
 
-Blackout, Blur and Echo also hide the capture meter, but it still works. U-turn, Odd buses, Even buses and Local lines rely on trust. Odd buses and Even buses can’t be active at the same time.
+Blackout, Blur and Echo also hide the capture meter, but it still works. U-turn, Odd buses, Even buses and Local lines rely on trust. Only one of Odd buses and Even buses can come up in a game, and only once.
 
 ### Traps
 
