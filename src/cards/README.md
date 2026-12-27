@@ -1,9 +1,9 @@
 # Cards
 
-Each `.ts` file in these folders is one card. The folder is its deck: [`curses`](curses), [`traps`](traps) or [`power-ups`](power-ups). Nothing else lists them, so:
+Each `.ts` file in these folders is one card. The folder is its deck: [`curses`](curses), [`traps`](traps) or [`power-ups`](power-ups). The [`cursed`](cursed) folder is for handicaps, which are offered as challenges and pay the runner's `coins` when accepted. Nothing else lists them, so:
 
 - **To remove a card**, delete its file.
-- **To add one**, create a new file in the right folder. The name must be unique across all three.
+- **To add one**, create a new file in the right folder. The name must be unique across all of them.
 - **To move one to another deck**, move its file.
 
 The game picks up the change the next time the site is published. Every card in a deck costs the same, so prices are in `src/settings.ts`. If you've changed the decks, update the tables in [RULES.md](../../RULES.md) too.
@@ -30,9 +30,10 @@ export default card({
 | --- | --- |
 | `title` | The name players see. Always needed |
 | `effect` | What the runner reads before playing it. Always needed |
+| `forever` | Keeps working for the rest of the game |
 | `lastsMs` | How long it works for. Leave it out if it happens at once, or lasts until something is done |
 | `needsStations` | Leaves the card out of games away from Zone 1. Not needed for traps |
-| `trap` | Traps only, and always needed. For example, `{ at: 'anywhere', radiusM: 50 }`. Use `at: 'station'` for one that can only be placed at stations. The radius can be 30 to 300 m |
+| `trap` | Traps only, and always needed. For example, `{ at: 'anywhere', radiusM: 50 }`. Use `at: 'station'` for one that can only be placed at stations. The radius can be 30 to 300 m. Add `manual: true` if the runner sets it off by hand |
 | `choices` | Things the runner picks first, such as a station. Not for traps |
 | `setUp` | Works out anything the card must remember. Return `{ say: '...' }` to refuse, and the runner keeps the card |
 | `secret` | Keeps what `setUp` returned from the chasers' phones |
@@ -43,7 +44,7 @@ What it does to the chasers goes in `chasers`:
 | Part | What it does |
 | --- | --- |
 | `told` | What they read while it works. Always needed for a curse |
-| `hides` | `'map'`, `'meter'` or both |
+| `hides` | `'map'`, `'meter'` or both, or a function that returns them |
 | `turnsMapOver` | Turns their map upside down |
 | `sees` | Changes the runner's dot. It gets the real one and returns a list of dots to show |
 | `replacesDot` | Set this if `sees` ignores the real dot |
@@ -63,6 +64,11 @@ What it does for the runner goes in `runner`:
 | `trainDiscount` | Coins off the next train trip |
 | `emptiesMeter` | Empties the capture meter |
 | `movesFlag` | Moves a flag to the place `setUp` chose |
+| `paysInside` | Pays while a chaser is inside a trap that has gone off |
+| `dealsCards` | Throws away and adds the cards `setUp` chose |
+| `doublesNext` | Doubles the next challenge and its penalty |
+| `penaltyTimes`, `hidesMap`, `topFares`, `noTransport` | Handicaps |
+| `until` | What the runner must do to be free of it |
 
 A card can use any mix of these. One that needs something new, such as changing bus fares, needs a new part added to [`src/kit/card.ts`](../kit/card.ts) and to the game itself.
 

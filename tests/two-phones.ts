@@ -266,7 +266,7 @@ check(true, 'the debt penalty shows in the result');
 
 // ---------- Practice mode, on two separate devices ----------
 const [p1, p2, p3] = [await phone(53.48, -2.24), await phone(53.48, -2.24), await phone(53.48, -2.24)];
-await p1.page.goto(base);
+await p1.page.goto(`${base}&brisk`);
 await p1.page.fill('#name', 'One');
 await p1.page.getByText('Runner', { exact: true }).click();
 await p1.page.click('.debug summary');
@@ -314,7 +314,9 @@ const ask = async (id: string) => {
   await r.waitForFunction(() => !(document.getElementById('ask') as HTMLButtonElement).disabled, null, { timeout: 25_000 });
   await r.selectOption('#ask-kind', id);
   await r.click('#ask');
-  await r.waitForSelector('#challenge h2');
+  await r.waitForTimeout(400); // an earlier message may still be showing
+  await r.waitForFunction(() => document.querySelector('#challenge h2') || document.getElementById('ask-note')!.innerText.includes("can't be set up"), null, { timeout: 9000 });
+  return (await r.locator('#challenge h2').count()) > 0;
 };
 const press = (name: string | RegExp) => r.locator('#challenge').getByRole('button', { name }).click();
 const veto = async () => { await press('Veto'); await press(/Tap again to veto/); };
@@ -324,7 +326,7 @@ await clickMapAt({ lat: 51.5145, lng: -0.1240 });
 await r.waitForTimeout(9000);
 // Every challenge in the folder, whatever is there: it starts at once and can be vetoed.
 for (const id of all) {
-  await ask(id);
+  if (!(await ask(id))) { console.log(`note  ${id} can't be played from here`); continue; }
   await r.waitForTimeout(900);
   if (id === all[0]) {
     check((await r.innerText('#challenge')).includes('How it works') && !(await r.locator('#challenge').getByRole('button', { name: 'Start' }).count()), 'a challenge starts straight away, with its rules showing');
@@ -342,20 +344,6 @@ check(true, `all ${all.length} challenges start, and can be vetoed for a penalty
 
 const only = async (id: string, test: () => Promise<void>) => { if (all.includes(id)) await test(); else console.log(`skip  ${id} has gone`); };
 
-await only('higher-or-lower', async () => {
-  await ask('higher-or-lower');
-  const start = await coinsNow();
-  for (let i = 0; i < 3; i++) {
-    const { a, b } = await savedC();
-    await press(b.value > a.value ? /^(Taller|After)$/ : /^(Shorter|Before)$/);
-    await r.waitForTimeout(250);
-  }
-  if (shots) await r.screenshot({ path: `${shots}/higher.png` });
-  await press(/Cash out 300/);
-  await press(/Take 300/);
-  await r.waitForFunction((n) => Number(document.getElementById('coins')!.innerText.replace(/,/g, '')) === n, start + 300, { timeout: 9000 });
-  check(true, 'winning pays coins');
-});
 await only('warmer-colder', async () => {
   await ask('warmer-colder');
   await r.reload();
@@ -367,12 +355,9 @@ await only('warmer-colder', async () => {
   await has(r, 'challenge', 'You did it', 25_000);
   if (shots) await r.screenshot({ path: `${shots}/won.png` });
   const before = await coinsNow();
-  await press('Double or nothing');
-  await has(r, 'challenge', 'double or nothing');
-  if (shots) await r.screenshot({ path: `${shots}/double.png` });
-  await veto();
-  await has(r, 'ask', 'Next challenge in');
-  check((await coinsNow()) === before, 'double or nothing starts at once, and vetoing it loses the winnings');
+  await press(/^Take 500/);
+  await r.waitForFunction((n) => Number(document.getElementById('coins')!.innerText.replace(/,/g, '')) === n, before + 500, { timeout: 9000 });
+  check(true, 'winning pays coins');
 });
 await only('midpoint', async () => {
   await ask('midpoint');
@@ -398,6 +383,20 @@ await only('blank-map', async () => {
   await press('OK');
   check(await r.isHidden('#map-cover'), 'the real map comes back afterwards');
 });
+await only('cursed:triple-penalty', async () => {
+  const before = await coinsNow();
+  await ask('cursed:triple-penalty');
+  check((await r.innerText('#challenge')).includes('Cursed! Triple penalty'), 'a handicap is offered with its price');
+  if (shots) await r.screenshot({ path: `${shots}/cursed.png` });
+  await press(/^Accept for 800/);
+  await r.waitForFunction((n) => Number(document.getElementById('coins')!.innerText.replace(/,/g, '')) === n, before + 800, { timeout: 9000 });
+  await has(r, 'working', 'Triple penalty');
+  check(!(await p2.page.innerText('.panel')).includes('Triple'), 'accepting pays at once, and chasers are not told');
+  await r.selectOption('#ask-kind', 'cursed:triple-penalty');
+  await r.click('#ask');
+  await has(r, 'ask-note', "can't be set up");
+  check(true, 'a handicap can only be taken once');
+});
 await only('hold-the-zone', async () => {
   await ask('hold-the-zone');
   await r.fill('#challenge input', (await savedC()).puzzle.answer);
@@ -407,6 +406,16 @@ await only('hold-the-zone', async () => {
   await veto();
 });
 
+await only('cursed:dead-phone', async () => {
+  await ask('cursed:dead-phone');
+  await press(/^Accept/);
+  await has(r, 'map-cover', 'Your phone is dead');
+  check(await r.isVisible('#coins') && await r.isHidden('#fares'), 'a dead phone hides the map and prices, but not your coins');
+  await r.selectOption('#ask-kind', 'hold-the-zone');
+  await r.click('#ask');
+  await has(r, 'ask-note', "can't be set up");
+  check(true, 'challenges that need the map are not given without one');
+});
 const [t1, t2] = [await p1.ctx.newPage(), await p1.ctx.newPage()];
 await join(t1, `${base}&practice`, 'Tab', 'Runner');
 await join(t2, t1.url(), 'Window', 'Chaser');

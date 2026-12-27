@@ -24,19 +24,21 @@ export interface CardHost {
   place(held: Held | null): void;
   /** Plays a card. Returns a message if it couldn't. */
   use(held: Held, chosen: string[]): string | null;
-  table(chosen: string[]): Table;
+  table(chosen: string[], held: Held): Table;
   practice: boolean;
 }
 
 const make = (tag: string, words = '', cls = '') => Object.assign(document.createElement(tag), { textContent: words, className: cls });
 
 /** Where a trap goes, and how close is too close. */
-export const trapKind = ({ at, radiusM }: NonNullable<CardFile<unknown>['trap']>) => (at === 'station'
+export const trapKind = ({ at, radiusM, manual }: NonNullable<CardFile<unknown>['trap']>) => (manual
+  ? `Goes anywhere: set it off from its pin when you think a chaser is within ${radiusM} m.`
+  : at === 'station'
   ? `Station trap: goes off when a chaser walks in or out of the station. Its circle is ${radiusM} m.`
   : `Goes anywhere: set off when a chaser comes within ${radiusM} m, on foot or by bus.`);
 
 /** Asks for a second tap, because cards cost coins and can't be taken back. */
-function twice(label: string, question: string, act: () => void, cls = '') {
+export function twice(label: string, question: string, act: () => void, cls = '') {
   const b = make('button', label, cls) as HTMLButtonElement;
   b.type = 'button';
   let sure = 0;
@@ -105,7 +107,7 @@ export class CardPanel {
     if (file.trap) box.append(make('p', trapKind(file.trap), 'small'));
     const reason = this.blocked(c, h, set);
     if (reason) { box.append(make('p', reason, 'small')); return box; }
-    const picks = safely(c.id, [], () => file.choices?.(this.host.table([])) ?? []).map(({ label, options }) => {
+    const picks = safely(c.id, [], () => file.choices?.(this.host.table([], c)) ?? []).map(({ label, options }) => {
       const wrap = make('label', `${label} `);
       const select = make('select') as HTMLSelectElement;
       options.forEach((o) => select.add(new Option(o.label, o.value)));

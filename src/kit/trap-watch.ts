@@ -4,7 +4,7 @@ import type { Place } from '../places';
 import { TRAPS } from '../settings';
 import type { Mode } from './travel-mode';
 
-export interface SetTrap { key: string; place: Place; at: 'station' | 'anywhere'; radiusM: number; setAt: number }
+export interface SetTrap { key: string; place: Place; at: 'station' | 'anywhere'; radiusM: number; setAt: number; manual?: boolean; firedAt?: number | null }
 
 export class TrapWatch {
   private last: (LatLng & { at: number }) | null = null;
@@ -45,6 +45,12 @@ export class TrapWatch {
     const { lat, lng, at } = this.last;
     const here = { lat, lng };
     const away = distanceM(here, place);
+
+    if (trap.manual) {
+      // The runner decides when. It only works if someone is inside at that moment.
+      const armed = trap.setAt + (this.practice ? TRAPS.practiceArmMs : TRAPS.armMs);
+      return trap.firedAt && trap.firedAt >= armed && !lost && away <= radiusM && now - trap.firedAt < TRAPS.answerMs ? here : null;
+    }
 
     if (away > (station && !this.practice ? Math.min(TRAPS.besideM, radiusM) : radiusM)) this.inside.delete(trap.key);
     else if (!this.inside.has(trap.key)) this.inside.set(trap.key, at);

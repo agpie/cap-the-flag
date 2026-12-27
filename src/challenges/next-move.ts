@@ -1,0 +1,59 @@
+import { challenge, distanceM, MINUTE, SECOND, type Run, type World } from '../kit/challenge';
+
+const AHEAD_MS = 3 * MINUTE;
+/** The guess must be this close, or within this share of the real distance if that's more. */
+const WITHIN_M = 150;
+const WITHIN_SHARE = 0.2;
+const FRESH_MS = 45 * SECOND;
+
+interface State { away: number; guess: number | null; dueAt: number; real: number | null }
+
+const nearest = (world: World) => {
+  const seen = world.chasers.filter((c) => world.now - c.at < FRESH_MS);
+  return world.at && seen.length ? Math.min(...seen.map((c) => distanceM(c, world.at!))) : null;
+};
+const show = (m: number) => (m < 1000 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toFixed(1)} km`);
+
+export function predict({ state, now }: Run<State>, metres: number) {
+  if (!(metres >= 0 && metres < 20_000)) return { say: 'Type a distance in metres.' };
+  state.guess = metres;
+  state.dueAt = now + AHEAD_MS;
+}
+
+export default challenge<State>({
+  title: 'Next move',
+  rules: `You'll see how far away the nearest chaser is now. Predict how far they'll be in ${AHEAD_MS / MINUTE} minutes, within ${WITHIN_M} m or ${WITHIN_SHARE * 100}%. You can move as much as you like.`,
+  reward: 400,
+  limitMs: 10 * MINUTE,
+
+  setUp(world) {
+    const away = nearest(world);
+    return away === null ? null : { away, guess: null, dueAt: 0, real: null };
+  },
+
+  tick({ state, now, world }) {
+    if (state.guess === null || now < state.dueAt) return null;
+    // If they are underground when time is up, wait until they can be seen.
+    const real = nearest(world);
+    if (real === null) return null;
+    state.real = real;
+    return Math.abs(real - state.guess) <= Math.max(WITHIN_M, real * WITHIN_SHARE) ? 'won' : 'lost';
+  },
+  // Nobody could see the chasers in time, which isn't the player's fault.
+  timeUp: ({ state }) => (state.guess === null ? 'lost' : 'won'),
+
+  screen(screen, run) {
+    const { state } = run;
+    if (state.guess === null) {
+      screen.text('The nearest chaser is this far away:');
+      screen.big(show(state.away));
+      screen.text(`How many metres away will they be in ${AHEAD_MS / MINUTE} minutes?`);
+      screen.answer({ numeric: true, submit: (typed) => predict(run, Number(typed.replace(/[^\d.]/g, '') || NaN)) });
+    } else {
+      screen.text(`You said ${show(state.guess)}.`);
+      screen.big(() => (run.now < state.dueAt ? `${Math.ceil((state.dueAt - run.now) / SECOND)} seconds to go` : 'Waiting for their location…'));
+    }
+  },
+
+  story: ({ state }) => (state.guess === null || state.real === null ? '' : `You said ${show(state.guess)}, and they were ${show(state.real)} away.`),
+});

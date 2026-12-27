@@ -3,7 +3,6 @@ import { bearingDeg, challenge, closeEnough, distanceM, MINUTE, somewhere, trave
 const NEAR_M = 330;
 const FAR_M = 470;
 const MINES = 9;
-const HARD_MINES = 14;
 const BLAST_M = 15;
 const SENSE_M = 60;
 const ARRIVE_M = 25;
@@ -12,17 +11,17 @@ interface State { target: Place; arriveM: number; mines: LatLng[]; near: number;
 
 export default challenge<State>({
   title: 'Minefield',
-  rules: (hard) => `Cross to the marked spot without stepping on one of ${hard ? HARD_MINES : MINES} hidden mines. You'll only be told how many are within ${SENSE_M} m.`,
+  rules: `Cross to the marked spot without stepping on one of ${MINES} hidden mines. You'll only be told how many are within ${SENSE_M} m.`,
   reward: 500,
   limitMs: 9 * MINUTE,
 
-  setUp(world, hard) {
+  setUp(world) {
     const { at, random } = world;
     const target = somewhere(world, NEAR_M, FAR_M);
     const far = distanceM(at, target);
     const heading = bearingDeg(at, target);
     const mines: LatLng[] = [];
-    for (let i = 0; i < 4_000 && mines.length < (hard ? HARD_MINES : MINES); i++) {
+    for (let i = 0; i < 4_000 && mines.length < MINES; i++) {
       const m = travel(travel(at, heading, random() * far), heading + 90, (random() - 0.5) * far * 0.9);
       if (distanceM(m, at) > 70 && distanceM(m, target) > 55 && mines.every((o) => distanceM(o, m) > 55)) mines.push(m);
     }

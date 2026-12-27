@@ -22,7 +22,7 @@ export function answer(run: Run<State>, typed: string) {
 
 export default challenge<State>({
   title: 'Hold the zone',
-  rules: () => `Stay within ${ZONE_M} m of here and solve puzzles for ${PER_PUZZLE} coins each. They get harder. Leave whenever you dare, but you need at least ${LEAST}.`,
+  rules: `Stay within ${ZONE_M} m of here and solve puzzles for ${PER_PUZZLE} coins each. They get harder. Leave whenever you dare, but you need at least ${LEAST}.`,
   upTo: MOST * PER_PUZZLE,
   limitMs: 8 * MINUTE,
 

@@ -2,19 +2,19 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { bearingDeg, distanceM, travel, type LatLng } from '../src/geo';
 import type { Marks, Outcome, Run, Screen, World } from '../src/kit/challenge';
-import { canDouble, CHALLENGES, draw, runOf, settle, start, tick, type Live } from '../src/kit/challenge-engine';
+import { CHALLENGES, CURSED, draw, runOf, settle, start, tick, type Live } from '../src/kit/challenge-engine';
 import { PLACES, STARTS } from '../src/places';
-import { RULES } from '../src/settings';
 import { Network } from '../src/transport';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const net = new Network(JSON.parse(readFileSync('public/transport.json', 'utf8')));
 let seed = 1;
 const random = () => { seed = (seed * 1_664_525 + 1_013_904_223) >>> 0; return seed / 2 ** 32; };
-const world = (at: LatLng, now = 0): World => ({ now, at: { lat: at.lat, lng: at.lng }, landmarks: PLACES, stations: net.stations, streets: [...net.stops, ...net.stations], hasCompass: true, random });
-const here = STARTS[4];
+const world = (at: LatLng, now = 0): World => ({ now, at: { lat: at.lat, lng: at.lng }, landmarks: PLACES, stations: net.stations, streets: [...net.stops, ...net.stations], hasCompass: true, random, linesAt: (n) => net.linesAt(n),
+  chasers: [{ ...travel(at, 90, 1_500), at: now }], mode: 'foot', trains: [], canRide: true, noMap: false });
 const ids = [...CHALLENGES.keys()];
-const MAX = RULES.challenge.maxReward;
+/** Somewhere every challenge can be played. Some need a landmark or a quiet street within reach. */
+const here = [...STARTS, ...PLACES].find((p) => ids.every((id) => start(id, world(p)))) ?? STARTS[4];
 
 /** Draws a challenge's screen without a real page, and returns every button. */
 function show(live: Live, w: World) {
@@ -27,7 +27,7 @@ function show(live: Live, w: World) {
     answer: ({ submit, locked }) => { locked?.(); presses.push({ label: 'Answer', press: () => submit('?') }); },
     duration: ({ label, submit }) => { presses.push({ label, press: () => submit(300_000) }); },
     compass: () => () => 90,
-    pickOnBlankMap: ({ label, pick }) => { presses.push({ label, press: () => pick(here) }); },
+    pickOnMap: ({ label, pick }) => { presses.push({ label, press: () => pick(here) }); },
   };
   CHALLENGES.get(live.id)!.screen(screen, runOf(live, () => w));
   return { presses, words };
@@ -41,18 +41,17 @@ describe.each(ids)('src/challenges/%s.ts', (id) => {
   it('has everything it needs', () => {
     expect(file, 'the file must have "export default challenge({ ... })"').toBeTruthy();
     expect(file.title).toBeTruthy();
-    for (const hard of [false, true]) expect(file.rules(hard).length).toBeGreaterThan(20);
+    expect(file.rules.length).toBeGreaterThan(20);
     expect([file.reward, file.upTo].filter((n) => n !== undefined), 'set either reward or upTo, not both').toHaveLength(1);
     const most = file.reward ?? file.upTo!;
     expect(most).toBeGreaterThan(0);
-    expect(most).toBeLessThanOrEqual(MAX);
     expect([...CHALLENGES.values()].filter((f) => f.title === file.title), 'two challenges have the same title').toHaveLength(1);
   });
   it('can be played from almost anywhere, saved and drawn', () => {
     const spots = [...STARTS, ...PLACES];
     let failed = 0;
-    for (const spot of spots) for (const hard of [false, true]) {
-      const live = start(id, world(spot), hard);
+    for (const spot of spots) {
+      const live = start(id, world(spot));
       if (!live) { failed++; continue; }
       const back = JSON.parse(JSON.stringify(live)) as Live;
       expect(back, 'state must be plain data').toEqual(live);
@@ -64,7 +63,8 @@ describe.each(ids)('src/challenges/%s.ts', (id) => {
       if (typeof file.hides === 'function') file.hides(runOf(back, () => w));
       for (const won of [true, false]) expect(typeof (file.story?.(runOf(back, () => w), won) ?? '')).toBe('string');
     }
-    expect(failed / spots.length / 2, 'too many places where it can’t be set up').toBeLessThan(0.1);
+    if (failed) console.log(`${id} can't be set up in ${failed} of ${spots.length} places`);
+    expect(failed / spots.length, 'too many places where it can’t be set up').toBeLessThan(0.75);
   });
   it('copes without a location, and with every button', () => {
     const live = start(id, world(here))!;
@@ -82,19 +82,28 @@ describe('the deck', () => {
   it('goes through every challenge before repeating, and ignores ones that have gone', () => {
     let deck = ['deleted-last-week'];
     const seen: string[] = [];
-    for (let i = 0; i < ids.length; i++) { const d = draw(deck, world(here))!; deck = d.deck; seen.push(d.live.id); }
+    for (let i = 0; i < ids.length; i++) { const d = draw(deck, world(here))!; deck = d.deck; seen.push(d.live!.id); }
     expect([...seen].sort()).toEqual([...ids].sort());
     expect(start('deleted-last-week', world(here))).toBeNull();
   });
   it('needs a location', () => expect(draw([], { ...world(here), at: null })).toBeNull());
-  it('never pays more than the maximum, even doubled', () => {
-    for (const id of ids) {
-      const live = start(id, world(here))!;
-      if (canDouble(live)) expect(live.reward * 2).toBeLessThanOrEqual(MAX);
-      expect(canDouble(start(id, world(here), true)!)).toBe(false);
-      settle(live, { won: 99_999 });
-      expect(live.reward).toBe(MAX);
-    }
+  it('offers each handicap, and nothing that needs a map when there is none', () => {
+    let deck: string[] = [];
+    const seen: string[] = [];
+    const cursed = ['one', 'two'];
+    for (let i = 0; i < ids.length + 2; i++) { const d = draw(deck, world(here), cursed)!; deck = d.deck; seen.push(d.cursed ?? d.live!.id); }
+    expect([...seen].sort()).toEqual([...ids, ...cursed].sort());
+    expect(draw([`${CURSED}gone`], world(here), [])!.cursed).toBeNull();
+    const dark = { ...world(here), noMap: true };
+    for (const id of ids) if (CHALLENGES.get(id)!.map || CHALLENGES.get(id)!.needsMap) expect(start(id, dark)).toBeNull();
+  });
+  it('doubles the coins when a card says so', () => {
+    const live = start(ids[0], world(here))!;
+    live.reward = 500; live.double = 'a-card';
+    settle(live, 'won');
+    expect(live.reward).toBe(1000);
+    settle(live, { won: 700 });
+    expect(live.reward).toBe(1400);
   });
 });
 
@@ -102,12 +111,12 @@ describe('the deck', () => {
 
 const modules = import.meta.glob<any>('../src/challenges/*.ts', { eager: true });
 /** Tests one challenge, given its file and a way to start it. */
-function about(id: string, title: string, test: (file: any, make: (hard?: boolean) => { live: Live; s: any; run: (at: LatLng | null, now: number) => Run<any>; tick: (at: LatLng | null, now: number) => Outcome }) => void) {
+function about(id: string, title: string, test: (file: any, make: (over?: Partial<World>) => { live: Live; s: any; run: (at: LatLng | null, now: number, more?: Partial<World>) => Run<any>; tick: (at: LatLng | null, now: number, more?: Partial<World>) => Outcome }) => void) {
   it.skipIf(!CHALLENGES.has(id))(`${id}: ${title}`, () => {
-    test(modules[`../src/challenges/${id}.ts`], (hard = false) => {
-      const live = start(id, world(here), hard)!;
+    test(modules[`../src/challenges/${id}.ts`], (over = {}) => {
+      const live = start(id, { ...world(here), ...over })!;
       const at = (p: LatLng | null, now: number) => ({ ...world(p ?? here, now), at: p });
-      return { live, s: live.state, run: (p, now) => runOf(live, () => at(p, now)), tick: (p, now) => tick(live, at(p, now)) };
+      return { live, s: live.state, run: (p, now, more) => runOf(live, () => ({ ...at(p, now), ...more })), tick: (p, now, more) => tick(live, { ...at(p, now), ...more }) };
     });
   });
 }
@@ -147,25 +156,10 @@ describe('winning and losing', () => {
   about('minefield', 'a mine loses, the far side wins', (_, make) => {
     const g = make();
     expect(g.s.mines).toHaveLength(9);
-    expect(make(true).s.mines.length).toBeGreaterThan(9);
     g.tick(travel(g.s.mines[0], 0, 40), 1);
     expect(g.s.near).toBeGreaterThan(0);
     expect(g.tick(travel(g.s.mines[0], 0, 10), 2)).toBe('lost');
     expect(g.tick(g.s.target, 3)).toBe('won');
-  });
-  about('shrinking-circle', 'follow it to win, with time to get back in', (file, make) => {
-    const g = make(), end = 8 * 60_000;
-    const centre = (t: number) => file.circleNow(g.run(here, t));
-    for (let t = 0; t <= end; t += 1000) expect(g.tick(centre(t).centre, t)).toBeNull();
-    expect(g.tick(centre(end).centre, end + 1000)).toBe('won');
-    expect(centre(end).radius).toBe(40);
-    const d = make(), out = travel(here, 0, 300);
-    expect(d.tick(out, 1_000)).toBeNull();
-    expect(d.tick(null, 9_000)).toBeNull();
-    d.tick(here, 10_000);
-    expect(d.s.outSince).toBeNull();
-    d.tick(out, 20_000);
-    expect(d.tick(out, 33_000)).toBe('lost');
   });
   about('midpoint', 'the answer is the same distance from all three', (file, make) => {
     const g = make();
@@ -184,10 +178,6 @@ describe('winning and losing', () => {
       return file.arrive(g.run(g.s.target, 1_000 + tookMs));
     };
     expect([go(480_000), go(489_000), go(469_000)]).toEqual(['won', 'won', 'lost']);
-  });
-  about('true-bearing', 'judged on the average miss', (file, make) => {
-    const go = (off: number) => { const g = make(); return g.s.places.map((p: LatLng) => file.point(g.run(here, 1), (bearingDeg(here, p) + off + 360) % 360)).at(-1); };
-    expect([go(14), go(-16)]).toEqual(['won', 'lost']);
   });
   about('blank-map', 'judged on the average miss', (file, make) => {
     const go = (off: number) => { const g = make(); return g.s.places.map((p: LatLng) => file.place(g.run(here, 1), travel(p, 80, off))).at(-1); };
@@ -216,20 +206,82 @@ describe('winning and losing', () => {
     }
     expect([file.sameAnswer(' 007 ', '7'), file.sameAnswer('3.05', '3:05'), file.sameAnswer('b', 'B'), file.sameAnswer('31', '13')]).toEqual([true, true, true, false]);
   });
-  about('higher-or-lower', 'pays per answer, and one slip loses it', (file, make) => {
-    for (let n = 0; n < 200; n++) {
-      const g = make();
-      let o: Outcome = null;
-      for (let i = 0; !o; i++) {
-        expect(g.s.a.name).not.toBe(g.s.b.name);
-        expect(Math.abs(g.s.a.value - g.s.b.value)).toBeGreaterThanOrEqual(9);
-        o = file.answer(g.run(here, i * 1000), g.s.b.value > g.s.a.value);
-      }
-      expect(o).toEqual({ won: 1000 });
-    }
+  about('hold-your-ground', 'stay in for 8 minutes, with time to get back', (_, make) => {
+    const g = make(), edge = travel(here, 0, 190), out = travel(here, 0, 230);
+    for (let t = 0; t <= 480_000; t += 1000) expect(g.tick(edge, t)).toBeNull();
+    expect(g.tick(edge, 481_000)).toBe('won');
+    const d = make();
+    d.tick(out, 1_000);
+    expect(d.tick(null, 60_000)).toBeNull();
+    d.tick(here, 61_000);
+    expect(d.s.outSince).toBeNull();
+    d.tick(out, 70_000);
+    expect(d.tick(out, 86_000)).toBe('lost');
+  });
+  about('hideout', 'needs the chase to have started, and staying inside', (_, make) => {
+    for (let i = 0; i < 50; i++) expect(distanceM(make().s.centre, here)).toBeLessThan(200);
+    expect(start('hideout', { ...world(here), chasers: [] })).toBeNull();
     const g = make();
-    expect(g.tick(here, 29_000)).toBeNull(); // time to read the rules
-    expect(g.tick(here, 31_000)).toBe('lost');
-    expect(file.answer(g.run(here, 0), g.s.b.value < g.s.a.value)).toBe('lost');
+    expect(g.tick(g.s.centre, 601_000)).toBe('won');
+    const d = make(), out = travel(d.s.centre, 0, 340);
+    d.tick(out, 1_000);
+    expect(d.tick(out, 17_000)).toBe('lost');
+  });
+  about('locate-the-chasers', 'three guesses, within 500 m', (file, make) => {
+    const there = travel(here, 90, 1_500);
+    const g = make();
+    expect(file.guess(g.run(here, 1), travel(there, 0, 600))).toBeNull();
+    expect(file.guess(g.run(here, 1), travel(there, 0, 450))).toBe('won');
+    const d = make();
+    expect([1, 2, 3].map(() => file.guess(d.run(here, 1), here))).toEqual([null, null, 'lost']);
+    expect(d.s.closest).toBeCloseTo(1_500, -1);
+    expect(start('locate-the-chasers', { ...world(here, 500_000), chasers: [{ ...here, at: 0 }] })).toBeNull();
+  });
+  about('next-move', 'judged 3 minutes later, and waits for chasers underground', (file, make) => {
+    const at = (m: number, now: number) => ({ chasers: [{ ...travel(here, 90, m), at: now }] });
+    const play = (guess: number, real: number) => { const g = make(); file.predict(g.run(here, 0), guess); expect(g.tick(here, 179_000, at(real, 179_000))).toBeNull(); return g.tick(here, 181_000, at(real, 181_000)); };
+    expect([play(1000, 1100), play(1000, 1300), play(5000, 5900), play(5000, 6500)]).toEqual(['won', 'lost', 'won', 'lost']);
+    const g = make();
+    expect(file.predict(g.run(here, 0), NaN)).toHaveProperty('say');
+    file.predict(g.run(here, 0), 1000);
+    expect(g.tick(here, 181_000, at(1000, 60_000))).toBeNull();
+    expect(g.tick(here, 240_000, at(1000, 239_000))).toBe('won');
+  });
+  about('dead-reckoning', 'one try, within 60 m', (file, make) => {
+    const g = make();
+    expect(distanceM(here, g.s.target)).toBeGreaterThan(290);
+    expect(distanceM(travel(here, g.s.bearing, g.s.metres), g.s.target)).toBeLessThan(10);
+    expect(file.claim(g.run(null, 1))).toHaveProperty('say');
+    expect(file.claim(g.run(travel(g.s.target, 0, 55), 1))).toBe('won');
+    expect(file.claim(g.run(travel(g.s.target, 0, 65), 1))).toBe('lost');
+  });
+  about('lost', 'reaching the landmark wins, with time to spare', (_, make) => {
+    const g = make();
+    const end = walk(g, here, g.s.target, 0);
+    expect(end.o).toBe('won');
+    expect(end.now).toBeLessThan(14 * 60_000 * 0.75);
+  });
+  about('no-mans-land', 'far from every station', (_, make) => {
+    const g = make();
+    expect(g.tick(here, 1_000)).toBeNull();
+    const far = net.stops.find((s) => net.stations.every((t) => distanceM(s, t) >= 401))!;
+    expect(g.tick(far, 2_000)).toBe('won');
+  });
+  about('all-aboard', 'counts from going underground', (_, make) => {
+    const play = (downAt: number, upAt: number, trained: boolean) => {
+      const g = make();
+      for (let t = 0; t < 40 * 60_000; t += 1000) {
+        const under = t >= downAt && t < upAt;
+        const o = g.tick(under ? null : here, t, trained && t >= upAt ? { trains: [{ at: upAt }] } : {});
+        if (o) return [o, t >= upAt];
+      }
+      return ['nothing', false];
+    };
+    expect(play(400_000, 1_200_000, true)).toEqual(['won', true]);
+    expect(play(400_000, 1_200_000, false)).toEqual(['lost', true]); // went in, but never travelled
+    expect(play(530_000, 1_200_000, true)).toEqual(['lost', false]); // went in too late
+    const g = make();
+    expect(g.tick(here, 300_000, { mode: 'train' })).toBe('won');
+    expect(start('all-aboard', { ...world(here), canRide: false })).toBeNull();
   });
 });

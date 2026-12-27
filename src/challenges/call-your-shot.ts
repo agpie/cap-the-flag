@@ -4,7 +4,6 @@ const NEAR_M = 500;
 const FAR_M = 800;
 const ARRIVE_M = 40;
 const WITHIN_MS = 10 * SECOND;
-const HARD_WITHIN_MS = 5 * SECOND;
 
 interface State { target: Place; guessMs: number | null; leftAt: number; tookMs: number | null }
 
@@ -13,15 +12,15 @@ export function setOff({ state, now }: Run<State>, guessMs: number) {
   state.guessMs = guessMs;
   state.leftAt = now;
 }
-export function arrive({ state, hard, at, now }: Run<State>) {
+export function arrive({ state, at, now }: Run<State>) {
   if (state.guessMs === null || !at || distanceM(at, state.target) > ARRIVE_M) return { say: `You're not within ${ARRIVE_M} m yet.` };
   state.tookMs = now - state.leftAt;
-  return Math.abs(state.tookMs - state.guessMs) <= (hard ? HARD_WITHIN_MS : WITHIN_MS) ? 'won' as const : 'lost' as const;
+  return Math.abs(state.tookMs - state.guessMs) <= WITHIN_MS ? 'won' as const : 'lost' as const;
 }
 
 export default challenge<State>({
   title: 'Call your shot',
-  rules: (hard) => `Predict how long it will take you to walk somewhere, then arrive within ${(hard ? HARD_WITHIN_MS : WITHIN_MS) / SECOND} seconds of your guess. No looking at a clock.`,
+  rules: `Predict how long it will take you to walk somewhere, then arrive within ${WITHIN_MS / SECOND} seconds of your guess. No looking at a clock.`,
   reward: 400,
   limitMs: 25 * MINUTE,
   hides: ({ state }) => (state.guessMs === null ? [] : ['clock']),

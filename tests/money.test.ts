@@ -177,3 +177,12 @@ describe('coins', () => {
     expect(purse(play(trip('a', 1300, 1), stray(2))).coins).toBe(-300);
   });
 });
+
+describe('the highest rate', () => {
+  it('charges 80 a minute on every line, and names the lines at a station', () => {
+    const net = new Network(JSON.parse(readFileSync('public/transport.json', 'utf8')));
+    const [normal, top] = [net.faresFrom(0), net.faresFrom(0, true)];
+    normal.forEach((f, i) => { if (f && top[i]) { expect(top[i]!.cost).toBeGreaterThanOrEqual(f.cost); expect(top[i]!.cost).toBe(Math.round(top[i]!.minutes * 80)); } });
+    expect(net.linesAt('Nowhere')).toEqual([]);
+  });
+});

@@ -4,6 +4,7 @@
  */
 import { bearingDeg, distanceM, travel, type LatLng } from '../geo';
 import type { Place } from '../places';
+import type { CardFile } from './card';
 
 export { bearingDeg, distanceM, travel, type LatLng, type Place };
 export const SECOND = 1_000;
@@ -20,6 +21,18 @@ export interface World {
   /** Points known to be on a public street, such as bus stops. Empty outside London. */
   streets: readonly Place[];
   hasCompass: boolean;
+  /** The names of the train lines through a station. */
+  linesAt: (station: string) => string[];
+  /** Where each chaser was last seen. Never show this to the runner directly. Empty during the head start, and on a chaser's phone. */
+  chasers: readonly { lat: number; lng: number; at: number }[];
+  /** How this player is getting about, as far as their phone can tell. */
+  mode: 'foot' | 'bus' | 'train';
+  /** Train trips this player has finished, and when. */
+  trains: readonly { at: number }[];
+  /** False in debt, during a penalty, or when a card forbids it. */
+  canRide: boolean;
+  /** True while something other than this challenge hides the player's map. */
+  noMap: boolean;
   random: () => number;
 }
 /** The world while setting up, when the position is always known. */
@@ -33,8 +46,6 @@ export type Result = Outcome | { say: string } | void;
 export interface Run<State> {
   /** This challenge's own data. Change it freely: it is saved for you. */
   state: State;
-  /** True for the double or nothing version. */
-  hard: boolean;
   /** When it started, in milliseconds like the rest of these times. */
   startedAt: number;
   /** These four are always up to date, so read them when you need them. */
@@ -58,8 +69,8 @@ export interface Screen {
   duration(options: { label: string; submit: (ms: number) => Result }): void;
   /** A compass dial. Returns the way the phone points, in degrees, or null. */
   compass(): () => number | null;
-  /** Covers the main map with one that has no names, and lets the player pick a spot. */
-  pickOnBlankMap(options: { label: string; marked: LatLng[]; pick: (spot: LatLng) => Result }): void;
+  /** Covers the main map with a separate one, and lets the player pick a spot. `blank` takes the names off. */
+  pickOnMap(options: { blank?: boolean; label: string; marked: LatLng[]; pick: (spot: LatLng) => Result }): void;
 }
 
 export interface Marks {
@@ -71,15 +82,17 @@ export type Hide = 'map' | 'me' | 'clock';
 
 export interface ChallengeFile<State> {
   title: string;
-  /** Shown while playing. `hard` is the double or nothing version. */
-  rules: (hard: boolean) => string;
-  /** Coins for winning. These challenges can be doubled. */
+  /** Shown while playing. */
+  rules: string;
+  /** Coins for winning. */
   reward?: number;
   /** Use this instead of `reward` if the coins build up. Win by returning `{ won: coins }`. */
   upTo?: number;
   limitMs?: number;
+  /** Set this if it can't be played while the player's map is hidden. Assumed if it uses `map`. */
+  needsMap?: boolean;
   /** Chooses this game's targets. Return null if it can't be played here. State must be plain data. */
-  setUp: (world: Here, hard: boolean) => State | null;
+  setUp: (world: Here) => State | null;
   /** The screen. It is built again after every button press. */
   screen: (screen: Screen, run: Run<State>) => void;
   /** Runs every second. */
@@ -90,6 +103,11 @@ export interface ChallengeFile<State> {
   map?: (marks: Marks, run: Run<State>) => void;
   /** Things to keep from the player. */
   hides?: Hide[] | ((run: Run<State>) => Hide[]);
+  /**
+   * What the chasers see while this is being played, written like the `chasers` part of a card.
+   * `card.data` is the challenge's state as it began.
+   */
+  chasers?: CardFile<State>['chasers'];
   /** How it went, with any answers. Return '' for nothing special. */
   story?: (run: Run<State>, won: boolean) => string;
 }
@@ -105,6 +123,9 @@ export { duration } from '../report';
 export const average = (n: number[]) => n.reduce((a, b) => a + b, 0) / n.length;
 /** Degrees between two directions, from 0 to 180. */
 export const turnBetween = (a: number, b: number) => Math.abs(((a - b + 540) % 360) - 180);
+/** A direction in words, such as "north-east". */
+export const compassPoint = (degrees: number) =>
+  ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'][Math.round(degrees / 45) % 8];
 export const capital = (s: string) => s[0].toUpperCase() + s.slice(1);
 export const pickOne = <T>(items: readonly T[], random: () => number) => items[Math.floor(random() * items.length)];
 export function shuffled<T>(items: readonly T[], random: () => number): T[] {
