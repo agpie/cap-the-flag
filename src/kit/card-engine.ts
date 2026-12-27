@@ -64,7 +64,7 @@ export interface Held {
  * every flag, only power-ups can still be used, so only those are drawn.
  */
 export function drawCard(cards: readonly Held[], stations: boolean, random: () => number, escaping = false): string | null {
-  const ids = [...CARDS].filter(([id, c]) => (escaping ? c.deck === 'power-up' : isDrawn(c.deck)) && worksHere(id, stations)).map(([id]) => id);
+  const ids = [...CARDS].filter(([id, c]) => (escaping ? c.deck === 'power-up' : isDrawn(c.deck)) && worksHere(id, stations) && !hadIts(id, cards)).map(([id]) => id);
   if (!ids.length) return null;
   const times = (id: string) => cards.filter((c) => c.id === id).length;
   const least = Math.min(...ids.map(times));
@@ -77,8 +77,13 @@ export const inHand = (cards: readonly Held[]) => cards.filter((c) => c.state ==
 export const handSize = (cards: readonly Held[], now: number) => working(cards, now).reduce<number>((n, w) => n + (w.file.runner?.extraCards ?? 0), RULES.maxCardsHeld);
 /** The card already at work that stops this one being played, if any. */
 export const clash = (id: string, cards: readonly Held[], now: number) => {
-  const word = CARDS.get(id)?.file.oneAtATime;
-  return word ? working(cards, now).find((w) => w.file.oneAtATime === word)?.file.title ?? null : null;
+  const word = CARDS.get(id)?.file.onePerGame;
+  return word ? working(cards, now).find((w) => w.file.onePerGame === word)?.file.title ?? null : null;
+};
+/** Cards that share a word get one appearance between them in a whole game. */
+const hadIts = (id: string, cards: readonly Held[]) => {
+  const word = CARDS.get(id)?.file.onePerGame;
+  return !!word && cards.some((c) => CARDS.get(c.id)?.file.onePerGame === word);
 };
 export const trapsSet = (cards: readonly Held[]) => cards.filter((c) => c.state === 'set' && CARDS.has(c.id));
 

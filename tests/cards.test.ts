@@ -73,9 +73,12 @@ describe.each([...CARDS.keys()])('card: %s', (id) => {
 describe('the deck', () => {
   const all = [...CARDS].filter(([, c]) => ['curse', 'trap', 'power-up'].includes(c.deck)).map(([id]) => id);
   it('holds curses, traps and power-ups together, and uses every card before repeating one', () => {
+    const repeats = all.filter((id) => !CARDS.get(id)!.file.onePerGame);
+    const words = new Set(all.map((id) => CARDS.get(id)!.file.onePerGame).filter(Boolean));
     const held: Held[] = [];
-    for (let i = 0; i < all.length * 2; i++) held.push({ id: drawCard(held, true, Math.random)! } as Held);
-    for (const id of all) expect(held.filter((h) => h.id === id)).toHaveLength(2);
+    for (let i = 0; i < repeats.length * 2 + words.size; i++) held.push({ id: drawCard(held, true, Math.random)! } as Held);
+    for (const id of repeats) expect(held.filter((h) => h.id === id)).toHaveLength(2);
+    for (const word of words) expect(held.filter((h) => CARDS.get(h.id)!.file.onePerGame === word), `${word} comes up once`).toHaveLength(1);
   });
   it('leaves out cards that need stations when there are none, and all but power-ups at the end', () => {
     for (let i = 0; i < 200; i++) {
@@ -238,6 +241,11 @@ describe('what they do', () => {
     const at = (me: LatLng | null, mode = 'foot') => f.chasers.hides(active({ me, world: { ...london, mode: mode as 'foot' } }));
     const angel = net.stations.find((s) => s.name === 'Angel')!;
     expect([at(travel(angel, 0, 50)), at(travel(angel, 0, 90)), at(null), at(travel(angel, 0, 300), 'train')]).toEqual([['map'], [], ['map'], ['map']]);
+  });
+  about('duplicate', 'cannot copy a card that comes up once a game', (f) => {
+    const hand = [{ key: 'a', id: 'odd-buses', title: 'Odd buses', once: true }, { key: 'b', id: 'blur', title: 'Blur' }];
+    expect(f.choices({ ...table(london), hand })[0].options.map((o: any) => o.value)).toEqual(['blur']);
+    expect(f.setUp({ ...table(london, ['odd-buses']), hand })).toHaveProperty('say');
   });
   about('short-names', 'counts letters, not brackets', (f) => {
     const ends = (station: string) => f.runner.until(active({ rides: [ride({ mode: 'train', station })] }));

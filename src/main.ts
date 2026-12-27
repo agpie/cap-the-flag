@@ -892,7 +892,7 @@ function tableNow(chosen: string[]): Table {
   const runner = shown ? lastFix(shown) : null;
   return {
     chaserTeams: amRunner() ? game!.teams.map((t) => middleOf(t.filter((id) => (lastFix(id)?.at ?? 0) >= game!.startedAt))) : [],
-    hand: inHand(game!.cards).filter((c) => c.key !== playingKey).map((c) => ({ key: c.key, id: c.id, title: CARDS.get(c.id)!.file.title })),
+    hand: inHand(game!.cards).filter((c) => c.key !== playingKey).map((c) => ({ key: c.key, id: c.id, title: CARDS.get(c.id)!.file.title, once: !!CARDS.get(c.id)!.file.onePerGame })),
     draw: drawNow,
     world: world(), runner: runner && { lat: runner.lat, lng: runner.lng }, runnerHeading: runnerHeading(), chosen,
     flags: flags.map((place, index) => ({ place, index })).filter((f) => !game!.flags.includes(f.index)),

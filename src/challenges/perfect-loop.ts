@@ -2,7 +2,7 @@ import { challenge, distanceM, MINUTE, type LatLng, type Run } from '../kit/chal
 
 // GPS tends to read a walk as a little longer than it was.
 const TARGET_M = 500;
-const PASS_M = [400, 600];
+const PASS_M = [400, 750];
 const HOME_M = 40;
 /** Shorter moves are ignored, because a phone standing still seems to wander. */
 const STEP_M = 20;
