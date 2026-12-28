@@ -385,7 +385,7 @@ if (await play('Detour')) {
 }
 if (await play('Early warning')) {
   await goTo(c, 51.515, -0.124);
-  await has(r, 'banner', 'chasers are within 250 m', 12_000);
+  await has(r, 'banner', 'Chasers within 250 m', 12_000);
   check(true, 'early warning goes off');
 }
 check(errors.length === 0, `no page errors ${errors.join(' | ')}`);

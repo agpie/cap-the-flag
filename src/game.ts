@@ -31,6 +31,8 @@ export interface Game extends Setup {
   cancelVotes: string[];
   /** Which flags have been collected, in order. */
   flags: number[];
+  /** When each of them was collected. */
+  flagTimes: number[];
   /** Everyone sees these once the third flag is collected. */
   exits: Place[] | null;
   money: Entry[];
@@ -120,14 +122,14 @@ export function replay(messages: readonly Message[]): { people: Map<string, Pers
       people.delete(from);
     } else if (body.type === 'start') {
       // Two people can press start together. The first one counts.
-      if (!game || endOf(game, body.setup.startedAt)) game = { ...body.setup, id, end: null, cancelVotes: [], flags: [], exits: null, money: [], challenger: null, penaltyUntil: 0, cards: [] };
+      if (!game || endOf(game, body.setup.startedAt)) game = { ...body.setup, id, end: null, cancelVotes: [], flags: [], flagTimes: [], exits: null, money: [], challenger: null, penaltyUntil: 0, cards: [] };
     } else if (body.type === 'flag' || body.type === 'exits' || body.type === 'escaped' || body.type === 'caught') {
       if (game?.id !== body.game || !game.runners.includes(from)) continue;
       if (body.at >= clockEnd(game) || body.at < game.startedAt || game.end) continue;
       if (body.type === 'caught') game.end = { how: body.how, at: body.at };
       else if (body.type === 'escaped') { if (game.exits) game.end = { how: 'escaped', at: body.at }; }
       else if (body.type === 'exits') { if (game.flags.length >= RULES.flags) game.exits ??= body.exits; }
-      else if (body.flag < RULES.flags && !game.flags.includes(body.flag)) game.flags.push(body.flag);
+      else if (body.flag < RULES.flags && !game.flags.includes(body.flag)) { game.flags.push(body.flag); game.flagTimes.push(body.at); }
     } else if (body.type === 'challenge') {
       if (game?.id !== body.game || !game.runners.includes(from)) continue;
       if (body.busy) game.challenger = { id: from, since: body.sent };

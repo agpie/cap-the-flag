@@ -34,6 +34,7 @@ export async function join(page: Page, url: string, name: string, role: string) 
   if (shots && name === 'Sam') await page.screenshot({ path: `${shots}/join.png` });
   await page.click('button[type=submit]');
   await page.waitForSelector('#game:not([hidden])');
+  await page.waitForSelector('#loading', { state: 'hidden' });
 }
 export const setVisible = (page: Page, state: string) =>
   page.evaluate((s) => {

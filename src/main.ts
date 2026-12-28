@@ -20,12 +20,13 @@ import { ChallengePanel, type Saved } from './kit/challenge-panel';
 import type { World } from './kit/challenge';
 import { addBasemap } from './basemap';
 import { pretendPhoto, takePhoto } from './camera';
-import { KeepAwake, phoneName, pretendLocation, Sounds, startCompass, watchLocation } from './device';
+import { BLOCKED, KeepAwake, phoneName, pretendLocation, Sounds, startCompass, watchLocation } from './device';
 import {
   clockEnd, clockStart, closeness, debtPenaltyMs, endOf, everyone, pairUp, phaseOf, purse, replay, scoreOf, steadyPosition, stepMeter,
   teamAdvice, type Closeness, type Ending, type Game, type Person, type Phase, type Setup,
 } from './game';
 import { bearingDeg, distanceM, travel, type LatLng } from './geo';
+import { pictureOf, recap } from './recap';
 import { reinIn } from './rein';
 import { CODE_LENGTH, isPartyCode, newPartyCode, showCode, tidyCode } from './net/crypto';
 import { parsePlaces, Room, type Fix, type Message, type Role } from './net/room';
@@ -118,17 +119,19 @@ function onHeading(d: number) {
 
 function showChecks() {
   const list = $('checks');
-  const add = (ok: boolean | null, text: string) => {
+  const add = (ok: boolean, name: Icon, text: string) => {
     const li = document.createElement('li');
-    li.className = ok === null ? 'todo' : ok ? '' : 'warn';
-    li.textContent = text;
+    li.className = ok ? '' : 'warn';
+    const words = document.createElement('span');
+    words.append(text, icon(ok ? 'tick' : 'cross', 14), Object.assign(document.createElement('span'), { className: 'unseen', textContent: ok ? ' works' : ' does not work' }));
+    li.append(icon(name, 30), words);
     list.append(li);
   };
-  add('geolocation' in navigator && isSecureContext, 'Location is supported');
-  add(KeepAwake.supported, KeepAwake.supported
-    ? 'This phone can keep its screen on'
-    : 'This browser cannot keep the screen on. Update your phone, or set auto-lock to never while you play.');
-  add(null, 'Turn off Low Power Mode or Battery Saver before you play');
+  add('geolocation' in navigator && isSecureContext, 'gps', 'Location');
+  add(KeepAwake.supported, 'sun', 'Stays awake');
+  add(typeof DeviceOrientationEvent !== 'undefined', 'compass', 'Compass');
+  setText($('check-note'), (KeepAwake.supported ? '' : 'This browser cannot keep the screen on. Update your phone, or set auto-lock to never while you play. ')
+    + 'Turn off Low Power Mode or Battery Saver before you play.');
 }
 
 function prefill() {
@@ -139,9 +142,13 @@ function prefill() {
     document.querySelector<HTMLInputElement>(`input[value="${saved.role}"]`)?.click();
   }
   if (isPartyCode(invited)) $<HTMLInputElement>('code').value = showCode(invited);
+  nameGo();
   return saved && (!invited || invited === saved.code) ? saved : null;
 }
 
+/** With a code you join a party, and without one you start it. */
+const nameGo = () => setText($('go'), $<HTMLInputElement>('code').value.trim() ? 'Join the party' : 'Start a party');
+$('code').addEventListener('input', nameGo);
 $('join-form').addEventListener('submit', (e) => {
   e.preventDefault();
   const name = $<HTMLInputElement>('name').value.trim();
@@ -164,6 +171,8 @@ async function enter(next: Session, announce: boolean) {
   history.replaceState(null, '', `${location.pathname}${location.search}#${next.code}`);
   stats = store.get<Stats>(`stats:${next.code}`) ?? newStats(Date.now());
   $('join').hidden = true;
+  $('loading').hidden = false;
+  setTimeout(doneLoading, 6_000);
   $('game').hidden = false;
   $('party').textContent = showCode(next.code);
   startMap();
@@ -192,19 +201,18 @@ async function enter(next: Session, announce: boolean) {
   } catch (e) {
     problem = 'Could not join the party. Reload the page to try again.';
     console.error(e);
+    doneLoading();
     return render();
   }
   sync();
   if (announce || !people.has(room.me)) await room.send({ type: 'join', name: next.name, role: next.role, phone: phoneLabel() });
   shareFix(true);
   render();
+  doneLoading();
 }
+function doneLoading() { $('loading').hidden = true; }
 
 async function leave() {
-  const warning = playing() && (amRunner() || amChaser())
-    ? 'A game is on. Leave it and stop sharing your location?'
-    : 'Leave the party and stop sharing your location?';
-  if (!confirm(warning)) return;
   stopLocation();
   awake.stop();
   await room?.send({ type: 'leave' });
@@ -293,10 +301,10 @@ function onMessage(m: Message, replayed: boolean) {
       if (body.type === 'flag' || body.type === 'exits') announceFlags(before);
       if (body.type === 'card') announceCard(body, before);
       if (mine) break;
-      if (body.type === 'join' && !known) banner(`${body.name} joined`);
-      if (body.type === 'leave' && known) banner(`${nameOf(m.from)} left`);
+      if (body.type === 'join' && !known) banner(`${body.name} joined the party`, 6_000, 'news', 'share');
+      if (body.type === 'leave' && known) banner(`${nameOf(m.from)} left the party`, 6_000, 'news', 'leave');
       if (body.type === 'cancel' && playing() && game?.id === body.game) {
-        banner(`${nameOf(m.from)} wants to cancel the game`, 6_000, 'careful');
+        banner(`${nameOf(m.from)} wants to cancel the game`, 12_000, 'careful', 'warn');
         sounds.play([440, 440]);
       }
       break;
@@ -304,7 +312,7 @@ function onMessage(m: Message, replayed: boolean) {
     case 'alert':
       if (!mine) {
         const late = Date.now() - m.at;
-        banner(`${nameOf(m.from)}: ${body.text}${late > 15_000 ? ` (sent ${duration(late)} ago)` : ''}`);
+        banner(`${nameOf(m.from)}: ${body.text}${late > 15_000 ? ` (sent ${duration(late)} ago)` : ''}`, 6_000, 'news', 'earlywarning');
         sounds.play([660, 880]);
       }
       break;
@@ -459,7 +467,7 @@ async function collect() {
   if (flag === null || !id || !room) return;
   let jpeg: string | null;
   try {
-    jpeg = practice ? pretendPhoto(flagsNow()![flag].name) : await takePhoto($('camera'));
+    jpeg = practice ? pretendPhoto(flagsNow()![flag].name) : await takePhoto($('camera'), flagsNow()![flag].name);
   } catch (e) {
     console.error(e);
     return banner("That photo didn't work. Try again.");
@@ -565,7 +573,7 @@ function checkStray(now: number) {
   if (strayed || now - straySince < TRANSPORT.strayAfterMs) return;
   strayed = true;
   void room!.send({ type: 'stray', game: game!.id, at: now });
-  banner('You left the map and lost your coins. Head back in.', 10_000, 'trouble');
+  banner('You left the map and lost your coins. Head back in.', 10_000, 'trouble', 'leave');
   sounds.play([440, 330], [400]);
 }
 
@@ -628,7 +636,7 @@ const challenges = new ChallengePanel({ box: $('challenge'), over: $('map-cover'
   },
   earn: (label, amount) => { if (room && game) void room.send({ type: 'earn', game: game.id, label, amount, at: Date.now() }); },
   say: (words) => banner(words, 5_000, 'careful'),
-  hush: () => show('banner', false),
+  hush,
   opened: () => { about = null; if (cardPanel.open) cardPanel.show(null); },
   sound: (good) => (good ? sounds.play([659, 784, 1047], [150, 80, 250]) : sounds.play([330, 262], [400])),
 }, store.get<string[]>('deck') ?? []);
@@ -1163,7 +1171,7 @@ function aboutNow(g: Game, now: number): About | null {
   const kind = row.deck === 'event' ? 'Challenge' : runner && row.deck === 'curse' ? 'Curse on the chasers' : deckName(row.deck as Held['deck']);
   return { kind, band: row.deck, title: row.title, words: row.words, left: row.leftMs, button: row.button, press: row.press };
 }
-const closePop = () => { about = null; cardPanel.show(null); render(); };
+const closePop = () => { about = null; flagsOpen = false; cardPanel.show(null); render(); };
 $('pop-close').addEventListener('click', closePop);
 
 const board = new Board($('board'));
@@ -1199,7 +1207,7 @@ let endingGame = '';
 function noteEndings(g: Game, rows: AtWork[]) {
   for (const [key, row] of ending) {
     if (rows.some((x) => x.key === key) || endingGame !== g.id || row.leftMs === null || row.leftMs > 2_500) continue;
-    banner(`${row.title} is over`, 6_000, amRunner() && row.deck === 'curse' ? 'news' : 'good');
+    banner(`${row.title} is over`, 6_000, amRunner() && row.deck === 'curse' ? 'news' : 'good', 'clock');
     sounds.play([659, 988], [200, 100, 200]);
   }
   ending = new Map(rows.filter((x) => CARDS.get(g.cards.find((c) => c.key === x.key)?.id ?? '')?.file.lastsMs).map((x) => [x.key, x]));
@@ -1222,7 +1230,7 @@ function announceCard(body: CardBody, before: Game | null) {
   if (!held || !file || held.state === was) return;
   const words = () => toldTo(held, Date.now());
   if (body.step === 'bought' && body.cost && amChaser()) {
-    banner('The runner bought a card');
+    banner('The runner bought a card', 6_000, 'news', 'card');
   } else if (body.step === 'played' && body.deck === 'curse' && amChaser()) {
     putOnBoard(held.key, 'New curse');
     sounds.play([392, 370, 349, 330], [250, 80, 250, 80, 400]);
@@ -1277,7 +1285,7 @@ function runCards(now: number) {
       if (!within || !myFix || problem) continue;
       const close = game.teams.flat().some((id) => { const f = lastFix(id); return f && now - f.at < 45_000 && distanceM(f, myFix!) <= within; });
       if (close) once(`warn${held.key}`, () => {
-        banner(`${file.title}: the chasers are within ${within} m!`, 10_000, 'careful');
+        banner(`Chasers within ${within} m!`, 10_000, 'careful', 'earlywarning');
         sounds.play([988, 988, 988], [200, 80, 200, 80, 200]);
         sendCard(held, 'done');
       });
@@ -1400,57 +1408,105 @@ function busFares(perStop: number) {
 
 function drawPurse(g: Game, runner: boolean) {
   show('purse', runner);
-  show('spending', runner && g.money.length > 0);
+  show('spending', runner);
   if (!runner) return;
   const { coins } = purse(g);
-  setText($('coins'), coins.toLocaleString('en-GB').replace('-', '−'));
-  setText($('spending-title'), `Coins so far: ${g.money.length} ${g.money.length === 1 ? 'entry' : 'entries'}`);
+  const minus = (n: number) => n.toLocaleString('en-GB').replace('-', '−');
+  setText($('coins'), minus(coins));
+  setText($('coins-now'), minus(coins));
+  setText($('spending-title'), g.money.length ? `${g.money.length} ${g.money.length === 1 ? 'entry' : 'entries'}` : 'Nothing yet');
+  document.querySelector<HTMLElement>('.undo-note')!.hidden = !g.money.some((e) => e.kind === 'trip');
   const list = $('entries');
-  while (list.children.length > g.money.length) list.lastElementChild!.remove();
-  g.money.forEach((e, i) => {
-    let li = list.children[i] as HTMLElement | undefined;
-    if (!li) {
-      li = document.createElement('li');
-      li.append(...['who', 'state'].map((c) => Object.assign(document.createElement('span'), { className: c })));
-      const button = Object.assign(document.createElement('button'), { type: 'button' });
-      button.addEventListener('click', () => {
-        const entry = game?.money[i];
-        if (!room || entry?.kind !== 'trip') return;
-        const { id, mode, label, cost, undone, at } = entry;
-        void room.send({ type: 'trip', game: game!.id, trip: id, mode, label, cost, undone: !undone, at, sent: Date.now() });
-      });
-      li.append(button);
-      list.append(li);
-    }
-    const [who, state, button] = li.children as unknown as HTMLElement[];
-    const trip = e.kind === 'trip' ? e : null;
-    li.className = trip?.undone ? 'undone' : '';
-    setText(who, e.kind === 'stray' ? 'Left the map' : e.label);
-    setText(state, e.kind === 'stray' ? 'Lost all' : e.kind === 'earn' ? `+${e.amount}` : `−${e.cost - (e.kind === 'trip' ? e.off ?? 0 : 0)}`);
+  // Newest first, ending with the coins everyone starts with.
+  const rows = [...g.money].sort((a, b) => b.at - a.at);
+  while (list.children.length > rows.length + 1) list.firstElementChild!.remove();
+  for (let i = list.children.length; i <= rows.length; i++) {
+    const li = document.createElement('li');
+    const words = document.createElement('div');
+    words.append(document.createElement('strong'), document.createElement('small'));
+    const button = Object.assign(document.createElement('button'), { type: 'button' });
+    button.append(icon('undo', 24));
+    button.addEventListener('click', () => {
+      const entry = game?.money.find((e) => e.kind === 'trip' && e.id === li.dataset.trip);
+      if (!room || entry?.kind !== 'trip') return;
+      const { id, mode, label, cost, undone, at } = entry;
+      void room.send({ type: 'trip', game: game!.id, trip: id, mode, label, cost, undone: !undone, at, sent: Date.now() });
+    });
+    li.append(document.createElement('b'), words, document.createElement('span'), button);
+    list.append(li);
+  }
+  [...rows, null].forEach((e, i) => {
+    const li = list.children[i] as HTMLElement;
+    const [mark, words, amount, button] = li.children as unknown as HTMLElement[];
+    const trip = e?.kind === 'trip' ? e : null;
+    const title = !e ? 'Start of the game' : e.kind === 'stray' ? 'Left the map' : e.kind === 'card' ? `Bought ${e.label.replace(/^[^:]*: /, '')}` : e.label;
+    const from = e?.kind === 'earn' ? ([...CHALLENGES.values()].some((c) => c.title === e.label) ? 'Challenge won, ' : pictureOf(e.label) ? 'From a card, ' : '') : trip ? (trip.mode === 'bus' ? 'Bus, ' : 'Train, ') : '';
+    const at = e ? e.at - clockStart(g) : null;
+    const sum = !e ? RULES.startingCoins : e.kind === 'stray' ? null : e.kind === 'earn' ? e.amount : -(e.cost - (e.kind === 'trip' ? e.off ?? 0 : 0));
+    li.className = trip?.undone ? 'undone' : sum !== null && sum > 0 ? 'plus' : '';
+    li.dataset.trip = trip?.id ?? '';
+    const art = !e ? ICONS.flag : e.kind === 'stray' ? ICONS.leave : trip ? ICONS[trip.mode] : (e.kind === 'card' ? pictureOf(e.label.replace(/^[^:]*: /, '')) : pictureOf(title)) ?? ICONS.card;
+    if (mark.dataset.art !== art) { mark.dataset.art = art; mark.replaceChildren(drawing(art, 30)); }
+    setText(words.children[0], title);
+    setText(words.children[1], at === null || $('game').classList.contains('no-clock') ? from.replace(', ', '') : `${from}${at < 0 ? (from ? 'head start' : 'Head start') : timeText(Math.floor(at / 1000) * 1000)}`);
+    setText(amount, sum === null ? 'Lost all' : `${sum > 0 ? '+' : '−'}${Math.abs(sum).toLocaleString('en-GB')}`);
     button.hidden = !trip;
-    setText(button, trip?.undone ? 'Put back' : 'Wrong?');
+    button.setAttribute('aria-label', trip?.undone ? 'Put this trip back' : 'This trip is wrong');
   });
 }
 
+/** The big moments: a flag for the runner, and the exits for everyone. */
+let gotFlag = 0;
 function announceFlags(before: Game | null) {
   if (!game || before?.id !== game.id || !(amRunner() || amChaser()) || !playing()) return;
   if (game.exits && !before.exits) {
-    banner(amRunner() ? 'Exits open! Reach one to escape.' : 'The runner is escaping! The exits are on your map.', 10_000, 'good');
+    gotFlag = 0;
+    board.add({
+      key: `${game.id}exits`, kicker: amRunner() ? 'All three flags' : 'The runner has all three flags', title: 'Exits open', deck: 'exit', icon: ICONS.exit,
+      rows: () => [
+        ...(game?.exits ?? []).map((e, i): Row => [`Exit ${'ABCD'[i]}`, myFix ? shortDistance(distanceM(e, myFix)) : 'On map', 'good']),
+        ...($('game').classList.contains('no-clock') ? [] : [['Time left', timeText(clockEnd(game!) - Date.now()), 'some'] as Row]),
+      ],
+      words: () => (amRunner() ? 'Get to either exit without being in debt, or hold out until time runs out. The chasers can see the exits too.' : 'Stop the runner reaching either exit. Both of them are on your map.'),
+      live: () => playing() && !!game?.exits,
+      button: 'Show me', press: showEveryone,
+    });
     sounds.play([523, 784, 1047, 784, 1047], [300, 100, 300, 100, 300]);
-    // Wait for the exits to be drawn before zooming to them.
-    setTimeout(showEveryone, 300);
   } else if (game.flags.length > before.flags.length) {
-    banner(`Flag ${game.flags.length} of ${RULES.flags} collected`, 6_000, 'good');
+    if (amRunner() && game.flags.length < RULES.flags) { gotFlag = game.flags.length; challenges.close(); }
+    else if (amChaser() && game.flags.length < RULES.flags) banner(`The runner has ${game.flags.length} of ${RULES.flags} flags`, 6_000, 'news', 'flag');
     sounds.play([659, 988], [200, 100, 200]);
   }
 }
 
-function photosOf(g: Game): string[] {
+const COUNT = ['No', 'One', 'Two', 'Three'];
+/** The runner's card for the flag they've just collected. */
+function drawGot(g: Game) {
+  show('got', gotFlag > 0);
+  if (!gotFlag) return;
+  const left = RULES.flags - gotFlag;
+  setText($('got-title'), `${COUNT[gotFlag]} down`);
+  setText($('got-words'), left === 1 ? 'One more and the exits open.' : `${COUNT[left]} more to go.`);
+  const pips = $('got-pips');
+  if (pips.dataset.got !== String(gotFlag)) {
+    pips.dataset.got = String(gotFlag);
+    pips.replaceChildren(...Array.from({ length: RULES.flags }, (_, i) => { const b = document.createElement('i'); b.className = i < gotFlag ? 'got' : ''; b.append(icon('flag', 34)); return b; }));
+  }
+  // The photo is sent just after the flag, and may not have been.
+  const photo = photosOf(g).find((p) => p.n === gotFlag)?.jpeg;
+  const img = $<HTMLImageElement>('got-photo');
+  img.hidden = !photo;
+  const src = photo ? `data:image/jpeg;base64,${photo}` : '';
+  if (photo && img.src !== src) img.src = src;
+}
+$('got-ok').addEventListener('click', () => { gotFlag = 0; render(); });
+
+function photosOf(g: Game): { n: number; jpeg: string; at: number }[] {
   const byFlag = new Map<number, string>();
   for (const { from, body } of room?.messages ?? []) {
     if (body.type === 'photo' && body.game === g.id && g.runners.includes(from)) byFlag.set(body.flag, body.jpeg);
   }
-  return g.flags.map((f) => byFlag.get(f)).filter((p) => p !== undefined);
+  return g.flags.flatMap((f, i) => { const jpeg = byFlag.get(f); return jpeg ? [{ n: i + 1, jpeg, at: g.flagTimes[i] - clockStart(g) }] : []; });
 }
 
 // ---------- Map ----------
@@ -1674,21 +1730,58 @@ function showEveryone() {
 // ---------- Screen ----------
 
 type Tone = 'news' | 'good' | 'careful' | 'trouble';
-function banner(text: string, forMs = 6_000, tone: Tone = 'news') {
+let said = false;
+function banner(text: string, forMs = 6_000, tone: Tone = 'news', art?: Icon) {
   const el = $('banner');
+  const words = document.createElement('span');
+  words.textContent = text;
   el.className = `banner ${tone}`;
-  el.textContent = text;
+  el.replaceChildren(...(art ? [icon(art, 32)] : []), words);
   el.hidden = false;
+  said = true;
   clearTimeout(bannerTimer);
-  bannerTimer = setTimeout(() => { el.hidden = true; }, forMs);
+  bannerTimer = setTimeout(hush, forMs);
 }
+function hush() { said = false; standing = ''; $('banner').hidden = true; if (session) render(); }
+
+/** Messages that stay until whatever is wrong has been put right, or they're tapped. */
+let standing = '';
+let waved = '';
+let wrongSince = 0;
+let wrong = '';
+function drawStanding(now: number) {
+  const offline = !!room && !room.relays().some((r) => r.state === 'open');
+  const weak = !problem.startsWith(BLOCKED) && (!!problem || (!!myFix && myFix.acc > TRACKING.captureAccuracyM));
+  const now_: [string, Tone, Icon] | null = !playing() || !(amRunner() || amChaser()) ? null
+    : problem === BLOCKED ? ["Location is off. Others can't see you.", 'trouble', 'gps']
+    : offline ? ["No connection. Others can't see you.", 'trouble', 'deadzone']
+    : straySince !== null ? ['You are off the map. Head back in.', 'trouble', 'leave']
+    : weak ? [amRunner() ? 'Weak GPS. Flags and exits need a better signal.' : 'Weak GPS. The meter is paused.', 'careful', 'gps'] : null;
+  const words = now_?.[0] ?? '';
+  if (words !== wrong) {
+    // Being told it's fixed only helps if they were told it was broken.
+    if (!words && standing === wrong && wrong.startsWith('No connection')) { standing = ''; banner('Connected again', 4_000, 'good', 'tick'); }
+    wrong = words; wrongSince = now; waved = '';
+  }
+  if (said) return;
+  // Signals come and go, so wait a moment first.
+  const on = !!now_ && waved !== words && now - wrongSince > (words.startsWith('You are off') ? 0 : 8_000);
+  if (!on) { if (standing) { standing = ''; $('banner').hidden = true; } return; }
+  if (standing === words) return;
+  const [text, tone, art] = now_!;
+  banner(text, 2 ** 30, tone, art);
+  $('banner').classList.add('stays');
+  said = false;
+  standing = text;
+}
+$('banner').addEventListener('click', () => { if (standing) waved = standing; hush(); });
 
 const isHere = (id: string) => id === me() || Date.now() - (live.get(id)?.heardAt ?? 0) < 45_000;
 
 function placeState(id: string): { text: string; old: boolean } {
   if (id === me()) {
     if (problem) return { text: problem, old: true };
-    return myFix ? { text: `GPS within ${Math.round(myFix.acc)} m`, old: false } : { text: 'Waiting for GPS…', old: true };
+    return myFix ? { text: `GPS ${Math.round(myFix.acc)} m`, old: false } : { text: 'Waiting for GPS…', old: true };
   }
   const fix = lastFix(id);
   const hidden = live.get(id)?.hidden;
@@ -1715,27 +1808,20 @@ function drawList(list: HTMLElement, ids: string[], pairs: boolean) {
     if (!li) {
       li = document.createElement('li');
       li.dataset.id = id;
-      const make = (tag: string, cls: string) => {
-        const el = document.createElement(tag);
-        el.className = cls;
-        li!.append(el);
-        return el;
-      };
-      make('span', 'dot');
-      make('span', 'who');
-      make('span', 'state');
-      const team = make('button', 'team') as HTMLButtonElement;
-      team.type = 'button';
+      li.append(document.createElement('b'), ...['who', 'state'].map((c) => Object.assign(document.createElement('span'), { className: c })));
+      const team = Object.assign(document.createElement('button'), { type: 'button', className: 'team' });
       team.addEventListener('click', () => { pairOf.set(id, 1 - (pairOf.get(id) ?? 0)); render(); });
+      li.append(team);
     }
     if (list.children[i] !== li) list.insertBefore(li, list.children[i] ?? null);
-    const [dot, who, state, team] = li.children as unknown as HTMLElement[];
+    const [mark, who, state, team] = li.children as unknown as HTMLElement[];
     const { text, old } = placeState(id);
-    dot.className = `dot ${roleOf(id)}`;
+    const role = roleOf(id);
+    if (li.className !== role) { li.className = role; mark.replaceChildren(icon(role, 26)); }
     setText(who, id === me() ? `${session!.name} (you)` : nameOf(id));
     setText(state, text);
     state.className = `state${old ? ' old' : ''}`;
-    team.hidden = !(pairs && roleOf(id) === 'chaser');
+    team.hidden = !(pairs && role === 'chaser');
     setText(team, `Pair ${pairOf.get(id) ? 'B' : 'A'}`);
   });
 }
@@ -1787,8 +1873,22 @@ function startProblem(): string | null {
 
 function drawLobby() {
   const { runners, chasers, teams, pairs } = lineUp();
-  drawList($('players'), [...people.keys()], pairs);
-  setText($('switch'), people.get(me())?.role === 'runner' ? 'Be a chaser instead' : 'Be a runner instead');
+  const box = $('players');
+  if (!box.childElementCount) {
+    for (const [side, title] of [['runner', 'Runner'], ['chaser', 'Chasers']]) {
+      box.append(Object.assign(document.createElement('h3'), { textContent: title }), Object.assign(document.createElement('ul'), { className: 'side' }), Object.assign(document.createElement('p'), { className: `waiting ${side}` }));
+    }
+  }
+  const [, runList, runWait, , chaseList, chaseWait] = box.children as unknown as HTMLElement[];
+  const all = [...people.keys()];
+  drawList(runList, all.filter((id) => people.get(id)!.role === 'runner'), false);
+  drawList(chaseList, all.filter((id) => people.get(id)!.role === 'chaser'), pairs);
+  const wait = (el: HTMLElement, words: string) => { el.hidden = !words; setText(el, words); };
+  wait(runWait, runners.length ? '' : 'Waiting for a runner');
+  wait(chaseWait, !chasers.length ? 'Waiting for chasers' : chasers.length === 1 || chasers.length === 3 ? 'Waiting for another chaser' : '');
+  setText($('switch').querySelector('span')!, people.get(me())?.role === 'runner' ? 'Switch to chaser' : 'Switch to runner');
+  const chosen = (id: string) => $<HTMLSelectElement>(id).selectedOptions[0]?.dataset.short ?? '';
+  for (const id of ['length', 'start-at', 'distance']) setText($(id).parentElement!.querySelector('strong')!, chosen(id));
   const busy = playing();
   const uneven = pairs && teams.some((t) => t.length !== 2) ? 'Each pair needs two chasers. Tap Pair A or B to move someone.' : null;
   setText($('advice'), busy ? 'A game is on. You can join the next one.' : startProblem() ?? teamAdvice(runners.length, chasers.length) ?? uneven ?? '');
@@ -1834,7 +1934,7 @@ function drawHud(g: Game, now: number) {
     // Only as it happens, not when the page is opened later on.
     if (clockEnd(g) - now > lastStretch(g) - 3_000 && lastStretch(g) >= 60_000) {
       const mins = `${duration(lastStretch(g))} left`;
-      banner(amRunner() ? `${mins}. Hold out!` : `${mins} to catch the runner.`, 8_000);
+      banner(amRunner() ? `${mins}. Hold out!` : `${mins} to catch the runner.`, 8_000, 'careful', 'clock');
       sounds.play([784, 784], [200, 100, 200]);
     }
   }
@@ -1879,6 +1979,7 @@ function drawGame(now: number) {
     setText($('orders'), "You're in debt. No buses, trains, flags or exits until you've earned it back with challenges.");
   }
   drawFlags(g, runner);
+  drawGot(g);
   drawPurse(g, runner);
   if (runner) drawChallenge(g, now);
   drawStrip(g, now);
@@ -1937,17 +2038,17 @@ function drawMeter(value: number, state: Closeness, g: Game, hidden = false, beh
   setText($('meter-share'), hidden || (behind && !share) ? '' : `${share}%`);
 }
 
-function drawSpotList(list: HTMLElement, rows: { kind: string; name: string; state: string; done: boolean }[]) {
+function drawSpotList(list: HTMLElement, rows: { kind: 'flag' | 'exit'; name: string; state: string; done: boolean }[]) {
   while (list.children.length > rows.length) list.lastElementChild!.remove();
   rows.forEach((r, i) => {
     let li = list.children[i];
     if (!li) {
       li = document.createElement('li');
-      li.append(...['dot', 'who', 'state'].map((c) => Object.assign(document.createElement('span'), { className: c })));
+      li.append(document.createElement('b'), ...['who', 'state'].map((c) => Object.assign(document.createElement('span'), { className: c })));
       list.append(li);
     }
-    li.className = r.done ? 'done' : '';
-    li.children[0].className = `dot ${r.kind}`;
+    const look = `${r.kind}${r.done ? ' done' : ''}`;
+    if (li.className !== look) { li.className = look; li.children[0].replaceChildren(icon(r.done ? 'tick' : r.kind, 24)); }
     setText(li.children[1], r.name);
     setText(li.children[2], r.state);
   });
@@ -1959,31 +2060,33 @@ const awayFrom = (p: Place) => {
   return d < 1000 ? `${Math.round(d / 10) * 10} m away` : `${(d / 1000).toFixed(1)} km away`;
 };
 
+/** Whether the box with the flags, their photos or the exits is open. */
+let flagsOpen = false;
 function drawFlags(g: Game, runner: boolean) {
   const flags = runner ? flagsNow() : null;
-  show('flags', runner || !!g.exits || g.flags.length > 0);
+  if (!playing()) flagsOpen = false;
+  show('flags', flagsOpen);
   setText($('flags-title'), g.exits ? 'Exits' : `Flags: ${g.flags.length} of ${RULES.flags}`);
   drawSpotList($('spots'), g.exits
-    ? g.exits.map((e) => ({ kind: 'exit', name: e.name, state: awayFrom(e), done: false }))
+    ? g.exits.map((e) => ({ kind: 'exit' as const, name: e.name, state: awayFrom(e), done: false }))
     : (flags ?? []).map((f, i) => {
         const done = g.flags.includes(i);
-        return { kind: 'flag', name: f.name, state: done ? 'Collected' : awayFrom(f), done };
+        return { kind: 'flag' as const, name: f.name, state: done ? 'Collected' : awayFrom(f), done };
       }));
   const here = runner ? flagHere() : null;
   show('collect', here !== null);
-  if (here !== null) setText($('collect'), `Photograph ${flags![here].name}`);
 
-  const photos = runner ? [] : photosOf(g);
+  const photos = photosOf(g);
   const box = $('photos');
   if (box.dataset.shown === `${g.id}${photos.length}`) return;
   box.dataset.shown = `${g.id}${photos.length}`;
-  box.replaceChildren(...photos.map((jpeg, i) => {
+  box.replaceChildren(...photos.map(({ n, jpeg, at }) => {
     const button = document.createElement('button');
     button.type = 'button';
     const img = document.createElement('img');
     img.src = `data:image/jpeg;base64,${jpeg}`;
-    img.alt = `Photo of flag ${i + 1}`;
-    button.append(img);
+    img.alt = `Photo of flag ${n}`;
+    button.append(img, Object.assign(document.createElement('strong'), { textContent: `Flag ${n}, at ${timeText(Math.max(0, at))}` }));
     button.addEventListener('click', () => {
       $('viewer').querySelector('img')!.src = img.src;
       $('viewer').hidden = false;
@@ -1992,23 +2095,40 @@ function drawFlags(g: Game, runner: boolean) {
   }));
 }
 
+const list = (names: string[]) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`);
+const plainName = (id: string) => (id === me() ? session!.name : nameOf(id));
+let overShown = '';
 function drawOver(now: number) {
   const g = game!;
   const end = endOf(g, now)!;
-  const score = duration(scoreOf(g, now));
-  const title: Record<Ending, string> = {
-    touch: 'Caught!', meter: 'Caught!', escaped: 'The runner escaped!', survived: 'The runner survived!', cancelled: 'Game cancelled',
-  };
+  if (overShown === `${g.id}${people.size}${g.money.length}`) return;
+  overShown = `${g.id}${people.size}${g.money.length}`;
+  const runner = list(g.runners.map(plainName)), chasers = list(g.teams.flat().map(plainName));
+  const clock = (ms: number) => timeText(Math.floor(ms / 1000) * 1000);
+  const title: Record<Ending, string> = { touch: 'Caught!', meter: 'Caught!', escaped: 'Escaped!', survived: "Time's up", cancelled: 'Game cancelled' };
   const detail: Record<Ending, string> = {
-    touch: `Touched by a chaser. Score: ${score}`,
-    meter: `The capture meter filled up. Score: ${score}`,
-    escaped: `They collected every flag and reached an exit. Score: ${score}`,
-    survived: `They lasted the whole game. Score: ${score}`,
+    touch: `Touched by ${g.teams.flat().length > 1 ? 'one of ' : ''}${chasers}.`,
+    meter: 'The capture meter filled up.',
+    escaped: `${runner} got away with ${clock(clockEnd(g) - end.at)} to spare.`,
+    survived: `${runner} survived the whole game.`,
     cancelled: 'Everyone agreed to stop.',
   };
+  const all = clock(g.timeLimitMs);
+  const debt = purse(g).overspent;
+  const how = (end.how === 'escaped' ? `${all} for the whole game, plus the ${clock(clockEnd(g) - end.at)} left on the clock` : end.how === 'survived' ? `${all}, the whole game` : `How long ${runner} lasted`)
+    + (debt ? `, minus ${clock(debtPenaltyMs(g))} for overspending by ${debt.toLocaleString('en-GB')} coins` : '');
+  $('over-top').className = `over-top ${end.how === 'cancelled' ? '' : amRunner() ? 'runner' : 'chaser'}`;
+  setText($('over-who'), amRunner() ? `${runner}, the runner${g.runners.length > 1 ? 's' : ''}` : `${chasers}, the chaser${g.teams.flat().length > 1 ? 's' : ''}`);
   setText($('result'), title[end.how]);
-  const penalty = debtPenaltyMs(g);
-  setText($('result-detail'), detail[end.how] + (penalty && end.how !== 'cancelled' ? `, after losing ${duration(penalty)} for overspending` : ''));
+  setText($('result-detail'), detail[end.how]);
+  show('score', end.how !== 'cancelled');
+  setText($('score-time'), clock(scoreOf(g, now)));
+  setText($('score-how'), how);
+  $('recap').replaceChildren(...recap(g, now).map((s) => {
+    const li = document.createElement('li');
+    li.append(Object.assign(document.createElement('strong'), { textContent: s.at < 0 ? 'Head start' : clock(s.at) }), drawing(s.icon, 24), Object.assign(document.createElement('span'), { textContent: s.words }));
+    return li;
+  }));
 }
 
 function drawCancel() {
@@ -2020,8 +2140,8 @@ function drawCancel() {
   const voted = votes.includes(me());
   button.disabled = voted;
   if (armed !== button) {
-    const count = `(${votes.length} of ${everyone(game!).length})`;
-    setText(button, voted ? `Waiting for others ${count}` : votes.length ? `Agree to cancel ${count}` : 'Cancel game');
+    setText(button.querySelector('strong')!, voted ? 'Waiting for the others' : votes.length ? 'Agree to cancel' : 'Cancel the game');
+    setText(button.querySelector('small')!, votes.length ? `${votes.length} of ${everyone(game!).length} have agreed` : '');
   }
 }
 
@@ -2029,18 +2149,45 @@ function drawCancel() {
 function onPhaseChange(from: Phase | null, to: Phase) {
   if (from === null || !(amRunner() || amChaser())) return;
   if (to === 'head') {
+    splash = true;
     sounds.play([523, 659, 784], [300]);
   } else if (to === 'run') {
+    splash = false;
     shareFix(true);
     sounds.play([784, 784, 1047], [200, 100, 200, 100, 400]);
-    banner(amRunner() ? 'The chasers can see you now' : 'The chase is on!', 6_000, 'good');
+    banner(amRunner() ? 'The chasers can see you now' : 'The chase is on!', 6_000, 'good', 'capture');
   } else if (to === 'over') {
+    splash = false;
+    gotFlag = 0;
+    hush();
+    overShown = '';
+    closePages();
     for (const id of ['cover', 'viewer']) $(id).hidden = true;
     $('camera').querySelector<HTMLButtonElement>('[data-back]')!.click();
     sounds.play([784, 659, 523, 392], [500, 150, 500, 150, 800]);
     shareFix(true);
   }
 }
+
+/** The whole-screen notice as a game begins. */
+let splash = false;
+function drawSplash(now: number) {
+  const on = splash && phase() === 'head';
+  show('splash', on);
+  if (!on) return;
+  const g = game!, runner = amRunner();
+  const wait = duration(g.headStartMs).replace(' min 0 s', ' minutes').replace(/^1 minutes/, '1 minute').replace(/ s$/, ' seconds');
+  const partners = (g.teams.find((t) => t.includes(me())) ?? []).filter((id) => id !== me()).map(nameOf);
+  const them = list(g.runners.map(nameOf));
+  $('splash').className = `splash ${runner ? 'runner' : 'chaser'}`;
+  if (!$('splash-icon').childElementCount) $('splash-icon').append(icon('dove', 110));
+  setText($('splash-who'), runner ? "You're the runner" : `You're chasing ${them}`);
+  setText($('splash-title'), runner ? 'Get away' : 'Wait here');
+  setText($('splash-words'), runner ? `The chasers can't see you for ${wait}. Walk, never run.` : `You'll see where ${them} is in ${wait}.${partners.length ? ` Stay with ${list(partners)}.` : ''}`);
+  setText($('splash-clock'), timeText(clockStart(g) - now));
+  setText($('splash-ok'), runner ? 'Show my flags' : 'Show the map');
+}
+$('splash-ok').addEventListener('click', () => { splash = false; render(); setTimeout(showEveryone, 200); });
 
 let queued = false;
 function render() {
@@ -2061,12 +2208,18 @@ function draw() {
   const inGame = amRunner() || amChaser();
   const over = at === 'over' && inGame && store.get('seen') !== game!.id;
   const on = playing() && inGame;
-  show('view-game', on);
   const page = $('game');
   page.classList.toggle('playing', on);
   page.classList.toggle('runner', on ? amRunner() : people.get(me())?.role === 'runner');
   if (!on) openMenu(false);
+  page.classList.toggle('ended', over);
+  page.classList.toggle('practising', practice);
   for (const id of ['hud', 'dock', 'menu-top', 'working']) show(id, on);
+  show('menu-list', !over);
+  if (!on) { show('flags', false); show('got', false); show('spending', false); }
+  drawSplash(now);
+  drawStanding(now);
+  show('blocked', problem === BLOCKED && !on);
   show('edges', on);
   show('cards', on && amRunner());
   if (!on || !amChaser()) show('runner-state', false);
@@ -2098,10 +2251,7 @@ function draw() {
 
   const relays = room?.relays() ?? [];
   const open = relays.filter((r) => r.state === 'open').length;
-  setText($('health'),
-    `${open ? `Connected to ${open} of ${relays.length} relays` : 'Not connected, trying again…'}, ` +
-    (awake.on ? 'screen staying on' : 'screen may lock') +
-    (room?.unsent ? `, ${room.unsent} waiting to send` : ''));
+  setText($('health').querySelector('small')!, [me() ? placeState(me()).text : '', open ? 'connected' : 'not connected', awake.on ? '' : 'screen may lock'].filter(Boolean).join(', '));
   setText($('report'), reportText(
     stats,
     { phone: phoneLabel(), awake: awake.on, heading, relays, unsent: room?.unsent ?? 0 },
@@ -2109,7 +2259,8 @@ function draw() {
   ));
   const secretTime = on && amRunner() && challenges.hidden().has('clock');
   $('cover-clock').hidden = secretTime;
-  setText($('cover-note'), secretTime ? '' : on ? `${clockNow(game!, now).label} ${clockNow(game!, now).text}` : '');
+  setText($('cover-clock'), on ? clockNow(game!, now).text : '');
+  setText($('cover-note'), secretTime || !on ? '' : clockNow(game!, now).label);
 }
 
 // ---------- Buttons ----------
@@ -2127,22 +2278,26 @@ function tapTwice(id: string, question: string, action: () => void) {
       return render();
     }
     armed = button;
-    setText(button, question);
-    timer = setTimeout(() => { if (armed === button) armed = null; render(); }, 4_000);
+    setText(button.querySelector('strong') ?? button, question);
+    timer = setTimeout(() => { if (armed === button) { armed = null; if (id === 'leave') setText(button.querySelector('strong')!, 'Leave the party'); } render(); }, 4_000);
   });
 }
 sure($('caught'), () => {
   if (game && playing()) void room?.send({ type: 'caught', game: game.id, how: 'touch', at: Date.now() });
 }, () => banner('Been caught? Tap the flag again to end the game.', 4_000, 'careful'));
+tapTwice('leave', 'Tap again to leave', () => void leave());
 tapTwice('cancel', 'Tap again to confirm', () => {
   if (game && playing()) void room?.send({ type: 'cancel', game: game.id });
 });
 
-for (const [value, l] of Object.entries(LENGTHS)) if (practice || value !== 'practice') $<HTMLSelectElement>('length').add(new Option(l.label, value));
-for (const m of [RULES.captureDistanceM, RULES.captureFallbackM]) $<HTMLSelectElement>('distance').add(new Option(`${m} m`, String(m)));
+/** What a setting's tile shows once an option is picked. */
+const short = (o: HTMLOptionElement, words: string) => { o.dataset.short = words; return o; };
+const SHORT: Record<string, string> = { full: '2 hours', quick: '10 min', practice: 'Practice' };
+for (const [value, l] of Object.entries(LENGTHS)) if (practice || value !== 'practice') $<HTMLSelectElement>('length').add(short(new Option(l.label, value), SHORT[value]));
+for (const m of [RULES.captureDistanceM, RULES.captureFallbackM]) $<HTMLSelectElement>('distance').add(short(new Option(`${m} m`, String(m)), `${m} m`));
 
-$<HTMLSelectElement>('start-at').add(new Option('Where we are now', 'here'));
-STARTS.forEach((p, i) => $<HTMLSelectElement>('start-at').add(new Option(p.name, String(i))));
+$<HTMLSelectElement>('start-at').add(short(new Option('Where we are now', 'here'), 'Here'));
+STARTS.forEach((p, i) => $<HTMLSelectElement>('start-at').add(short(new Option(p.name, String(i)), p.name)));
 $('collect').addEventListener('click', () => void collect());
 
 /** Fills the buttons that are pictures. */
@@ -2156,6 +2311,17 @@ function drawButtons() {
   put('pop-close', 'cross', 18); put('menu-close', 'cross', 24); put('grace', 'dove', 36);
   put('ask', 'deck', 38, 'Get a challenge', 'Tap again');
   put('caught', 'white', 34, "I've been caught", 'Tap again');
+  put('join-how', 'help', 34); put('share', 'share', 34); put('flags-close', 'cross', 18); put('cover-ring', 'lock', 60);
+  const before = (el: Element, name: Icon, size: number) => el.prepend(icon(name, size));
+  before($('switch'), 'swap', 28); before($('collect'), 'camera', 28);
+  (['clock', 'pin', 'capture'] as const).forEach((name, i) => document.querySelectorAll('.options label > b')[i].append(icon(name, 30)));
+  for (const [id, name] of [['spending', 'swap'], ['how', 'help'], ['health', 'gps'], ['alert', 'earlywarning'], ['cancel', 'warn'], ['leave', 'leave']] as const) before($(id), name, 32);
+  for (const b of document.querySelectorAll('[data-close]')) b.append(icon('cross', 24));
+  for (const [role, name] of [['runner', 'runner'], ['chaser', 'chaser']] as const) before(document.querySelector(`.pick.${role} span`)!, name, 30);
+  document.querySelector('.alarm b')!.append(icon('gps', 50));
+  document.querySelector('.undo-note b')!.append(icon('undo', 26));
+  document.querySelector('#camera .top b')!.append(icon('flag', 34));
+  document.querySelector('[data-back]')!.append(icon('back', 32));
 }
 drawButtons();
 function openMenu(on: boolean) {
@@ -2165,7 +2331,49 @@ function openMenu(on: boolean) {
 }
 $('menu').addEventListener('click', () => openMenu(!$('game').classList.contains('menu-open')));
 $('menu-close').addEventListener('click', () => openMenu(false));
-$('pips').addEventListener('click', () => openMenu(true));
+document.querySelector('.map-area')!.addEventListener('pointerdown', (e) => { if (!(e.target as Element).closest('#menu')) openMenu(false); });
+$('pips').addEventListener('click', () => { const on = !flagsOpen; closePop(); openMenu(false); flagsOpen = on; render(); });
+$('flags-close').addEventListener('click', () => { flagsOpen = false; render(); });
+
+/** Pages that cover the whole screen, opened from the menu. */
+const PAGES = ['coins-page', 'how-page', 'phone-page'];
+function closePages() { for (const id of PAGES) $(id).hidden = true; }
+function openPage(id: string) { closePages(); openMenu(false); $(id).hidden = false; $(id).scrollTo({ top: 0 }); render(); }
+for (const b of document.querySelectorAll('[data-close]')) b.addEventListener('click', closePages);
+$('spending').addEventListener('click', () => openPage('coins-page'));
+$('purse').addEventListener('click', () => openPage('coins-page'));
+$('health').addEventListener('click', () => openPage('phone-page'));
+$('unblock').addEventListener('click', () => location.reload());
+
+function howToPlay() {
+  const box = $('how-body');
+  if (!box.childElementCount) {
+    const row = (tone: string, name: Icon, title: string, words: string) => {
+      const div = Object.assign(document.createElement('div'), { className: `how-row ${tone}` });
+      const text = document.createElement('div');
+      text.append(Object.assign(document.createElement('strong'), { textContent: title }), Object.assign(document.createElement('span'), { textContent: words }));
+      const mark = document.createElement('b');
+      mark.append(icon(name, 34));
+      div.append(mark, text);
+      return div;
+    };
+    const title = (tone: string, textContent: string) => Object.assign(document.createElement('h3'), { className: tone, textContent });
+    box.append(
+      title('runner', 'Runner'),
+      row('runner', 'flag', 'Get three flags, then an exit', 'Take a photo at each flag. The third one opens the exits.'),
+      row('runner', 'clock', 'Or last two hours', 'Escaping early scores more.'),
+      row('gold', 'deck', 'Do challenges for coins', 'Spend them on trains, buses and cards.'),
+      document.createElement('hr'),
+      title('chaser', 'Chasers'),
+      row('chaser', 'capture', 'Fill the capture meter', `Both of you need to stay within ${RULES.captureDistanceM} m of the runner. Touching them works too.`),
+      row('curse', 'deadzone', 'Watch for curses', "Circles on your map show what's stopping you."),
+      Object.assign(document.createElement('p'), { className: 'safe', textContent: 'Walk, never run. Look up near roads and platforms.' }),
+    );
+  }
+  openPage('how-page');
+}
+$('how').addEventListener('click', howToPlay);
+$('join-how').addEventListener('click', howToPlay);
 $('grace').addEventListener('click', () => { cardPanel.show(null); about = about === 'grace' ? null : 'grace'; render(); });
 for (const k of ['trains', 'buses'] as const) $(`show-${k}`).addEventListener('click', () => { layers[k] = !layers[k]; render(); });
 $('viewer').addEventListener('click', () => { $('viewer').hidden = true; });
@@ -2193,10 +2401,9 @@ $('start').addEventListener('click', () => {
   void room.send({ type: 'start', setup });
 });
 $('again').addEventListener('click', () => { if (game) store.set('seen', game.id); render(); });
-$('leave').addEventListener('click', () => void leave());
 $('alert').addEventListener('click', () => {
   void room?.send({ type: 'alert', text: 'Test alert!' });
-  banner('Test alert sent');
+  banner('Test alert sent', 6_000, 'news', 'earlywarning');
 });
 $('copy').addEventListener('click', async () => {
   try {
@@ -2263,7 +2470,6 @@ document.addEventListener('visibilitychange', () => {
 window.addEventListener('online', () => room?.wake());
 
 function tick() {
-  $('cover-clock').textContent = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   if (!room) return;
   referee(Date.now());
   checkEscape(Date.now());
@@ -2309,3 +2515,4 @@ showChecks();
 const resume = prefill();
 restoreDraft();
 if (resume) void enter(resume, false);
+else doneLoading();

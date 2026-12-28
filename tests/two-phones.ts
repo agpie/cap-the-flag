@@ -31,12 +31,11 @@ check((await b.page.locator('.pin').allInnerTexts()).includes('You'), 'your own 
 check(true, 'a move shows up on the other phone');
 if (shots) await b.page.screenshot({ path: `${shots}/game.png` });
 
-await a.page.click('#health');
 await a.page.click('#alert');
 await b.page.waitForSelector('#banner:has-text("Test alert!")', { timeout: 5000 });
 check(true, 'an alert arrives');
 
-await b.page.click('#pocket');
+await b.page.evaluate(() => document.getElementById('pocket')!.click()); // Only offered during a game.
 await b.page.mouse.click(200, 400);
 check(await b.page.isVisible('#cover'), 'a stray tap does not open pocket mode');
 if (shots) await b.page.screenshot({ path: `${shots}/pocket.png` });
@@ -105,6 +104,7 @@ if (shots) { await g.c2.page.screenshot({ path: `${shots}/chaser.png` }); await 
 await has(g.run.page, 'result', 'Caught!', 15_000);
 await has(g.c1.page, 'result', 'Caught!');
 await has(g.c2.page, 'result-detail', 'capture meter filled');
+check((await g.c2.page.innerText('#recap')).includes('Caught by the capture meter'), 'the end lists what happened');
 check((await g.run.page.innerText('#result-detail')) === (await g.c2.page.innerText('#result-detail')), 'everyone sees the same result');
 if (shots) await g.run.page.screenshot({ path: `${shots}/over.png` });
 
@@ -127,7 +127,7 @@ await has(g.c2.page, 'clock-label', 'Head start');
 for (const p of [g.run, g.c1, g.c2]) await p.page.click('#menu');
 for (const p of [g.run, g.c1]) { await p.page.click('#cancel'); await p.page.click('#cancel'); }
 await has(g.c2.page, 'cancel', /2 of 3/);
-check(await g.c2.page.isVisible('#view-game'), 'two of three is not enough to cancel');
+check(await g.c2.page.isVisible('#hud'), 'two of three is not enough to cancel');
 await g.c2.page.click('#cancel');
 await g.c2.page.click('#cancel');
 await has(g.run.page, 'result', 'cancelled');
@@ -136,8 +136,8 @@ check(true, 'everyone agreeing cancels the game');
 const h = await party(4_000);
 await move(h.run, 51.5190);
 await h.run.page.click('#start');
-await has(h.c1.page, 'result', 'survived', 15_000);
-await has(h.run.page, 'result', 'survived');
+await has(h.c1.page, 'result', "Time's up", 15_000);
+await has(h.run.page, 'result-detail', 'survived');
 check(true, 'running out the clock is a win for the runner');
 
 // ---------- Flags, photos, exits and an escape ----------
@@ -145,7 +145,11 @@ type Spot = { name: string; lat: number; lng: number };
 const f = await party(600_000);
 await f.c1.page.click('#start');
 await has(f.run.page, 'clock-label', 'Time played|Time left');
+await f.run.page.click('#pips');
+await f.c1.page.click('#pips');
 await has(f.run.page, 'flags-title', 'Flags: 0 of 3');
+check((await f.run.page.locator('#spots li').count()) === 3 && (await f.c1.page.locator('#spots li').count()) === 0, 'tapping the flags lists them for the runner only');
+await f.run.page.click('#flags-close');
 const plan = await f.run.page.evaluate(() => JSON.parse(localStorage.getItem('ctf:plan')!).flags as { name: string; lat: number; lng: number }[]);
 check((await f.run.page.locator('.pin.flag').count()) === 3, 'the runner sees three flags');
 check((await f.c1.page.locator('.pin.flag').count()) === 0, 'chasers see none');
@@ -169,6 +173,9 @@ for (const [i, spot] of plan.entries()) {
   }
   await f.run.page.click('[data-snap]');
   if (i < 2) {
+    await has(f.run.page, 'got-title', i ? 'Two down' : 'One down');
+    await f.run.page.waitForSelector('#got-photo:not([hidden])');
+    await f.run.page.click('#got-ok');
     await has(f.c1.page, 'flags-title', `Flags: ${i + 1} of 3`);
     await f.c2.page.waitForFunction((n) => document.querySelectorAll('#photos img').length === n, i + 1, { timeout: 9000 });
     check(!(await f.c1.page.innerText('#game')).includes(spot.name), `flag ${i + 1}: chasers get a photo but not the name`);
@@ -176,23 +183,26 @@ for (const [i, spot] of plan.entries()) {
 }
 if (shots) await f.c1.page.screenshot({ path: `${shots}/photos.png` });
 await has(f.c1.page, 'flags-title', 'Exits');
-await has(f.run.page, 'flags-title', 'Exits');
+await has(f.run.page, 'board', 'Exits open');
+await has(f.c1.page, 'board', 'Exits open');
+await f.run.page.click('#board button');
+await f.c1.page.click('#board button');
 const exitsOf = (page: Page) => page.locator('.pin.exit').evaluateAll((all) => all.map((e) => (e as HTMLElement).dataset.name!));
 check((await exitsOf(f.run.page)).length === 2, 'the third flag opens two exits');
 check(String(await exitsOf(f.run.page)) === String(await exitsOf(f.c2.page)), 'everyone sees the same exits');
 await f.c1.page.waitForTimeout(800);
 if (shots) await f.c1.page.screenshot({ path: `${shots}/exits.png` });
 await f.run.page.reload();
-await has(f.run.page, 'flags-title', 'Exits');
+await f.run.page.waitForSelector('.pin.exit', { state: 'attached' });
 check((await exitsOf(f.run.page)).length === 2, 'exits survive a reload');
 const out = await f.run.page.evaluate(() => {
   const key = Object.keys(localStorage).find((k) => k.startsWith('ctf:log:'))!;
   return JSON.parse(localStorage.getItem(key)!).find((m: { body: { type: string } }) => m.body.type === 'exits').body.exits[1];
 }) as Spot;
 await move(f.run, out.lat, out.lng);
-await has(f.c1.page, 'result', 'escaped');
-await has(f.run.page, 'result-detail', /1[0-9] min/);
-check((await f.run.page.innerText('#result-detail')) === (await f.c2.page.innerText('#result-detail')), 'an escape scores the same everywhere');
+await has(f.c1.page, 'result', 'Escaped');
+await has(f.run.page, 'score-time', /1[0-9]:[0-9]{2}/);
+check((await f.run.page.innerText('#score')) === (await f.c2.page.innerText('#score')), 'an escape scores the same everywhere');
 if (shots) await f.run.page.screenshot({ path: `${shots}/escaped.png` });
 await f.run.page.click('#again');
 await move(f.run, 53.48, -2.24);
@@ -252,16 +262,15 @@ await c.run.page.click('#show-trains');
 
 await c.run.page.waitForTimeout(3500);
 await goTo('Waterloo');
-await has(c.run.page, 'spending-title', '1 entry');
+await c.run.page.click('#purse');
+await c.run.page.waitForFunction(() => document.querySelectorAll('#entries li').length === 2);
 const left = Number((await c.run.page.innerText('#coins')).replace(',', ''));
 check(left < 1000 && left > 300, `a Tube trip is charged by itself (${1000 - left} coins)`);
-await c.run.page.click('#menu');
-await c.run.page.click('#spending summary');
 check((await c.run.page.innerText('#entries')).includes('Holborn to Waterloo'), 'the trip is listed');
-await c.run.page.click('#entries button');
+await c.run.page.click('#entries button:not([hidden])');
 await has(c.run.page, 'coins', '1,000');
 check(true, 'a wrong trip can be cancelled');
-await c.run.page.click('#entries button');
+await c.run.page.click('#entries button:not([hidden])');
 await c.run.page.reload();
 await has(c.run.page, 'coins', String(left));
 check(true, 'coins survive a reload');
@@ -281,7 +290,8 @@ await c.run.page.waitForTimeout(2500);
 check(!(await c.run.page.isVisible('#collect')), 'flags cannot be collected in debt');
 await c.run.page.click('#caught');
 await c.run.page.click('#caught');
-await has(c.c1.page, 'result-detail', 'overspending');
+await has(c.c1.page, 'score', 'overspending');
+check((await c.c1.page.innerText('#recap')).includes('In debt'), 'and the debt is in the list of what happened');
 check(true, 'the debt penalty shows in the result');
 
 // ---------- Practice mode, on two separate devices ----------

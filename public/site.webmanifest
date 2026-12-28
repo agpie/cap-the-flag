@@ -1,0 +1,12 @@
+{
+  "name": "Cap the Flag",
+  "short_name": "Cap the Flag",
+  "start_url": "./",
+  "display": "browser",
+  "background_color": "#10162b",
+  "theme_color": "#10162b",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}
