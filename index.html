@@ -73,18 +73,20 @@
           <button id="pocket" type="button" aria-label="Pocket mode"></button>
           <button id="menu" type="button" aria-label="Menu" aria-expanded="false"></button>
         </div>
+        <div id="pad" class="pad" hidden></div>
+        <div id="sign" class="shout" role="status" hidden></div>
         <div id="placing" class="placing" hidden><span id="placing-text"></span><button id="stop-placing" type="button">Cancel</button></div>
         <div id="pop" class="pop" role="dialog" aria-labelledby="pop-kind" hidden>
           <div id="pop-band" class="band"><span id="pop-kind"></span><button id="pop-close" type="button" aria-label="Close"></button></div>
           <div id="hand" class="pop-body"></div>
           <div id="about" class="pop-body" hidden></div>
         </div>
+        <div id="challenge" class="pop" role="dialog" aria-label="Challenge" hidden></div>
         <div id="board" class="board" role="alertdialog" aria-label="News" hidden></div>
         <div id="banner" class="banner" role="status" hidden></div>
       </div>
 
       <section id="dock" class="dock" hidden>
-        <div id="challenge" class="challenge"></div>
         <button id="collect" class="main wide" type="button" hidden></button>
         <p id="strip" class="strip" role="status" hidden><span></span><strong></strong></p>
         <p id="ask-note" class="ask-note" hidden></p>
@@ -95,7 +97,9 @@
         <div id="cards" class="hand" hidden>
           <h3 id="cards-title" class="unseen"></h3>
           <div id="tiles" class="tiles"></div>
+          <div id="bar" class="quest" hidden></div>
           <div class="acts">
+            <button id="veto" type="button" hidden></button>
             <button id="ask" type="button"></button>
             <button id="caught" type="button" class="danger"></button>
           </div>

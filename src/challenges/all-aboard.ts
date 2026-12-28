@@ -9,6 +9,7 @@ interface State { hereSince: number | null; lostSince: number | null }
 
 export default challenge<State>({
   title: 'All aboard',
+  icon: '<rect x="16" y="5" width="19" height="23" rx="5"/><path d="M16 17h19M20 28l-3 6M31 28l3 6M3 9h8M5 17h6M3 25h8"/>',
   rules: `Be on a moving train within ${LIMIT_MS / MINUTE} minutes. Any line counts, and you still pay the fare. If you go underground, you'll find out if you made it when you're back above ground.`,
   reward: 500,
 
@@ -26,10 +27,9 @@ export default challenge<State>({
     return now - startedAt > LIMIT_MS && now - state.hereSince >= STILL_HERE_MS ? 'lost' : null;
   },
   screen(screen, run) {
-    screen.big(() => {
-      const left = run.startedAt + LIMIT_MS - run.now;
-      return left > 0 ? `${Math.floor(left / MINUTE)}:${String(Math.floor(left / SECOND) % 60).padStart(2, '0')} to be moving` : 'Checking whether you made it…';
-    });
+    const left = () => run.startedAt + LIMIT_MS - run.now;
+    screen.status(() => (left() > 0 ? 'Catch a train' : 'Checking…'));
+    screen.time(() => (left() > 0 ? { left: left(), of: LIMIT_MS } : null));
   },
 
   story: (_, won) => (won ? 'You caught it.' : "You weren't on a train in time."),

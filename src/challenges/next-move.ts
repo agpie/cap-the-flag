@@ -25,6 +25,7 @@ export function predict({ state, now }: Run<State>, metres: number) {
 
 export default challenge<State>({
   title: 'Next move',
+  icon: '<path d="M6 9l10 11L6 31M19 9l10 11-10 11"/><circle cx="35" cy="20" r="1.500" fill="currentColor"/>',
   rules: `You'll see how far away the nearest chaser is now. Predict how far they'll be in ${AHEAD_MS / MINUTE} minutes, within ${WITHIN_M} m or ${WITHIN_SHARE * 100}%. You have ${DECIDE_MS / MINUTE} minutes to decide, and can move as much as you like.`,
   reward: 400,
   limitMs: LIMIT_MS,
@@ -49,13 +50,13 @@ export default challenge<State>({
   screen(screen, run) {
     const { state } = run;
     if (state.guess === null) {
-      screen.text('The nearest chaser is this far away:');
-      screen.big(show(state.away));
-      screen.text(`How many metres away will they be in ${AHEAD_MS / MINUTE} minutes?`);
-      screen.answer({ numeric: true, submit: (typed) => predict(run, Number(typed.replace(/[^\d.]/g, '') || NaN)) });
+      screen.sign({ over: 'The nearest chaser was', words: `${show(state.away)} away` });
+      screen.metres({ ask: `How far away will they be ${AHEAD_MS / MINUTE} minutes after you answer?`, label: "That's my guess", submit: (metres) => predict(run, metres) });
+      screen.time(() => ({ left: run.startedAt + DECIDE_MS - run.now, of: DECIDE_MS }));
     } else {
-      screen.text(`You said ${show(state.guess)}.`);
-      screen.big(() => (run.now < state.dueAt ? `${Math.ceil((state.dueAt - run.now) / SECOND)} seconds to go` : 'Waiting for their location…'));
+      const left = () => state.dueAt - run.now;
+      screen.status(() => (left() > 0 ? `You said ${show(state.guess!)}` : 'Finding them…'));
+      screen.time(() => (left() > 0 ? { left: left(), of: AHEAD_MS } : null));
     }
   },
 

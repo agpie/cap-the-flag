@@ -20,6 +20,7 @@ export function finish({ state, at }: Run<State>) {
 
 export default challenge<State>({
   title: 'Perfect loop',
+  icon: '<path d="M33 17a14 14 0 10-2 12M34 7v10H24"/><circle cx="20" cy="20" r="2.500" fill="currentColor"/>',
   rules: `Walk a loop of about ${TARGET_M} m and finish where you started. You won't be told how far you've gone. Anything that measures ${PASS_M[0]} to ${PASS_M[1]} m passes.`,
   reward: 500,
   limitMs: 15 * MINUTE,
@@ -35,8 +36,8 @@ export default challenge<State>({
     return null;
   },
   screen(screen, run) {
-    screen.text('Walk your loop, then press the button where you started.');
-    screen.buttons({ label: "I'm back", press: () => finish(run) });
+    screen.sign({ over: 'Walk a loop back to where you started', words: `About ${TARGET_M} m` });
+    screen.button({ label: "I'm back", press: () => finish(run) });
   },
 
   story: ({ state }) => (state.done ? `Your loop measured about ${Math.round(state.metres)} m.` : ''),

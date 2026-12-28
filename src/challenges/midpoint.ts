@@ -40,6 +40,7 @@ export function claim({ state, at }: Run<State>) {
 
 export default challenge<State>({
   title: 'Midpoint',
+  icon: '<circle cx="20" cy="6" r="3.500"/><circle cx="6" cy="33" r="3.500"/><circle cx="34" cy="33" r="3.500"/><circle cx="20" cy="23" r="4" fill="currentColor"/><path d="M20 11v5M10 30l5-3M30 30l-5-3"/>',
   rules: `Stand at the point the same distance from three places, within ${FOUND_M} m. You won't see yourself on the map, and you get one try.`,
   reward: 850,
   limitMs: 30 * MINUTE,
@@ -48,8 +49,8 @@ export default challenge<State>({
   setUp: choose,
 
   screen(screen, run) {
-    screen.text(`Find the point the same distance from ${run.state.places.map((p) => p.name).join(', ')}.`);
-    screen.buttons({ label: "I'm at the midpoint", press: () => claim(run) });
+    screen.sign({ over: 'Stand the same distance from', words: 'all three pins' });
+    screen.button({ label: "I'm there", press: () => claim(run) });
   },
   map: (marks, { state }) => state.places.forEach((p) => marks.place(p)),
 

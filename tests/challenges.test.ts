@@ -20,19 +20,21 @@ const here = [...STARTS, ...PLACES].find((p) => ids.every((id) => start(id, worl
 function show(live: Live, w: World) {
   const presses: { label: string; press: () => unknown }[] = [];
   const words: string[] = [];
-  const say = (t: string | (() => string)) => { words.push(typeof t === 'string' ? t : t()); };
+  const say = (t: string) => { if (t) words.push(t); };
   const screen: Screen = {
-    text: say, big: say,
-    buttons: (...b) => { presses.push(...b); },
-    answer: ({ submit, locked }) => { locked?.(); presses.push({ label: 'Answer', press: () => submit('?') }); },
+    status: (t) => { const now = typeof t === 'string' ? t : t(); expect(now.length, `"${now}" is too long for the bar`).toBeLessThanOrEqual(18); say(now); },
+    sign: (s) => { const now = typeof s === 'function' ? s() : s; if (now) say(now.words); },
+    button: (b) => { presses.push(b); },
+    time: (clock) => { const t = clock(); if (t) expect(t.of).toBeGreaterThan(0); },
+    metres: ({ label, submit }) => { presses.push({ label, press: () => submit(500) }); },
     duration: ({ label, submit }) => { presses.push({ label, press: () => submit(300_000) }); },
-    compass: () => () => 90,
+    compass: () => {},
     pickOnMap: ({ label, pick }) => { presses.push({ label, press: () => pick(here) }); },
   };
   CHALLENGES.get(live.id)!.screen(screen, runOf(live, () => w));
   return { presses, words };
 }
-const marks: Marks = { place: (p) => expect(p.name && Number.isFinite(p.lat + p.lng)).toBeTruthy(), circle: (c, r) => expect(Number.isFinite(c.lat + c.lng + r)).toBe(true), view: (c, r) => expect(Number.isFinite(c.lat + c.lng + r)).toBe(true) };
+const marks: Marks = { around: (r) => expect(r).toBeGreaterThan(0), lineTo: (p) => expect(Number.isFinite(p.lat + p.lng)).toBe(true), place: (p) => expect(p.name && Number.isFinite(p.lat + p.lng)).toBeTruthy(), circle: (c, r) => expect(Number.isFinite(c.lat + c.lng + r)).toBe(true), view: (c, r) => expect(Number.isFinite(c.lat + c.lng + r)).toBe(true) };
 
 // ---------- Every file in the folder, whatever is in it ----------
 
@@ -247,7 +249,7 @@ describe('winning and losing', () => {
     const g = make();
     const far = net.stops.find((s) => distanceM(s, here) > 260 && net.stations.every((t) => distanceM(s, t) >= 301))!;
     const drawn: string[] = [];
-    const spy: Marks = { place: () => drawn.push('place'), circle: () => drawn.push('circle'), view: () => drawn.push('view') };
+    const spy: Marks = { place: () => drawn.push('place'), circle: () => drawn.push('circle'), view: () => drawn.push('view'), around: () => drawn.push('around'), lineTo: () => drawn.push('line') };
     g.s.shownAt = 2_000;
     file.default.map(spy, g.run(here, 5_000));
     expect(drawn, 'the map gives nothing away').toEqual(['view']);

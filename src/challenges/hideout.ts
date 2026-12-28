@@ -11,6 +11,7 @@ interface State { centre: LatLng; outSince: number | null }
 
 export default challenge<State>({
   title: 'Hideout',
+  icon: '<path d="M20 6L4 34h32zM20 18l-7 16M20 18l7 16"/>',
   rules: `You vanish from the chasers' map, but they're shown a ${RADIUS_M} m circle that you're somewhere inside. Stay in it for ${LIMIT_MS / MINUTE} minutes without being caught.`,
   reward: 900,
   limitMs: LIMIT_MS,
@@ -27,12 +28,9 @@ export default challenge<State>({
   timeUp: () => 'won',
 
   screen(screen, run) {
-    screen.big(() => {
-      const { at, now, state } = run;
-      if (!at) return 'Waiting for GPS…';
-      if (state.outSince !== null) return `Get back in! ${Math.max(0, Math.ceil((GRACE_MS - (now - state.outSince)) / SECOND))}`;
-      return `${Math.max(0, Math.round(RADIUS_M - distanceM(at, state.centre)))} m from the edge`;
-    });
+    const back = () => (run.state.outSince === null ? null : Math.max(0, Math.ceil((GRACE_MS - (run.now - run.state.outSince)) / SECOND)));
+    screen.status(() => (!run.at ? 'Finding you…' : back() !== null ? 'Outside!' : `${Math.max(0, Math.round(RADIUS_M - distanceM(run.at, run.state.centre)))} m to edge`));
+    screen.sign(() => (back() === null ? null : { over: "You've left the circle", words: 'Get back in!', side: String(back()), bad: true }));
   },
   map: (marks, { state }) => marks.circle(state.centre, RADIUS_M),
 

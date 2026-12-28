@@ -14,6 +14,7 @@ const memorising = ({ state, now }: Run<State>) => state.shownAt !== null && now
 
 export default challenge<State>({
   title: "No man's land",
+  icon: '<path d="M14 11h12v12H14zM14 16.500h12M17 23l-2.500 4M23 23l2.500 4" stroke-width="3"/><circle cx="20" cy="19" r="17.500" stroke-dasharray="5 5"/>',
   rules: `Get to a spot at least ${CLEAR_M} m from every station, and at least ${AWAY_M} m from where you are now. You can study the map for ${MEMORISE_MS / SECOND} seconds, and then it's gone. The app will notice when you make it.`,
   reward: 650,
   limitMs: 15 * MINUTE,
@@ -31,15 +32,15 @@ export default challenge<State>({
 
   screen(screen, run) {
     if (run.state.shownAt === null) {
-      screen.text('The map appears as soon as you press the button. Be ready.');
-      screen.buttons({ label: `Show me the map for ${MEMORISE_MS / SECOND} seconds`, press: () => { run.state.shownAt = run.now; } });
+      screen.sign({ over: "When you're ready, you get", words: `${MEMORISE_MS / SECOND} seconds of map` });
+      screen.button({ label: 'Show the map', press: () => { run.state.shownAt = run.now; } });
       return;
     }
-    screen.big(() => {
-      const left = Math.ceil((run.state.shownAt! + MEMORISE_MS - run.now) / SECOND);
-      return left > 0 ? `Memorise it! ${left}` : 'Find your way out';
-    });
-    screen.text(() => (memorising(run) ? 'Find somewhere far from any station.' : `Stay clear of stations. You'll hear a sound when you're ${CLEAR_M} m from all of them.`));
+    const left = () => Math.ceil((run.state.shownAt! + MEMORISE_MS - run.now) / SECOND);
+    screen.sign(() => (left() > 0
+      ? { over: `Get ${CLEAR_M} m from every station`, words: 'Memorise it!', side: String(left()) }
+      : { over: 'Get away from every station', words: `At least ${CLEAR_M} m` }));
+    screen.status(() => (left() > 0 ? 'Map goes soon' : 'No map'));
   },
   map(marks, run) {
     if (!memorising(run)) return;

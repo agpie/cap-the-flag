@@ -105,9 +105,9 @@ button.main { background: var(--gold); border-color: var(--gold); color: var(--i
 
 /* The box that explains whatever was tapped. */
 .pop { position: absolute; z-index: 4; left: 12px; right: 12px; bottom: 12px; max-width: 460px; max-height: calc(100% - 24px); overflow: auto; background: #fff; border: 3px solid var(--ink); border-radius: 8px; }
-.band { position: sticky; top: 0; display: flex; align-items: center; justify-content: space-between; padding-left: 14px; font-weight: 800; color: #fff; background: var(--power); }
+.band { position: sticky; top: 0; display: flex; align-items: center; justify-content: space-between; min-height: 40px; padding-left: 14px; font-weight: 800; color: #fff; background: var(--power); }
 .band > span { padding-top: 3px; }
-.band.curse { background: var(--curse); } .band.trap, .band.event { background: var(--gold); color: var(--ink); } .band.cursed { background: var(--bad); }
+.band.plain { background: var(--ink); } .band.curse { background: var(--curse); } .band.trap, .band.event { background: var(--gold); color: var(--ink); } .band.cursed { background: var(--bad); }
 .band button { width: 44px; min-height: 40px; padding: 0; border: 0; background: none; color: inherit; display: grid; place-items: center; }
 .pop-body { padding: 11px 14px 12px; display: grid; gap: 6px; }
 .pop-body p { margin: 0; font-size: 17px; }
@@ -303,9 +303,9 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--soft); p
 .board p { margin: 0 0 14px; font-size: 17px; }
 
 /* A card you've just been dealt, or one that needs you to choose something. */
-.pop:has(#hand:not([hidden]) .big) { bottom: auto; top: 12px; left: 24px; right: 24px; margin: 0 auto; box-shadow: 0 0 0 100vmax #10162b99; border-color: #fff; border-radius: 10px; }
+.pop.centre, .pop:has(#hand:not([hidden]) .big) { bottom: auto; top: 12px; left: 24px; right: 24px; margin: 0 auto; box-shadow: 0 0 0 100vmax #10162b99; border-color: #fff; border-radius: 10px; }
 /* Messages move to the bottom, so neither the board nor a new card is covered or jumps. */
-.map-area:has(.board:not([hidden])) .banner, .map-area:has(#hand:not([hidden]) .big) .banner { top: auto; bottom: 12px; }
+.map-area:has(.board:not([hidden])) .banner, .map-area:has(#hand:not([hidden]) .big) .banner, .map-area:has(.pop.centre:not([hidden])) .banner { top: auto; bottom: 12px; }
 .card.big { justify-items: center; text-align: center; padding: 10px 0 4px; gap: 8px; }
 .card.big strong { font-size: 32px; }
 .card.big .wide { width: 100%; }
@@ -338,26 +338,10 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--soft); p
 @media (pointer: coarse) { .leaflet-control-zoom { display: none; } }
 
 
-.challenge h2 { margin-top: 4px; }
-.challenge p { margin: 6px 0; }
-.challenge .worth { font-weight: 700; }
-.challenge .big { font-size: 1.7rem; font-weight: 700; line-height: 1.2; overflow-wrap: anywhere; }
-.challenge .guess input { width: 5.5rem; flex: none; font-size: 1.3rem; }
-.challenge .guess span { flex: none; }
-.challenge .guess { justify-content: flex-start; }
-.challenge .answer { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
-.challenge input[type='range'] { width: 100%; min-height: 32px; padding: 0; }
-.challenge > button { width: 100%; }
-.needle { width: 84px; height: 84px; margin: 8px auto; border: 3px solid var(--ink); border-radius: 50%; position: relative; }
-.needle i { position: absolute; left: 50%; top: 6px; width: 4px; height: 32px; margin-left: -2px; background: var(--bad); border-radius: 2px; }
 .blank-map { position: absolute; inset: 0; background: #f4f3ef; }
 
 /* Some challenges mustn't be timed. */
 .no-clock .clock, .no-clock .gone, .no-clock .working .left { visibility: hidden; }
-.challenge > * + button, .challenge > .row { margin-top: 8px; }
-.challenge .rules summary { color: var(--muted); padding: 6px 0; cursor: pointer; }
-.challenge .rules p { margin: 0 0 8px; }
-.challenge .note:empty { display: none; }
 
 .card select { width: 100%; }
 .card .note:empty { display: none; }
@@ -374,17 +358,101 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--soft); p
 .ask-place { display: grid; gap: 8px; min-width: 150px; font-size: 1rem; }
 /* While choosing where a trap goes, taps pass through pins to the map. */
 #map.choosing .leaflet-marker-icon, #map.choosing .leaflet-marker-icon * { pointer-events: none !important; }
-.challenge .curse-effect { font-size: 1.2rem; font-weight: 600; padding: 12px; background: var(--soft); border-left: 4px solid #7c3aed; border-radius: 8px; }
 
 .pin.area b::after { display: none; }
 
 /* Buttons that ask for a second tap swap what they show. */
 button:not(.armed) > .sure, button.armed > :not(.sure) { display: none !important; }
-.challenge:not(:empty) { background: #fff; border-radius: 6px; padding: 10px 14px 12px; max-height: 40dvh; overflow: auto; }
-.challenge h2 { font-weight: 900; }
 .when { position: absolute; left: 50%; top: 36px; transform: translateX(-50%); background: var(--ink); color: #fff; border-radius: 5px; padding: 6px 7px 3px !important; font-size: 16px; font-weight: 900; line-height: 1; }
 .tile-card { position: relative; }
 .when:empty { display: none; }
 
 .pin.trap.ghost { opacity: 0.8; pointer-events: none; }
 #about .danger { background: var(--bad); border-color: var(--bad); color: #fff; font-weight: 900; font-size: 1.1rem; }
+
+/* A challenge being played: its bar stands where the cards were, and the cards shrink to a row above it. */
+.pop.centre { z-index: 5; }
+.facts { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 22px; font-size: 24px; font-weight: 900; line-height: 1.1; padding-top: 4px; }
+.worth { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.worth .coin { margin-top: -4px; }
+.facts.prize { font-size: 48px; padding: 10px 0 2px; }
+.prize .coin { width: 44px; height: 44px; margin-top: -10px; }
+.hand.busy { height: auto; display: grid; grid-template-columns: minmax(0, 1fr) 64px; }
+.busy .tiles { grid-column: 1 / 3; height: 44px; }
+.busy .tile-card { flex-direction: row; align-items: center; justify-content: center; }
+.busy .tile-card::before { position: absolute; inset: 0 auto 0 0; width: 9px; height: auto; }
+.busy .tile-card > .icon { flex: none; height: 30px; }
+.busy .tile-card > span:not(.when) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.busy .when { top: 9px; }
+.busy .tiles .buy { flex-direction: row; gap: 8px; }
+.busy .tiles .buy .icon { width: 22px; height: 26px; }
+.busy .tiles .buy .icon:first-child { width: 14px; }
+.busy .buy .cost { font-size: 17px; }
+.busy .slot { display: none; }
+.busy .acts { width: 64px; height: 104px; }
+.quest { position: relative; background: #fff; border-radius: 6px; overflow: hidden; display: flex; flex-direction: column; justify-content: space-between; min-height: 104px; }
+.quest-top { position: static; width: 100%; min-height: 0; border: 0; background: none; padding: 11px 12px 0; display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 17px; line-height: 1; text-align: left; }
+.quest-top::after { content: ''; position: absolute; inset: 0; }
+.quest-top .coin { width: 19px; height: 19px; }
+.quest-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 0 12px 15px; min-height: 63px; }
+.quest-act { min-width: 0; }
+.quest-act strong { display: block; font-size: clamp(19px, 6vw, 25px); font-weight: 900; line-height: 1; padding-top: 6px; }
+.quest-act button { position: relative; min-height: 44px; padding: 4px 13px 0; font-size: 19px; line-height: 1; white-space: nowrap; }
+.quest-time { font-size: 27px; font-weight: 900; line-height: 1; padding-top: 6px; font-variant-numeric: tabular-nums; }
+.quest-time.last { background: var(--gold); border-radius: 4px; padding: 6px 6px 1px; }
+.quest-left { position: absolute; left: 0; bottom: 0; height: 7px; background: var(--runner); transition: width 1s linear; z-index: 1; }
+.quest::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 7px; background: #d5dae4; }
+
+@media (min-aspect-ratio: 1/1) and (min-width: 640px) {
+  .hand.busy { grid-template-columns: minmax(0, 1fr); }
+  .busy .tiles { grid-column: 1; height: auto; grid-auto-rows: 44px; }
+  .busy .tiles .buy, .busy .buy span { gap: 4px; }
+  .busy .acts { width: auto; height: 64px; }
+  .quest-row { flex-wrap: wrap; }
+}
+
+/* Big words over the map. */
+.shout { position: absolute; z-index: 3; left: 12px; right: 12px; top: 12px; max-width: 520px; background: var(--ink); color: #fff; border-radius: 8px; padding: 13px 16px 9px; display: flex; align-items: center; justify-content: space-between; gap: 12px; pointer-events: none; }
+.map-area:has(.working:not(:empty)) .shout { right: 78px; }
+.shout span { display: block; font-size: 16px; font-weight: 700; line-height: 1.2; }
+.shout strong { display: block; font-size: 27px; font-weight: 900; line-height: 1.1; overflow-wrap: anywhere; }
+.shout b { font-size: 24px; font-weight: 900; white-space: nowrap; padding-top: 4px; }
+.shout b:empty, .shout span:empty { display: none; }
+.shout.bad { background: var(--bad); }
+.covered .map-area:not(:has(.blank-map)) .shout:not(.bad), .map-area:has(.pad:not([hidden])) .shout { background: #fff; color: var(--ink); }
+.covered .map-area:not(:has(.blank-map)) .shout strong, .map-area:has(.pad:not([hidden])) .shout strong { font-size: clamp(26px, 8.5vw, 36px); }
+.map-area:has(.shout:not([hidden])) .practice { top: calc(var(--shout, 90px) + 24px); }
+
+/* Number keys. */
+.pad { position: absolute; inset: 0; z-index: 3; background: #dfe5ec; padding: calc(var(--shout, 90px) + 24px) 14px 14px; display: flex; flex-direction: column; justify-content: space-between; gap: 10px; overflow: auto; }
+.map-area:has(.pad:not([hidden])) .practice { display: none; }
+.pad-ask { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 18px; line-height: 1.25; }
+.pad-ask strong { font-weight: 800; }
+.pad-answer { flex: none; height: 66px; background: #fff; border: 3px solid var(--ink); border-radius: 8px; padding: 6px 16px 0; display: flex; align-items: center; justify-content: space-between; font-size: 20px; font-weight: 800; }
+.pad-answer strong { font-size: 40px; font-weight: 900; line-height: 1; } .pad-answer .none { color: #8d95a6; }
+.pad-keys { flex: 1; max-height: 280px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: minmax(44px, 1fr); gap: 8px; }
+.pad-keys button { min-height: 0; border: 0; padding: 6px 0 0; font-size: 28px; font-weight: 900; display: grid; place-items: center; }
+
+/* A compass, where the map was. */
+.map-cover:has(.compass) { padding: calc(var(--shout, 90px) + 24px) 12px 80px; }
+.compass { display: grid; justify-items: center; gap: 12px; font-size: 24px; min-height: 0; height: 100%; align-content: center; grid-template-rows: minmax(0, 290px) auto; }
+.compass svg { max-width: 100%; height: 100%; }
+.compass strong { font-weight: 900; }
+.compass circle { fill: var(--chaser); stroke: none; }
+.compass g { stroke: #fff; }
+.compass text { font: 900 22px Overpass, sans-serif; text-anchor: middle; fill: #fff; stroke: none; } .compass text.N { fill: var(--gold); }
+.compass .point { fill: #fff; stroke: none; }
+.compass input { width: 240px; min-height: 32px; padding: 0; }
+
+.pin.guess b { background: var(--ink); font-size: 18px; font-weight: 900; line-height: 1; padding-top: 4px; } .pin.guess b::after { display: none; }
+.aim { color: var(--runner); filter: drop-shadow(0 0 2px #fff) drop-shadow(0 0 2px #fff); }
+.aim .icon { stroke-width: 4; }
+
+/* Short screens: two rows of keys instead of four, and less air. */
+@media (max-height: 700px) {
+  .pad { gap: 8px; padding-top: calc(var(--shout, 90px) + 20px); }
+  .pad-ask { font-size: 16px; line-height: 1.15; }
+  .pad-answer { height: 52px; } .pad-answer strong { font-size: 32px; }
+  .pad-keys { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .pad-keys button { font-size: 23px; }
+}
