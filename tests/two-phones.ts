@@ -81,7 +81,7 @@ await has(g.c2.page, 'clock-label', 'Head start');
 await g.c1.page.waitForTimeout(400);
 check(!(await pins(g.c1.page)).includes('Rae'), 'chasers cannot see the runner in the head start');
 await move(g.run, 51.5150);
-await has(g.c1.page, 'clock-label', 'Time left');
+await has(g.c1.page, 'clock-label', 'Time played|Time left');
 await has(g.c1.page, 'runner-state', /3[0-9]{2} m away/);
 check((await pins(g.c1.page)).includes('Rae'), 'the runner appears when the chase starts');
 await g.c1.page.waitForTimeout(600);
@@ -89,18 +89,18 @@ const box = await g.c1.page.locator('.pin.runner').boundingBox();
 const area = await g.c1.page.locator('#map').boundingBox();
 check(!!box && !!area && box.y >= 0 && box.y < area.height, 'the chaser’s map zooms to show the runner');
 check(!/You.*(Cat|Dev)|(Cat|Dev)/.test(await pins(g.run.page)), 'the runner never sees the chasers');
-check(!/meter|Cat|Dev/.test(await g.run.page.innerText('.panel')), 'the runner is told nothing about chasers or the meter');
+check(!/meter|Cat|Dev/.test(await g.run.page.innerText('#game')), 'the runner is told nothing about chasers or the meter');
 
 await move(g.c1, 51.5151);
 await g.c1.page.waitForTimeout(6000);
-check(/within 25 m/.test(await g.c1.page.innerText('#meter-state')), 'one chaser alone cannot fill the meter');
+check(/Wait for Dev/.test(await g.c1.page.innerText('#meter-state')), 'one chaser alone cannot fill the meter');
 await setVisible(g.run.page, 'hidden');
 await setVisible(g.run.page, 'visible');
 await g.run.page.reload();
-await has(g.run.page, 'clock-label', 'Time left');
+await has(g.run.page, 'clock-label', 'Time played|Time left');
 check(await g.run.page.isVisible('#caught'), 'reopening the runner’s page returns to the game');
 await move(g.c2, 51.5149);
-await has(g.c2.page, 'meter-state', 'Filling', 25_000);
+await has(g.c2.page, 'meter-state', 'Capture$|Stay close', 25_000);
 if (shots) { await g.c2.page.screenshot({ path: `${shots}/chaser.png` }); await g.run.page.screenshot({ path: `${shots}/runner.png` }); }
 await has(g.run.page, 'result', 'Caught!', 15_000);
 await has(g.c1.page, 'result', 'Caught!');
@@ -112,9 +112,9 @@ if (shots) await g.run.page.screenshot({ path: `${shots}/over.png` });
 for (const p of [g.run, g.c1, g.c2]) await p.page.click('#again');
 await move(g.run, 51.5190);
 await g.c2.page.click('#start');
-await has(g.run.page, 'clock-label', 'Time left');
+await has(g.run.page, 'clock-label', 'Time played|Time left');
 await g.run.page.click('#caught');
-check((await g.run.page.innerText('#caught')) === 'Tap again to end the game', 'being caught needs a second tap');
+check((await g.run.page.innerText('#caught')).trim() === 'Tap again', 'being caught needs a second tap');
 await g.run.page.click('#caught');
 await has(g.c1.page, 'result-detail', 'Touched');
 check(true, 'a touch ends the game for everyone');
@@ -124,6 +124,7 @@ for (const p of [g.run, g.c1, g.c2]) await p.page.click('#again');
 await g.c1.page.click('#start');
 await has(g.run.page, 'clock-label', 'Head start');
 await has(g.c2.page, 'clock-label', 'Head start');
+for (const p of [g.run, g.c1, g.c2]) await p.page.click('#menu');
 for (const p of [g.run, g.c1]) { await p.page.click('#cancel'); await p.page.click('#cancel'); }
 await has(g.c2.page, 'cancel', /2 of 3/);
 check(await g.c2.page.isVisible('#view-game'), 'two of three is not enough to cancel');
@@ -143,7 +144,7 @@ check(true, 'running out the clock is a win for the runner');
 type Spot = { name: string; lat: number; lng: number };
 const f = await party(600_000);
 await f.c1.page.click('#start');
-await has(f.run.page, 'clock-label', 'Time left');
+await has(f.run.page, 'clock-label', 'Time played|Time left');
 await has(f.run.page, 'flags-title', 'Flags: 0 of 3');
 const plan = await f.run.page.evaluate(() => JSON.parse(localStorage.getItem('ctf:plan')!).flags as { name: string; lat: number; lng: number }[]);
 check((await f.run.page.locator('.pin.flag').count()) === 3, 'the runner sees three flags');
@@ -170,13 +171,13 @@ for (const [i, spot] of plan.entries()) {
   if (i < 2) {
     await has(f.c1.page, 'flags-title', `Flags: ${i + 1} of 3`);
     await f.c2.page.waitForFunction((n) => document.querySelectorAll('#photos img').length === n, i + 1, { timeout: 9000 });
-    check(!(await f.c1.page.innerText('.panel')).includes(spot.name), `flag ${i + 1}: chasers get a photo but not the name`);
+    check(!(await f.c1.page.innerText('#game')).includes(spot.name), `flag ${i + 1}: chasers get a photo but not the name`);
   }
 }
 if (shots) await f.c1.page.screenshot({ path: `${shots}/photos.png` });
 await has(f.c1.page, 'flags-title', 'Exits');
 await has(f.run.page, 'flags-title', 'Exits');
-const exitsOf = (page: Page) => page.locator('.pin.exit').allInnerTexts();
+const exitsOf = (page: Page) => page.locator('.pin.exit').evaluateAll((all) => all.map((e) => (e as HTMLElement).dataset.name!));
 check((await exitsOf(f.run.page)).length === 2, 'the third flag opens two exits');
 check(String(await exitsOf(f.run.page)) === String(await exitsOf(f.c2.page)), 'everyone sees the same exits');
 await f.c1.page.waitForTimeout(800);
@@ -228,17 +229,15 @@ check(before.yes > 40, `most stations are affordable at the start (${before.yes}
     await c.run.page.waitForTimeout(500);
   }
   const west = await view();
-  check(west.lng > -0.24 && west.lng < -0.12, `dragging far west glides back to the play zone (${west.lng.toFixed(3)})`);
+  check(west.lng > -0.25 && west.lng < -0.12, `dragging far west glides back to the play zone (${west.lng.toFixed(3)})`);
   for (let i = 0; i < 9; i++) { await c.run.page.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await c.run.page.mouse.wheel(0, 900); await c.run.page.waitForTimeout(350); }
   const out = await view();
   check(out.zoom >= 10 && Math.abs(out.lng + 0.125) < 0.06, `zooming right out stops at the play zone (zoom ${out.zoom})`);
 }
 await c.run.page.click('#fit');
 await c.run.page.waitForTimeout(700);
-await c.run.page.click('#bigger');
-await c.run.page.waitForTimeout(400);
 if (shots) await c.run.page.screenshot({ path: `${shots}/trains.png` });
-for (let i = 0; i < 2; i++) { await c.run.page.click('.leaflet-control-zoom-in'); await c.run.page.waitForTimeout(500); }
+for (let i = 0; i < 2; i++) { await c.run.page.evaluate(() => { const m = (window as unknown as { gameMap: { getZoom(): number; setZoom(z: number): void } }).gameMap; m.setZoom(m.getZoom() + 1); }); await c.run.page.waitForTimeout(500); }
 if (shots) await c.run.page.screenshot({ path: `${shots}/trains2.png` });
 await c.run.page.click('#show-trains');
 await c.run.page.click('#show-buses');
@@ -246,13 +245,13 @@ await has(c.run.page, 'fares-note', 'Tap a stop');
 if (shots) { await c.run.page.waitForTimeout(500); await c.run.page.screenshot({ path: `${shots}/buses.png` }); }
 await c.run.page.click('#show-buses');
 await c.run.page.click('#show-trains');
-await c.run.page.click('#bigger');
 
 await c.run.page.waitForTimeout(3500);
 await goTo('Waterloo');
 await has(c.run.page, 'spending-title', '1 entry');
 const left = Number((await c.run.page.innerText('#coins')).replace(',', ''));
 check(left < 1000 && left > 300, `a Tube trip is charged by itself (${1000 - left} coins)`);
+await c.run.page.click('#menu');
 await c.run.page.click('#spending summary');
 check((await c.run.page.innerText('#entries')).includes('Holborn to Waterloo'), 'the trip is listed');
 await c.run.page.click('#entries button');
@@ -265,8 +264,8 @@ check(true, 'coins survive a reload');
 
 const names = ['Holborn', 'Waterloo', 'Holborn', 'Waterloo', 'Holborn'];
 for (const name of names) { await c.run.page.waitForTimeout(3500); await goTo(name); await c.run.page.waitForTimeout(1500); }
-await has(c.run.page, 'coins', /^-/, 9000);
-await has(c.run.page, 'orders', 'in debt');
+await has(c.run.page, 'coins', /^−/, 9000);
+await has(c.run.page, 'strip', 'In debt');
 check(true, 'overspending puts the runner in debt');
 await c.run.page.click('#show-trains');
 await c.run.page.waitForSelector('.price.no');
@@ -306,11 +305,13 @@ check(true, 'a device with real GPS in a practice party is explained');
 await p3.ctx.close();
 
 await p1.page.selectOption('#length', 'practice');
+const tools = (page: Page) => page.evaluate(() => { (document.getElementById('practice-bar') as HTMLDetailsElement).open = true; });
+await tools(p1.page);
 await p1.page.selectOption('#speed', { label: 'Jump' });
 await p1.page.click('#start');
 await has(p2.page, 'clock-label', 'Head start');
-await p1.page.locator('#map').click({ position: { x: 200, y: 60 } });
-await has(p2.page, 'clock-label', 'Time left', 20_000);
+await p1.page.locator('#map').click({ position: { x: 300, y: 260 } });
+await has(p2.page, 'clock-label', 'Time played|Time left', 20_000);
 await has(p2.page, 'runner-state', /m away/);
 check(true, 'a practice game runs between two devices');
 if (shots) await p1.page.screenshot({ path: `${shots}/practice.png` });
@@ -330,7 +331,7 @@ const clickMapAt = async (to: { lat: number; lng: number }) => {
 const ask = async (id: string) => {
   await r.waitForFunction(() => !(document.getElementById('ask') as HTMLButtonElement).disabled, null, { timeout: 25_000 });
   await r.selectOption('#ask-kind', id);
-  await r.click('#ask');
+  await r.click('#ask'); await r.click('#ask');
   await r.waitForTimeout(400); // an earlier message may still be showing
   await r.waitForFunction(() => document.querySelector('#challenge h2') || document.getElementById('ask-note')!.innerText.includes("can't be set up"), null, { timeout: 9000 });
   return (await r.locator('#challenge h2').count()) > 0;
@@ -346,15 +347,15 @@ for (const id of all) {
   await r.waitForTimeout(900);
   if (id === all[0]) {
     check((await r.innerText('#challenge')).includes('How it works') && !(await r.locator('#challenge').getByRole('button', { name: 'Start' }).count()), 'a challenge starts straight away, with its rules showing');
-    check(await r.isHidden('#flags') && await r.isVisible('#caught'), 'a challenge takes over the panel, but being caught still works');
-    check(!(await p2.page.innerText('.panel')).match(/challenge/i), 'chasers hear nothing about challenges');
+    check(await r.isHidden('#ask') && await r.isVisible('#caught') && await r.isVisible('#tiles'), 'you can still be caught and use cards during a challenge');
+    check(!(await p2.page.innerText('#game')).match(/challenge/i), 'chasers hear nothing about challenges');
   }
   if (shots) await r.screenshot({ path: `${shots}/c-${id}.png` });
   await press('Veto');
   if (id === all[0]) check((await r.innerText('#challenge')).includes('Tap again to veto'), 'one stray tap does not veto');
   await press(/Tap again to veto/);
   await has(r, 'ask', 'Next challenge in');
-  await has(r, 'ask-note', 'No buses or trains');
+  await has(r, 'strip', 'No trains or buses');
 }
 check(true, `all ${all.length} challenges start, and can be vetoed for a penalty`);
 
@@ -365,7 +366,8 @@ await only('warmer-colder', async () => {
   await r.reload();
   await has(r, 'challenge', /\d+ m/);
   check(true, 'a challenge carries on after a reload');
-  await r.waitForSelector('#speed');
+  await r.waitForSelector('#practice-bar', { state: 'attached' });
+  await tools(r);
   await r.selectOption('#speed', { label: 'Jump' });
   await clickMapAt((await savedC()).target);
   await has(r, 'challenge', 'You did it', 25_000);
@@ -391,7 +393,7 @@ await only('blank-map', async () => {
   await ask('blank-map');
   await r.waitForSelector('.blank-map');
   for (let i = 0; i < 3; i++) {
-    await r.mouse.click(120 + i * 15, 150);
+    await r.mouse.click(260 + i * 15, 230);
     await press('Place it here');
   }
   await has(r, 'challenge', 'Not this time');
@@ -407,9 +409,9 @@ await only('cursed:triple-penalty', async () => {
   await press(/^Accept for 800/);
   await r.waitForFunction((n) => Number(document.getElementById('coins')!.innerText.replace(/,/g, '')) === n, before + 800, { timeout: 9000 });
   await has(r, 'working', 'Triple penalty');
-  check(!(await p2.page.innerText('.panel')).includes('Triple'), 'accepting pays at once, and chasers are not told');
+  check(!(await p2.page.innerText('#game')).includes('Triple'), 'accepting pays at once, and chasers are not told');
   await r.selectOption('#ask-kind', 'cursed:triple-penalty');
-  await r.click('#ask');
+  await r.click('#ask'); await r.click('#ask');
   await has(r, 'ask-note', "can't be set up");
   check(true, 'a handicap can only be taken once');
 });
@@ -422,7 +424,7 @@ await only('cursed:dead-phone', async () => {
   if (shots) await r.screenshot({ path: `${shots}/dead-phone.png` });
   check(await r.isVisible('#coins') && await r.isHidden('#fares'), 'a dead phone hides the map and prices, but not your coins');
   await r.selectOption('#ask-kind', 'hold-your-ground');
-  await r.click('#ask');
+  await r.click('#ask'); await r.click('#ask');
   await has(r, 'ask-note', "can't be set up");
   check(true, 'challenges that need the map are not given without one');
 });

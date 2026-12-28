@@ -69,8 +69,15 @@ type Words<Data> = string | ((card: Active<Data>) => string);
 
 type Hides = ('map' | 'meter')[];
 
+/** A couple of words each, such as "No" and "trains". `no` means it's banned outright. */
+export interface Limit { big: string; small: string; no?: boolean }
+/** What a card does to the chasers' transport. `both` is for a rule about whichever they take next. */
+export interface Travel { trains?: Limit; buses?: Limit; both?: Limit }
+
 export interface CardFile<Data> {
   title: string;
+  /** Its picture: SVG shapes in a 40 by 40 box. Without one it gets a plain symbol. */
+  icon?: string;
   /** What it does, for the runner to read before playing it. */
   effect: string;
   /** How long it works for. Leave out if it happens at once, or lasts until something is done. */
@@ -108,6 +115,8 @@ export interface CardFile<Data> {
     freshEveryMs?: number;
     /** Places to mark on their map. */
     marks?: (card: Active<Data>) => Place[];
+    /** Limits on their transport, shown in the bar at the bottom of their screen. */
+    travel?: Travel;
     /** Something each chaser must do to be free of it. */
     until?: { done: (card: Active<Data>) => boolean; button?: string };
   };

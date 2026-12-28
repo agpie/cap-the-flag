@@ -8,6 +8,7 @@ interface Data { from: LatLng; bearing: number }
 
 export default card<Data>({
   title: 'Follow the rat',
+  icon: '<path d="M5 28c0-10 8-15 16-15 9 0 14 7 15 13-3 3-7 3-11 3H5zM25 14c0-5 6-7 8-3s-2 6-4 6M5 28c-3 0-3 6 2 6h14"/><circle cx="29" cy="22" r="1.300" fill="currentColor"/>',
   effect: `A rat picks a random direction. You can’t use any transport until you’ve gone ${FAR_M} m that way.`,
   // It gives up in the end, in case the way is blocked.
   lastsMs: 25 * MINUTE,

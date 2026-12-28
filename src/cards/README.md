@@ -29,6 +29,7 @@ export default card({
 | Part | What it does |
 | --- | --- |
 | `title` | The name players see. Always needed |
+| `icon` | Its picture: SVG shapes in a 40 by 40 box. Copy one from another card to see how. Without one it gets a plain symbol |
 | `effect` | What the runner reads before playing it. Always needed |
 | `forever` | Keeps working for the rest of the game |
 | `lastsMs` | How long it works for. Leave it out if it happens at once, or lasts until something is done |
@@ -51,6 +52,7 @@ What it does to the chasers goes in `chasers`:
 | `replacesDot` | Set this if `sees` ignores the real dot |
 | `freshEveryMs` | Their map only shows where the runner was at the last of these, counted from when it was played |
 | `marks` | Places to mark on their map |
+| `travel` | Limits on `trains`, `buses` or `both`, shown at the bottom of their screen. For example, `{ trains: { big: 'No', small: 'trains', no: true } }` |
 | `until` | Something each chaser must do to be free of it, with an optional button to say it's done |
 
 What it does for the runner goes in `runner`:

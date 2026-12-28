@@ -4,6 +4,7 @@ const NEAR_M = 60;
 
 export default card({
   title: 'Dead zone',
+  icon: '<path d="M6 14a20 20 0 0128 0M12 21a12 12 0 0116 0"/><circle cx="20" cy="29" r="2.5" fill="currentColor"/><path d="M8 35L32 5"/>',
   effect: `The chasers have no map on trains, or within ${NEAR_M} m of a station, for 25 minutes.`,
   lastsMs: 25 * MINUTE,
   needsStations: true,

@@ -1,7 +1,8 @@
-/** The runner's cards, and the list of cards at work that both sides see. */
+/** The runner's cards. */
+import { drawing, icon, ICONS } from '../icons';
 import { RULES } from '../settings';
 import type { CardFile, Table } from './card';
-import { CARDS, clash, deckName, handSize, inHand, isDrawn, safely, trapsSet, worksHere, type Held } from './card-engine';
+import { CARDS, clash, deckName, handSize, inHand, safely, trapsSet, type Held } from './card-engine';
 
 export interface Hand {
   cards: Held[];
@@ -9,8 +10,8 @@ export interface Hand {
   head: boolean;
   /** The third flag is in, so curses and traps are over. */
   escaping: boolean;
-  /** Whether there are stations here, which some cards need. */
-  stations: boolean;
+  /** Time left in the head start, or ''. */
+  headLeft: string;
   /** The trap being placed on the map, if any. */
   placing: string | null;
   /** A challenge is hiding the map, so nothing can be placed on it. */
@@ -18,14 +19,13 @@ export interface Hand {
 }
 export interface CardHost {
   buy(): void;
-  /** Practice only: takes a chosen card for nothing. */
-  give(id: string): void;
+  /** Told when a card is opened or closed. */
+  opened(key: string | null): void;
   /** Starts placing a trap on the map, or stops. */
   place(held: Held | null): void;
   /** Plays a card. Returns a message if it couldn't. */
   use(held: Held, chosen: string[]): string | null;
   table(chosen: string[], held: Held): Table;
-  practice: boolean;
 }
 
 const make = (tag: string, words = '', cls = '') => Object.assign(document.createElement(tag), { textContent: words, className: cls });
@@ -37,57 +37,97 @@ export const trapKind = ({ at, radiusM, manual }: NonNullable<CardFile<unknown>[
   ? `Station trap: goes off when a chaser walks in or out of the station. Its circle is ${radiusM} m.`
   : `Goes anywhere: set off when a chaser comes within ${radiusM} m, on foot or by bus.`);
 
-/** Asks for a second tap, because cards cost coins and can't be taken back. */
-export function twice(label: string, question: string, act: () => void, cls = '') {
-  const b = make('button', label, cls) as HTMLButtonElement;
-  b.type = 'button';
-  let sure = 0;
+/** Runs `act` on a second tap, because some things can't be taken back. While it waits, only its `.sure` part shows. */
+export function sure(b: HTMLElement, act: () => void, asked: () => void = () => {}) {
+  let until = 0;
+  const off = () => { until = 0; b.classList.remove('armed'); };
   b.addEventListener('click', () => {
-    if (Date.now() - sure < 4_000) { sure = 0; b.textContent = label; return act(); }
-    sure = Date.now();
-    b.textContent = question;
-    setTimeout(() => { if (Date.now() - sure >= 4_000) b.textContent = label; }, 4_050);
+    if (Date.now() < until) { off(); return act(); }
+    until = Date.now() + 4_000;
+    b.classList.add('armed');
+    asked();
+    setTimeout(() => { if (Date.now() >= until) off(); }, 4_050);
   });
+}
+
+/** A button that asks for a second tap in words. */
+export function twice(label: string, question: string, act: () => void, cls = '') {
+  const b = make('button', '', cls) as HTMLButtonElement;
+  b.type = 'button';
+  b.append(make('span', label), make('span', question, 'sure'));
+  sure(b, act);
   return b;
 }
 
+/** The runner's hand: a tile for each card, and a box with the details of the one that's open. */
 export class CardPanel {
   private shown = '';
-  constructor(private el: HTMLElement, private title: HTMLElement, private host: CardHost) {}
+  private boxed = '';
+  /** Every card this phone has already seen, so new ones can open by themselves. */
+  private known: Set<string> | null = null;
+  open: string | null = null;
+  constructor(private tiles: HTMLElement, private box: HTMLElement, private title: HTMLElement, private host: CardHost) {}
+
+  /** Opens a card, or closes whatever is open. */
+  show(key: string | null) {
+    this.open = key;
+    this.host.opened(key);
+  }
 
   update(h: Hand) {
     const hand = inHand(h.cards);
     const set = trapsSet(h.cards);
     const room = handSize(h.cards, Date.now());
     const cant = hand.length >= room || h.coins < RULES.cardPrice;
-    const key = JSON.stringify([
-      hand.map((c) => [c.key, this.blocked(c, h, set)]), set.length, room, cant, h.escaping, h.placing,
-    ]);
-    if (key === this.shown) return;
-    this.shown = key;
-    this.title.textContent = `Cards: ${hand.length} of ${room}`;
-    this.el.replaceChildren(...hand.map((c) => this.cardBox(c, h, set)));
-    if (set.length) this.el.append(make('p', `${set.length} of ${RULES.maxTrapsSet} traps set. Tap a trap's pin on the map to see what it does.`, 'small'));
+    const fresh = this.known && hand.filter((c) => !this.known!.has(c.key)).at(-1);
+    this.known = new Set([...(this.known ?? []), ...hand.map((c) => c.key)]);
+    if (fresh) this.show(fresh.key);
+    if (this.open && !hand.some((c) => c.key === this.open)) this.show(null);
+    const words = `Cards: ${hand.length} of ${room}`;
+    if (this.title.textContent !== words) this.title.textContent = words;
 
-    const row = make('div', '', 'row actions buy');
-    const b = twice(`Buy a random card for ${RULES.cardPrice} coins`, 'Tap again to buy', () => this.host.buy());
-    b.disabled = cant;
-    row.append(b);
-    const note = hand.length >= room ? 'Your hand is full. Use a card to buy another.'
-      : h.escaping ? 'You have every flag, so you can only draw power-ups now.'
-      : 'It could be a curse, a trap or a power-up. The chasers are told you bought one, but not which.';
-    this.el.append(row, make('p', note, 'small'));
-    if (this.host.practice) {
-      const pick = make('select') as HTMLSelectElement;
-      pick.id = 'give';
-      pick.setAttribute('aria-label', 'Practice: take a card');
-      pick.append(new Option('Practice: take any card for free', ''));
-      for (const [id, { deck, file }] of CARDS) if (isDrawn(deck) && worksHere(id, h.stations)) pick.append(new Option(`${deckName(deck)}: ${file.title}`, id));
-      pick.addEventListener('change', () => { if (pick.value) this.host.give(pick.value); pick.value = ''; });
-      this.el.append(pick);
+    const why = new Map(hand.map((c) => [c.key, this.blocked(c, h, set)]));
+    const key = JSON.stringify([hand.map((c) => [c.key, why.get(c.key)]), room, cant, this.open]);
+    if (key !== this.shown) {
+      this.shown = key;
+      const slots = Array.from({ length: Math.max(0, room - hand.length - 1) }, () => make('span', '', 'slot'));
+      this.tiles.replaceChildren(...hand.map((c) => this.tile(c, h, !!why.get(c.key))), ...(hand.length < room ? [this.buyTile(cant)] : []), ...slots);
+      this.tiles.classList.toggle('four', room > 3);
     }
+    // Curses have to wait for the head start, so say how long.
+    for (const el of this.tiles.querySelectorAll('.when')) if (el.textContent !== h.headLeft) el.textContent = h.headLeft;
+
+    const c = hand.find((x) => x.key === this.open);
+    const boxKey = JSON.stringify([this.open, c && why.get(c.key), h.placing]);
+    if (boxKey === this.boxed) return;
+    this.boxed = boxKey;
+    this.box.replaceChildren(...(c ? [this.cardBox(c, h, set)] : []));
   }
 
+  private tile(c: Held, h: Hand, blocked: boolean) {
+    const { file } = CARDS.get(c.id)!;
+    const over = c.deck !== 'power-up' && h.escaping;
+    const b = make('button', '', `tile-card ${c.deck}${over ? ' over' : blocked ? ' wait' : ''}${this.open === c.key ? ' open' : ''}`) as HTMLButtonElement;
+    b.type = 'button';
+    b.setAttribute('aria-label', `${file.title}, ${deckName(c.deck).toLowerCase()}${over ? ", can't be used any more" : ''}`);
+    b.append(drawing(file.icon ?? ICONS.card, 38), make('span', file.title));
+    if (c.deck === 'curse' && h.head) b.append(make('span', h.headLeft, 'when'));
+    b.addEventListener('click', () => { this.show(this.open === c.key ? null : c.key); this.update(h); });
+    return b;
+  }
+
+  private buyTile(cant: boolean) {
+    const b = make('button', '', 'buy') as HTMLButtonElement;
+    b.type = 'button';
+    b.disabled = cant;
+    b.setAttribute('aria-label', `Buy a random card for ${RULES.cardPrice} coins`);
+    const top = make('span'), cost = make('span', String(RULES.cardPrice), 'cost');
+    top.append(icon('plus', 20), icon('card', 38));
+    cost.append(make('i', '', 'coin'));
+    b.append(top, cost, make('span', 'Tap again to buy', 'sure'));
+    sure(b, () => this.host.buy());
+    return b;
+  }
   /** Why a card can't be used right now, or ''. */
   private blocked(c: Held, h: Hand, set: Held[]): string {
     if (c.deck !== 'power-up' && h.escaping) return "You have every flag, so this can't be used any more.";
@@ -102,7 +142,7 @@ export class CardPanel {
   private cardBox(c: Held, h: Hand, set: Held[]) {
     const { file } = CARDS.get(c.id)!;
     const box = make('div', '', `card ${c.deck}`);
-    box.append(make('strong', file.title), make('span', deckName(c.deck), 'small'), make('p', file.effect));
+    box.append(make('strong', file.title), make('p', file.effect));
     if (file.trap) box.append(make('p', trapKind(file.trap), 'small'));
     const reason = this.blocked(c, h, set);
     if (reason) { box.append(make('p', reason, 'small')); return box; }
@@ -119,7 +159,7 @@ export class CardPanel {
       const on = h.placing === c.key;
       const b = make('button', on ? 'Cancel placing' : 'Place on the map', on ? 'wide' : 'main wide') as HTMLButtonElement;
       b.type = 'button';
-      b.addEventListener('click', () => this.host.place(on ? null : c));
+      b.addEventListener('click', () => { this.show(null); this.host.place(on ? null : c); });
       box.append(b);
       return box;
     }
@@ -128,25 +168,4 @@ export class CardPanel {
     }, 'main wide'));
     return box;
   }
-}
-
-export interface AtWork { key: string; title: string; left: string; words: string; button?: string; press?: () => void }
-
-/** Shows what is working now, with countdowns. */
-export function drawWorking(el: HTMLElement, rows: AtWork[]) {
-  const key = JSON.stringify(rows.map((r) => [r.key, r.button]));
-  if (el.dataset.shown !== key) {
-    el.dataset.shown = key;
-    el.replaceChildren(...rows.map((r) => {
-      const li = make('li');
-      li.append(make('strong', r.title), make('span', '', 'left'), make('p'));
-      if (r.button) li.append(twice(r.button, 'Tap again to confirm', () => r.press?.()));
-      return li;
-    }));
-  }
-  rows.forEach((r, i) => {
-    const [, left, words] = el.children[i].children;
-    if (left.textContent !== r.left) left.textContent = r.left;
-    if (words.textContent !== r.words) words.textContent = r.words;
-  });
 }

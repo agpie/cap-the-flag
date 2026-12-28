@@ -4,6 +4,7 @@ interface Team { station: string; lines: string[] }
 
 export default card<{ teams: (Team | null)[] }>({
   title: 'Local lines',
+  icon: '<path d="M4 28h9L27 12h9"/><circle cx="20" cy="20" r="5" fill="#fff"/>',
   effect: 'For 30 minutes, the chasers can only use train lines that go through their nearest station right now.',
   lastsMs: 30 * MINUTE,
   needsStations: true,
@@ -18,6 +19,7 @@ export default card<{ teams: (Team | null)[] }>({
   },
 
   chasers: {
+    travel: { trains: { big: 'Some', small: 'lines only' } },
     told({ data, team }) {
       const mine = data.teams[team] ?? data.teams.find((t) => t);
       return mine ? `You can only use these lines, because you were near ${mine.station}: ${mine.lines.join(', ')}. Buses are fine.` : 'Only use lines from your nearest station.';

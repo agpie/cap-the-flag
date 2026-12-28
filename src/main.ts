@@ -1,10 +1,16 @@
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
+import '@fontsource/overpass/latin-600.css';
+import '@fontsource/overpass/latin-700.css';
+import '@fontsource/overpass/latin-800.css';
+import '@fontsource/overpass/latin-900.css';
 import './style.css';
 import { CHALLENGES, CURSED, type Live as LiveChallenge } from './kit/challenge-engine';
-import { CARDS, clash, cursedLeft, drawCard, duringId, handSize, inHand, safely, seeded, sprungTraps, trapsSet, wordsOf, working, type Held } from './kit/card-engine';
-import { CardPanel, drawWorking, trapKind, twice, type AtWork } from './kit/card-panel';
-import type { Active, Dot, Ride, Sight, Table } from './kit/card';
+import { CARDS, clash, cursedLeft, deckName, drawCard, duringId, handSize, inHand, isDrawn, safely, seeded, sprungTraps, trapsSet, wordsOf, working, type Held } from './kit/card-engine';
+import { CardPanel, sure, trapKind, twice } from './kit/card-panel';
+import { Effects, shortTime, type AtWork } from './kit/effects';
+import { drawing, icon, ICONS, type Icon } from './icons';
+import type { Active, Dot, Limit, Ride, Sight, Table } from './kit/card';
 import { TrapWatch } from './kit/trap-watch';
 import { TravelMode, type TravelState } from './kit/travel-mode';
 import { ChallengePanel, type Saved } from './kit/challenge-panel';
@@ -166,6 +172,7 @@ async function enter(next: Session, announce: boolean) {
     map!.on('click', (e) => { if (!placing) walker.walkTo(e.latlng); });
     $('speed').onchange = () => walker.setSpeed(APP.practiceSpeeds[Number($<HTMLSelectElement>('speed').value)].speed);
     $('practice-bar').hidden = false;
+    for (const [id, { deck, file }] of CARDS) if (isDrawn(deck)) $<HTMLSelectElement>('give').add(new Option(`${deckName(deck)}: ${file.title}`, id));
     if (import.meta.env.DEV) (window as unknown as { walkTo: (lat: number, lng: number) => void }).walkTo = (lat, lng) => walker.walkTo({ lat, lng });
     // With the map hidden there is nothing to tap, so practice players walk with buttons.
     for (const [way, bearing] of [['north', 0], ['east', 90], ['south', 180], ['west', 270]] as const) {
@@ -286,7 +293,7 @@ function onMessage(m: Message, replayed: boolean) {
       if (body.type === 'join' && !known) banner(`${body.name} joined`);
       if (body.type === 'leave' && known) banner(`${nameOf(m.from)} left`);
       if (body.type === 'cancel' && playing() && game?.id === body.game) {
-        banner(`${nameOf(m.from)} wants to cancel the game`);
+        banner(`${nameOf(m.from)} wants to cancel the game`, 6_000, 'careful');
         sounds.play([440, 440]);
       }
       break;
@@ -555,7 +562,7 @@ function checkStray(now: number) {
   if (strayed || now - straySince < TRANSPORT.strayAfterMs) return;
   strayed = true;
   void room!.send({ type: 'stray', game: game!.id, at: now });
-  banner('You left the map and lost your coins. Head back in.');
+  banner('You left the map and lost your coins. Head back in.', 10_000, 'trouble');
   sounds.play([440, 330], [400]);
 }
 
@@ -637,25 +644,35 @@ function drawChallenge(g: Game, now: number) {
   const hidden = challenges.hidden();
   const dead = handicap('hidesMap');
   const noMap = hidden.has('map') || dead;
-  $('view-game').classList.toggle('in-challenge', busy);
-  $('view-game').classList.toggle('no-clock', hidden.has('clock'));
+  $('game').classList.toggle('no-clock', hidden.has('clock'));
   show('map-cover', noMap);
   if (noMap && !$('map-cover').children.length) setText($('map-cover'), dead ? 'Your phone is dead, so there is no map' : 'The map is hidden for this challenge');
   else if (!noMap && $('map-cover').textContent) $('map-cover').textContent = '';
 
   const wait = g.penaltyUntil - now;
   const partner = g.challenger && g.challenger.id !== me() && now - g.challenger.since < 25 * 60_000;
-  show('challenge-row', !busy);
   const ask = $<HTMLButtonElement>('ask');
+  show('ask', !busy);
   ask.disabled = wait > 0 || !!partner;
-  setText(ask, wait > 0 ? `Next challenge in ${timeText(wait)}` : 'Get a challenge');
-  const note = wait > 0 ? 'No buses or trains until then either.' : partner ? 'Your partner is doing a challenge.' : askNote;
+  setText(ask.querySelector('.unseen')!, wait > 0 ? `Next challenge in ${timeText(wait)}` : 'Get a challenge');
+  const note = partner ? 'Your partner is doing a challenge.' : wait > 0 ? '' : askNote;
   setText($('ask-note'), note);
   show('ask-note', !busy && !!note);
 }
+/** The red strip over the runner's cards, for anything that stops them travelling. */
+function drawStrip(g: Game, now: number) {
+  const wait = amRunner() ? g.penaltyUntil - now : 0;
+  const words = !amRunner() ? ''
+    : purse(g).coins < 0 ? (wait > 0 ? 'In debt: no travel or challenges' : 'In debt: no travel, flags or cards')
+    : wait > 0 || handicap('noTransport') ? 'No trains or buses' : handicap('noTrains') ? 'No trains' : '';
+  show('strip', !!words);
+  const [text, time] = $('strip').children;
+  setText(text, words);
+  setText(time, wait > 0 ? timeText(wait) : '');
+}
 let askNote = '';
 
-$('ask').addEventListener('click', () => {
+sure($('ask'), () => {
   if (!game || !playing() || !amRunner()) return;
   const ok = challenges.request(game.id, $<HTMLSelectElement>('ask-kind').value || undefined);
   askNote = ok ? '' : world().at ? "That one can't be set up here." : "Waiting for a good GPS signal. You can't start a challenge underground.";
@@ -667,6 +684,12 @@ if (practice) {
   for (const [id, { title }] of CHALLENGES) pick.add(new Option(title, id));
   for (const [id, { deck, file }] of CARDS) if (deck === 'cursed') pick.add(new Option(`Cursed: ${file.title}`, CURSED + id));
   pick.hidden = false;
+  const give = $<HTMLSelectElement>('give');
+  give.add(new Option('Take any card for free', ''));
+  give.addEventListener('change', () => {
+    if (give.value && game && playing() && !handFull()) takeCard(give.value, 0);
+    give.value = '';
+  });
 }
 
 // ---------- Cards ----------
@@ -763,11 +786,12 @@ function seenByMe(): View {
 }
 
 /** How old and how far away a dot is. The same words for a real one and a fake. */
-function sightText(id: string, dot: Dot): { text: string; old: boolean } {
+function sightText(id: string, dot: Dot): { text: string; old: boolean; ago: string } {
   const age = Date.now() - dot.at;
-  if (live.get(id)?.hidden) return { text: `Offline, last seen ${duration(age)} ago`, old: true };
-  if (age > NETWORK.staleAfterMs) return { text: `Last seen ${duration(age)} ago`, old: true };
-  return { text: myFix ? `${Math.round(distanceM(myFix, dot))} m away` : 'On the map', old: false };
+  const ago = `${duration(age)} ago`;
+  if (live.get(id)?.hidden) return { text: `Offline, last seen ${ago}`, old: true, ago };
+  if (age > NETWORK.staleAfterMs) return { text: `Last seen ${ago}`, old: true, ago };
+  return { text: myFix ? `${Math.round(distanceM(myFix, dot))} m away` : 'On the map', old: false, ago };
 }
 
 const trailLines = L.layerGroup();
@@ -781,7 +805,7 @@ function drawTrails() {
   for (const { held, file } of on) {
     for (const id of game!.teams.flat()) {
       const path = trailOf(id).filter((f) => f.at <= held.playedAt && f.at >= held.playedAt - file.runner!.seesTrailMs!);
-      L.polyline(path, { color: '#1d4ed8', weight: 4, dashArray: '1 9', interactive: false }).addTo(trailLines);
+      L.polyline(path, { color: '#1b3fa0', weight: 5, dashArray: '1 11', interactive: false }).addTo(trailLines);
     }
   }
 }
@@ -829,12 +853,12 @@ function startPlacing(held: Held | null) {
   if (isStationTrap(held)) {
     const open = world().stations.filter((s) => !cantPlace(s));
     for (const s of open) {
-      L.circleMarker(s, { radius: 10, weight: 3, color: '#fff', fillColor: '#b45309', fillOpacity: 1, bubblingMouseEvents: false })
+      L.circleMarker(s, { radius: 10, weight: 3, color: '#fff', fillColor: '#10162b', fillOpacity: 1, bubblingMouseEvents: false })
         .on('click', () => confirmPlace(s, `at ${s.name}`)).addTo(placeLayer);
     }
     if (open.length) map.fitBounds(L.latLngBounds(open.map((s) => [s.lat, s.lng])), { padding: [15, 15] });
   } else if (game.mode === 'full' && network) {
-    L.polygon(network.edge, { stroke: false, fillColor: '#b45309', fillOpacity: 0.16, interactive: false }).addTo(placeLayer);
+    L.polygon(network.edge, { stroke: false, fillColor: '#ffc21a', fillOpacity: 0.16, interactive: false }).addTo(placeLayer);
   }
   if (phase() === 'head') {
     L.circle(game.start, { radius: TRAPS.clearOfStartM, weight: 2, color: '#55607a', fillOpacity: 0.35, interactive: false }).addTo(placeLayer);
@@ -853,7 +877,7 @@ function confirmPlace(place: Place, where: string) {
   const { file } = CARDS.get(held.id)!;
   const no = cantPlace(place);
   circle?.remove();
-  circle = no ? null : L.circle(place, { radius: file.trap!.radiusM, weight: 2, color: '#b45309', fillOpacity: 0.2, interactive: false }).addTo(placeLayer);
+  circle = no ? null : L.circle(place, { radius: file.trap!.radiusM, weight: 2, color: '#8a5200', fillColor: '#ffc21a', fillOpacity: 0.2, interactive: false }).addTo(placeLayer);
   const box = document.createElement('div');
   box.className = 'ask-place';
   box.append(Object.assign(document.createElement('strong'), { textContent: no || `Place trap ${where}?` }));
@@ -880,7 +904,11 @@ function stopPlacing() {
   map?.off('click', tapToPlace).closePopup();
   show('placing', false);
 }
-$('stop-placing').addEventListener('click', () => startPlacing(null));
+$('stop-placing').addEventListener('click', () => {
+  const key = placing?.key;
+  startPlacing(null);
+  if (key) cardPanel.show(key);
+});
 
 const hasStations = () => world().stations.length > 0;
 /** Whatever comes next off the deck. */
@@ -930,9 +958,11 @@ function drawTraps() {
     el.className = `pin trap${sprung ? ' sprung' : ''}`;
     const label = document.createElement('span');
     label.textContent = file.title;
-    el.append(document.createElement('b'), label);
+    const mark = document.createElement('b');
+    mark.append(drawing(file.icon ?? ICONS.warn, 20));
+    el.append(mark, label);
     // Worked out when it is tapped, so the time left is right.
-    const about = () => {
+    const details = () => {
       const left = until === null ? '' : ` ${timeText(until - Date.now())} left.`;
       if (sprung) return popup(file.title, `${amRunner() ? `Went off! ${file.effect}` : toldTo(held, Date.now())}${file.lastsMs ? left : ''}`);
       const box = popup(file.title, `${file.effect} ${file.trap ? trapKind(file.trap) : ''}`);
@@ -944,21 +974,21 @@ function drawTraps() {
       return box;
     };
     const layers: L.Layer[] = [
-      L.marker(place, { keyboard: false, zIndexOffset: 300, icon: L.divIcon({ html: el, className: '', iconSize: [90, 44], iconAnchor: [45, 11] }) }).bindPopup(about, { maxWidth: 230, autoPanPaddingTopLeft: [55, 62], autoPanPaddingBottomRight: [15, 60] }),
+      L.marker(place, { keyboard: false, zIndexOffset: 300, icon: L.divIcon({ html: el, className: '', iconSize: [150, 54], iconAnchor: [75, 16] }) }).bindPopup(details, { maxWidth: 230, autoPanPaddingTopLeft: [55, 62], autoPanPaddingBottomRight: [15, 60] }),
     ];
-    if ((!sprung || pays) && file.trap) layers.push(L.circle(place, { radius: file.trap.radiusM, weight: 2, color: '#b45309', dashArray: '4 5', fillOpacity: 0.08, interactive: false }));
+    if ((!sprung || pays) && file.trap) layers.push(L.circle(place, { radius: file.trap.radiusM, weight: 2.5, color: '#8a5200', fillColor: '#ffc21a', dashArray: '7 6', fillOpacity: 0.28, interactive: false }));
     trapPins.set(key, L.layerGroup(layers).addTo(map!));
   }
 }
 
-const cardPanel = new CardPanel($('hand'), $('cards-title'), {
-  practice, table: (chosen, held) => { playingKey = held.key; return tableNow(chosen); },
+const cardPanel = new CardPanel($('tiles'), $('hand'), $('cards-title'), {
+  opened(key) { if (key) about = null; render(); },
+  table: (chosen, held) => { playingKey = held.key; return tableNow(chosen); },
   buy() {
     if (!game || !playing() || purse(game).coins < RULES.cardPrice || handFull()) return;
     const id = drawNow();
     if (id) takeCard(id, RULES.cardPrice);
   },
-  give(id) { if (game && playing() && !handFull()) takeCard(id, 0); },
   place: startPlacing,
   use(held, chosen) {
     if (!room || !game || !playing() || game.cards.find((c) => c.key === held.key)?.state !== 'held' || clash(held.id, game.cards, Date.now())) return null;
@@ -981,30 +1011,78 @@ function drawCards(g: Game, now: number, runner: boolean) {
   // The runner's traps are pins on their map instead. Chasers get both.
   const quick = runner ? [] : sprungTraps(g.cards, now).filter((t) => !myCards().some((w) => w.held.key === t.held.key) && !t.held.freed.includes(me()));
   const rows = [...myCards().filter((w) => !runner || (w.held.deck !== 'trap' && w.held.deck !== 'event')), ...quick].flatMap(({ held, file, until }): AtWork[] => {
-    const left = until === null ? '' : timeText(until - now);
     const active = activeOf(held, now);
+    const row = {
+      key: held.key, title: file.title, deck: held.deck, icon: file.icon, leftMs: until === null ? null : until - now, totalMs: file.lastsMs ?? TRAPS.showForMs,
+      until: file.runner?.doublesNext || file.runner?.trainDiscount ? 'Next' : file.forever ? 'All game' : 'Now',
+    };
     if (runner) {
       const words = held.deck === 'power-up' || file.runner?.told ? wordsOf(file.runner?.told, active, held.id) : file.effect;
-      return [{ key: held.key, title: file.title, left, words }];
+      return [{ ...row, words }];
     }
     if (!file.chasers) return [];
     const { until: task } = file.chasers;
     return [{
-      key: held.key, title: file.title, left, words: toldTo(held, now),
+      ...row, words: toldTo(held, now),
       button: task?.button, press: () => sendCard(held, 'freed'),
     }];
   });
-  drawWorking($('working'), rows);
+  effects.update(rows);
   if (!runner) return;
   // Stop if the card has gone, the third flag is in, or a challenge has hidden the map.
   if (placing && (g.flags.length >= RULES.flags || challenges.hidden().has('map') || handicap('hidesMap') || g.cards.find((c) => c.key === placing!.key)?.state !== 'held')) stopPlacing();
   const { coins } = purse(g);
   cardPanel.update({
     cards: g.cards, coins, head: phase() === 'head', escaping: g.flags.length >= RULES.flags,
-    stations: hasStations(),
+    headLeft: phase() === 'head' ? timeText(clockStart(g) - now) : '',
     placing: placing?.key ?? null, noMap: challenges.hidden().has('map') || handicap('hidesMap'),
   });
 }
+
+const effects = new Effects($('working'), (key) => {
+  cardPanel.show(null);
+  about = about === key ? null : key;
+  render();
+});
+/** Which circle's details are open, or 'grace' for the head start. */
+let about: string | null = null;
+let aboutShown = '';
+/** The box over the map: a card, something at work, or what the head start is. */
+function drawPop(now: number) {
+  const g = game!;
+  const row = about ? effects.get(about) : undefined;
+  if (about && (about === 'grace' ? phase() !== 'head' : !row)) about = null;
+  const card = !about && cardPanel.open ? g.cards.find((c) => c.key === cardPanel.open) : undefined;
+  show('pop', !!about || !!card);
+  show('about', !!about);
+  show('hand', !!card);
+  if (card) {
+    $('pop-band').className = `band ${card.deck}`;
+    setText($('pop-kind'), deckName(card.deck));
+  }
+  if (!about) { aboutShown = ''; return; }
+  const box = $('about');
+  const runner = amRunner();
+  const left = about === 'grace' ? clockStart(g) - now : row!.leftMs;
+  const kind = about === 'grace' ? 'Head start' : row!.deck === 'event' ? 'Challenge' : runner && row!.deck === 'curse' ? 'Curse on the chasers' : deckName(row!.deck as Held['deck']);
+  setText($('pop-kind'), kind + (left === null || $('game').classList.contains('no-clock') ? '' : `, ${about === 'grace' ? timeText(left) : shortTime(left)} left`));
+  $('pop-band').className = `band ${row?.deck ?? ''}`;
+  if (aboutShown !== about) {
+    aboutShown = about;
+    box.replaceChildren(document.createElement('strong'), document.createElement('p'));
+    if (row?.button) {
+      const { key } = row;
+      box.append(twice(row.button, 'Tap again to confirm', () => effects.get(key)?.press?.(), 'main'));
+    }
+  }
+  const [title, words] = box.children;
+  setText(title, row?.title ?? (runner ? 'A head start' : 'Give them a head start'));
+  setText(words, row?.words ?? (runner
+    ? "The chasers have to stay at the start, and they can't see you. Get as far away as you can. You can set traps now, but curses have to wait until it ends."
+    : "Stay at the start until the timer runs out. You can't see the runner until then."));
+}
+const closePop = () => { about = null; cardPanel.show(null); render(); };
+$('pop-close').addEventListener('click', closePop);
 
 /** What chasers read about a card. If they were on a bus when they set off a trap, they must get off it. */
 function toldTo(held: Held, now: number): string {
@@ -1024,7 +1102,7 @@ function announceCard(body: CardBody, before: Game | null) {
   if (body.step === 'bought' && body.cost && amChaser()) {
     banner('The runner bought a card');
   } else if (body.step === 'played' && body.deck === 'curse' && amChaser()) {
-    banner(`Curse! ${file.title}: ${words()}`, 10_000);
+    banner(`Curse! ${file.title}: ${words()}`, 10_000, 'trouble');
     sounds.play([392, 370, 349, 330], [250, 80, 250, 80, 400]);
   } else if (body.step === 'played' && body.deck === 'event' && amChaser()) {
     banner(`${file.title}! ${words()}`, 10_000);
@@ -1033,8 +1111,8 @@ function announceCard(body: CardBody, before: Game | null) {
     banner(`${file.title}: nobody was inside, so it's wasted`, 10_000);
     sounds.play([330, 262], [400]);
   } else if (body.step === 'sprung') {
-    if (amChaser()) banner(`You set off a trap! ${file.title}: ${words()}`, 10_000);
-    if (amRunner()) banner(`Your trap ${trapPlace(held)} went off! ${file.title}: ${file.effect}`, 10_000);
+    if (amChaser()) banner(`You set off a trap! ${file.title}: ${words()}`, 10_000, 'trouble');
+    if (amRunner()) banner(`Your trap ${trapPlace(held)} went off! ${file.title}: ${file.effect}`, 10_000, 'good');
     sounds.play(amRunner() ? [659, 880, 1175] : [392, 370, 349, 330], [250, 80, 250, 80, 400]);
   }
 }
@@ -1073,7 +1151,7 @@ function runCards(now: number) {
       if (!within || !myFix || problem) continue;
       const close = game.teams.flat().some((id) => { const f = lastFix(id); return f && now - f.at < 45_000 && distanceM(f, myFix!) <= within; });
       if (close) once(`warn${held.key}`, () => {
-        banner(`${file.title}: the chasers are within ${within} m!`, 10_000);
+        banner(`${file.title}: the chasers are within ${within} m!`, 10_000, 'careful');
         sounds.play([988, 988, 988], [200, 80, 200, 80, 200]);
         sendCard(held, 'done');
       });
@@ -1128,7 +1206,7 @@ function drawFares() {
   if (!map) return;
   const on = playing() && !!game && (amRunner() || amChaser()) && game.mode === 'full' && !!network;
   if (on && !zoneLine) {
-    zoneLine = L.polygon(network!.edge, { color: '#33415f', weight: 2, dashArray: '6 8', fill: false, interactive: false }).addTo(map);
+    zoneLine = L.polygon(network!.edge, { color: '#c4161c', weight: 4, dashArray: '14 9', fill: false, interactive: false }).addTo(map);
   } else if (!on && zoneLine) { zoneLine.remove(); zoneLine = null; }
 
   const from = network && myFix && amRunner() && playing() ? network.nearestStation(myFix, TRANSPORT.fareMapStationM) : null;
@@ -1161,14 +1239,14 @@ function drawFares() {
     for (const line of lines) {
       const stops = line[0];
       const reach = Math.min(stops.length - 1, barred || coins < 0 ? 0 : Math.floor(coins / perStop));
-      L.polyline(stops.slice(reach), { color: '#b42318', weight: 3, opacity: 0.35, interactive: false }).addTo(fareLayer);
-      if (reach) L.polyline(stops.slice(0, reach + 1), { color: '#15803d', weight: 4, opacity: 0.55, interactive: false }).addTo(fareLayer);
+      L.polyline(stops.slice(reach), { color: '#c4161c', weight: 3, opacity: 0.35, interactive: false }).addTo(fareLayer);
+      if (reach) L.polyline(stops.slice(0, reach + 1), { color: '#0f6b34', weight: 4, opacity: 0.55, interactive: false }).addTo(fareLayer);
     }
     for (const f of fares) {
       const stop = network!.stops[f.stop];
       const routes = f.routes.slice(0, 6).join(', ') + (f.routes.length > 6 ? '…' : '');
       L.circleMarker(stop, {
-        radius: 6, weight: 2, color: '#fff', fillColor: can(f.cost) ? '#15803d' : '#b42318', fillOpacity: 1, bubblingMouseEvents: false,
+        radius: 6, weight: 2, color: '#fff', fillColor: can(f.cost) ? '#0f6b34' : '#c4161c', fillOpacity: 1, bubblingMouseEvents: false,
       }).bindPopup(popup(stop.name, `Bus ${routes}: ${f.cost} coins (${f.stops} ${f.stops === 1 ? 'stop' : 'stops'})`)).addTo(fareLayer);
     }
     notes.push(fares.length ? 'Tap a stop for its price' : 'No bus stops nearby');
@@ -1196,8 +1274,7 @@ function drawPurse(g: Game, runner: boolean) {
   show('spending', runner && g.money.length > 0);
   if (!runner) return;
   const { coins } = purse(g);
-  setText($('coins'), coins.toLocaleString('en-GB'));
-  $('purse').classList.toggle('debt', coins < 0);
+  setText($('coins'), coins.toLocaleString('en-GB').replace('-', '−'));
   setText($('spending-title'), `Coins so far: ${g.money.length} ${g.money.length === 1 ? 'entry' : 'entries'}`);
   const list = $('entries');
   while (list.children.length > g.money.length) list.lastElementChild!.remove();
@@ -1229,12 +1306,12 @@ function drawPurse(g: Game, runner: boolean) {
 function announceFlags(before: Game | null) {
   if (!game || before?.id !== game.id || !(amRunner() || amChaser()) || !playing()) return;
   if (game.exits && !before.exits) {
-    banner(amRunner() ? 'Exits open! Reach one to escape.' : 'The runner is escaping! The exits are on your map.');
+    banner(amRunner() ? 'Exits open! Reach one to escape.' : 'The runner is escaping! The exits are on your map.', 10_000, 'good');
     sounds.play([523, 784, 1047, 784, 1047], [300, 100, 300, 100, 300]);
     // Wait for the exits to be drawn before zooming to them.
     setTimeout(showEveryone, 300);
   } else if (game.flags.length > before.flags.length) {
-    banner(`Flag ${game.flags.length} of ${RULES.flags} collected`);
+    banner(`Flag ${game.flags.length} of ${RULES.flags} collected`, 6_000, 'good');
     sounds.play([659, 988], [200, 100, 200]);
   }
 }
@@ -1251,11 +1328,13 @@ function photosOf(g: Game): string[] {
 
 function startMap() {
   if (map) return;
-  map = L.map('map', { zoomControl: true, maxZoom: 19 }).setView(APP.mapCentre, APP.mapZoom);
+  map = L.map('map', { zoomControl: true, maxZoom: 19, zoomSnap: 0.25 }).setView(APP.mapCentre, APP.mapZoom);
   void addBasemap(map);
   if (import.meta.env.DEV) (window as unknown as { gameMap: L.Map }).gameMap = map;
   const setFar = () => $('map').classList.toggle('far', map!.getZoom() < 13);
   map.on('zoomend', () => { setFar(); render(); });
+  map.on('click', () => { if (playing()) closePop(); });
+  map.on('move', () => { if (playing()) drawEdges(pinItems()); });
   setFar();
   new ResizeObserver(() => map?.invalidateSize()).observe($('map'));
 }
@@ -1317,18 +1396,24 @@ function drawSpots() {
   const wanted = new Map(spots().map((s) => [`${game!.id}${s.key}`, s]));
   for (const [key, layer] of spotPins) if (!wanted.has(key)) { layer.remove(); spotPins.delete(key); }
   for (const [key, { kind, place, radius }] of wanted) {
+    // How far it is, or its name from close up.
+    const shown = spotPins.get(key)?.getLayers().map((l) => (l instanceof L.Marker ? l.getElement()?.querySelector('span') : null)).find((e) => e);
+    if (shown) setText(shown, kind === 'start' || kind === 'closed' || map!.getZoom() >= 15 || !myFix ? place.name : shortDistance(distanceM(place, myFix)));
     if (spotPins.has(key)) continue;
     const el = document.createElement('div');
     el.className = `pin ${kind}`;
+    el.dataset.name = place.name;
     const label = document.createElement('span');
-    label.textContent = place.name;
-    el.append(document.createElement('b'), label);
-    const color = { flag: '#b45309', exit: '#15803d', start: '#55607a', closed: '#b42318' }[kind];
+    const mark = document.createElement('b');
+    if (kind === 'flag') mark.append(icon('flag', 18));
+    if (kind === 'exit') mark.append(icon('exit', 18));
+    el.append(mark, label);
+    const color = { flag: '#10162b', exit: '#0f6b34', start: '#1b3fa0', closed: '#c4161c' }[kind];
     spotPins.set(key, L.layerGroup([
-      L.circle(place, { radius, weight: 2, color, fillOpacity: 0.15, interactive: false }),
+      L.circle(place, { radius, weight: 2.5, color, fillOpacity: 0.12, dashArray: '7 6', interactive: false }),
       L.marker(place, {
         keyboard: false, interactive: false, zIndexOffset: -500,
-        icon: L.divIcon({ html: el, className: '', iconSize: [120, 44], iconAnchor: [60, 11] }),
+        icon: L.divIcon({ html: el, className: '', iconSize: [150, 54], iconAnchor: [75, 16] }),
       }),
     ]).addTo(map!));
   }
@@ -1354,7 +1439,7 @@ function drawMap() {
     let pin = pins.get(key);
     if (!pin) {
       pin = {
-        marker: L.marker(at, { keyboard: false, interactive: false }).addTo(map),
+        marker: L.marker(at, { keyboard: false, interactive: false, zIndexOffset: roleOf(id) === 'runner' ? 400 : 0 }).addTo(map),
         circle: L.circle(at, { radius: dot.acc, weight: 1, fillOpacity: 0.1, interactive: false }).addTo(map),
         look: '',
       };
@@ -1362,22 +1447,80 @@ function drawMap() {
     }
     pin.marker.setLatLng(at);
     pin.circle.setLatLng(at).setRadius(areaM ?? dot.acc);
-    const look = `${roleOf(id)}|${nameOf(id)}|${old}|${areaM ?? ''}`;
-    if (look === pin.look) continue;
+    const runner = roleOf(id) === 'runner';
+    const chased = runner && id !== me() && !(playing() && amRunner());
+    const mate = playing() && id !== me() && !chased && amRunner() === runner;
+    const away = myFix ? shortDistance(distanceM(myFix, dot)) : '';
+    // Out of date, so say how old it is instead of how far.
+    const words = !playing() || !chased ? nameOf(id) : `${nameOf(id)}, ${old ? sightText(id, dot).ago : away}`;
+    const look = `${roleOf(id)}|${nameOf(id)}|${old}|${areaM ?? ''}|${mate}|${chased}`;
+    if (look === pin.look) {
+      const label = pin.marker.getElement()?.querySelector('span');
+      if (label && !areaM) setText(label, words);
+      continue;
+    }
     pin.look = look;
     // Names come from other phones, so they are only ever added as plain text.
     const el = document.createElement('div');
-    el.className = `pin ${roleOf(id)}${old ? ' old' : ''}${areaM ? ' area' : ''}`;
+    el.className = `pin ${roleOf(id)}${old ? ' old' : ''}${areaM ? ' area' : ''}${mate ? ' mate' : ''}${chased ? ' named' : ''}`;
     const label = document.createElement('span');
     // A plain dot in the middle would look like where they really are.
     const mark = document.createElement('b');
-    label.textContent = areaM ? '' : nameOf(id);
+    label.textContent = areaM ? '' : words;
+    // Your own marker is plain enough without a label.
+    if (id === me()) label.className = 'unseen';
     if (areaM) { mark.textContent = '?'; mark.setAttribute('aria-label', `${nameOf(id)} is somewhere in this circle`); }
     el.append(mark, label);
-    pin.marker.setIcon(L.divIcon({ html: el, className: '', iconSize: [120, 44], iconAnchor: [60, 11] }));
-    pin.circle.setStyle({ color: roleOf(id) === 'runner' ? '#c2410c' : '#1d4ed8' });
+    pin.marker.setIcon(L.divIcon({ html: el, className: '', iconSize: [150, 60], iconAnchor: [75, 18] }));
+    pin.circle.setStyle({ color: roleOf(id) === 'runner' ? '#c2410c' : '#1b3fa0', dashArray: areaM ? '9 7' : undefined, weight: areaM ? 3 : 1 });
   }
   limitMap();
+  drawLine(items);
+  drawEdges(items);
+}
+
+const shortDistance = (m: number) => (m < 1000 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toFixed(1)} km`);
+
+/** A dotted line from a chaser to the runner, when there is just one of them to follow. */
+let line: L.Polyline | null = null;
+function drawLine(items: PinItem[]) {
+  const seen = playing() && amChaser() ? items.filter((i) => i.id !== me() && game!.runners.includes(i.id)) : [];
+  const to = seen.length === 1 && !seen[0].areaM && !seen[0].old ? seen[0].dot : null;
+  if (!to || !myFix || !map) { line?.remove(); line = null; return; }
+  const path: L.LatLngTuple[] = [[myFix.lat, myFix.lng], [to.lat, to.lng]];
+  if (line) line.setLatLngs(path);
+  else line = L.polyline(path, { color: '#10162b', weight: 3, dashArray: '3 9', interactive: false }).addTo(map);
+}
+
+/** Labels at the edge of the map for a runner, flags and exits that are out of view. */
+function drawEdges(items: PinItem[]) {
+  const box = $('edges');
+  if (!map || !playing() || !myFix || !$('map-cover').hidden) return box.replaceChildren();
+  const from = myFix;
+  const far = [
+    ...(amChaser() ? items.filter((i) => game!.runners.includes(i.id) && !i.areaM).map((i) => ({ kind: 'runner', at: i.dot as LatLng, name: `${nameOf(i.id)}, ` })) : []),
+    ...spots().filter((s) => s.kind === 'flag' || s.kind === 'exit').map((s) => ({ kind: s.kind as string, at: s.place as LatLng, name: '' })),
+  ];
+  const { x: w, y: h } = map.getSize();
+  const flip = $('map').classList.contains('turned');
+  const rows = far.flatMap(({ kind, at, name }) => {
+    let { x, y } = map!.latLngToContainerPoint([at.lat, at.lng]);
+    if (flip) { x = w - x; y = h - y; }
+    if (x > 0 && x < w && y > 0 && y < h) return [];
+    // Slide it along the line from the middle until it is just inside, clear of the buttons.
+    const [cx, cy] = [w / 2, h / 2];
+    const t = Math.min((w / 2 - 52) / Math.abs(x - cx || 1), ((y < cy ? cy - 22 : h - cy - ($('fares-note').hidden ? 100 : 128))) / Math.abs(y - cy || 1));
+    const el = document.createElement('span');
+    el.className = kind;
+    if (kind !== 'runner') el.append(icon(kind === 'exit' ? 'exit' : 'flag', 16));
+    const arrow = document.createElement('i');
+    arrow.style.transform = `rotate(${Math.atan2(y - cy, x - cx)}rad)`;
+    el.append(Object.assign(document.createElement('b'), { textContent: name + shortDistance(distanceM(from, at)) }), arrow);
+    el.style.left = `${cx + (x - cx) * t}px`;
+    el.style.top = `${cy + (y - cy) * t}px`;
+    return [el];
+  });
+  box.replaceChildren(...rows);
 }
 
 /** Every person to draw. Cards can change how the chasers see the runner. */
@@ -1394,13 +1537,15 @@ function pinItems(): PinItem[] {
 /** Zooms so everything this phone can see is on screen. */
 function showEveryone() {
   const all = [...[...pins.values()].map((p) => p.marker.getLatLng()), ...spots().map((s) => L.latLng(s.place))];
-  if (map && all.length) map.fitBounds(L.latLngBounds(all), { paddingTopLeft: [60, 60], paddingBottomRight: [60, 75], maxZoom: 17 });
+  if (map && all.length) map.fitBounds(L.latLngBounds(all), { paddingTopLeft: [60, 60], paddingBottomRight: [70, 110], maxZoom: 17 });
 }
 
 // ---------- Screen ----------
 
-function banner(text: string, forMs = 6_000) {
+type Tone = 'news' | 'good' | 'careful' | 'trouble';
+function banner(text: string, forMs = 6_000, tone: Tone = 'news') {
   const el = $('banner');
+  el.className = `banner ${tone}`;
   el.textContent = text;
   el.hidden = false;
   clearTimeout(bannerTimer);
@@ -1519,12 +1664,82 @@ function drawLobby() {
   $<HTMLButtonElement>('start').disabled = busy || !startPlace() || !runners.length || !chasers.length || runners.length > 2 || chasers.length > 4;
 }
 
+/** The last stretch, when the clock counts down instead of up. */
+const LAST_MS = 5 * 60_000;
+const lastStretch = (g: Game) => Math.min(LAST_MS, g.timeLimitMs / 4);
+let warned = '';
+
+/** What the clock says: the head start left, how long the chase has lasted, or how long is left of it. */
+function clockNow(g: Game, now: number): { label: string; text: string; last: boolean; gone: number } {
+  if (now < clockStart(g)) return { label: 'Head start', text: timeText(clockStart(g) - now), last: false, gone: (clockStart(g) - now) / Math.max(1, g.headStartMs) };
+  const gone = (now - clockStart(g)) / g.timeLimitMs;
+  const left = clockEnd(g) - now;
+  if (left <= lastStretch(g)) return { label: 'Time left', text: timeText(left), last: true, gone };
+  return { label: 'Time played', text: timeText(Math.floor((now - clockStart(g)) / 1000) * 1000), last: false, gone };
+}
+
+/** The bar at the top. */
+function drawHud(g: Game, now: number) {
+  const { label, text, last, gone } = clockNow(g, now);
+  setText($('clock-label'), label);
+  setText($('clock'), text);
+  $('clock').parentElement!.classList.toggle('last', last);
+  $('gone').style.width = `${(Math.min(1, gone) * 100).toFixed(1)}%`;
+  show('grace', label === 'Head start');
+  const got = g.flags.length;
+  const pips = $('pips');
+  if (pips.dataset.got !== String(got)) {
+    pips.dataset.got = String(got);
+    pips.setAttribute('aria-label', `${got} of ${RULES.flags} flags. Show them`);
+    pips.replaceChildren(...Array.from({ length: RULES.flags }, (_, i) => {
+      const box = document.createElement('i');
+      if (i < got) box.className = 'got';
+      box.append(icon('flag', 17));
+      return box;
+    }));
+  }
+  if (last && warned !== g.id) {
+    warned = g.id;
+    // Only as it happens, not when the page is opened later on.
+    if (clockEnd(g) - now > lastStretch(g) - 3_000 && lastStretch(g) >= 60_000) {
+      const mins = `${duration(lastStretch(g))} left`;
+      banner(amRunner() ? `${mins}. Hold out!` : `${mins} to catch the runner.`, 8_000);
+      sounds.play([784, 784], [200, 100, 200]);
+    }
+  }
+}
+
+/** A square with a picture, or a wide one with a couple of words when something is up. */
+function travelTile(name: Icon, what: string, limit: Limit | null, whole = false) {
+  const el = document.createElement('div');
+  el.className = `tile${limit ? ' wide' : ''}${limit?.no ? ' ban' : ''}${whole ? ' whole' : ''}`;
+  el.append(icon(name, 34));
+  if (!limit) { el.setAttribute('role', 'img'); el.setAttribute('aria-label', `${what} allowed`); return el; }
+  const words = document.createElement('div');
+  words.append(Object.assign(document.createElement('strong'), { textContent: limit.big }), Object.assign(document.createElement('small'), { textContent: limit.small }));
+  el.append(words);
+  return el;
+}
+/** Which transport the chasers can use, from every card working on them. */
+function drawTravel() {
+  const limits = myCards().flatMap((w) => w.file.chasers?.travel ?? []);
+  const pick = (kind: 'trains' | 'buses' | 'both'): Limit | null => {
+    const all = limits.flatMap((l) => l[kind] ?? []);
+    return all.find((l) => l.no) ?? (all.length > 1 ? { big: `${all.length} rules`, small: 'tap the circles' } : all[0] ?? null);
+  };
+  const [trains, buses, both] = [pick('trains'), pick('buses'), pick('both')];
+  const key = JSON.stringify([trains, buses, both]);
+  const box = $('travel');
+  if (box.dataset.shown === key) return;
+  box.dataset.shown = key;
+  box.replaceChildren(...(both ? [travelTile('train', 'Travel', both, true)] : []), travelTile(trains?.no ? 'surfaceonly' : 'train', 'Trains', trains), travelTile(buses?.no ? 'nobus' : 'bus', 'Buses', buses));
+}
+
 function drawGame(now: number) {
   const g = game!;
   const head = phase() === 'head';
   const runner = amRunner();
-  setText($('clock-label'), head ? 'Head start' : 'Time left');
-  setText($('clock'), timeText((head ? clockStart(g) : clockEnd(g)) - now));
+  drawHud(g, now);
   setText($('orders'), runner
     ? g.exits ? 'Get to an exit without being caught.'
       : head ? "Get away. The chasers can't see you yet." : 'The chasers can see you. Collect flags, and keep your distance.'
@@ -1535,20 +1750,20 @@ function drawGame(now: number) {
   drawFlags(g, runner);
   drawPurse(g, runner);
   if (runner) drawChallenge(g, now);
-  else { show('challenge-row', false); show('ask-note', false); }
-  show('caught', runner);
+  drawStrip(g, now);
 
   drawCards(g, now, runner);
   const gut = runner && !head && myCards().some((w) => w.file.runner?.seesMeter);
-  show('chase', gut || (!runner && !head));
-  if (gut) {
-    show('meter', true);
-    setText($('runner-state'), 'Capture meter');
-    drawMeter(meter.game === g.id ? meter.value : 0, meterSent.state || 'unknown', g);
-  }
+  show('chase', gut || !runner);
+  show('travel', !runner);
+  if (!runner) drawTravel();
+  if (gut) drawMeter(meter.game === g.id ? meter.value : 0, meterSent.state || 'unknown', g);
+  drawPop(now);
   // Runners are never told anything about where the chasers are.
   const mates = runner ? g.runners : g.teams.flat();
   drawList($('mates'), mates, false);
+  show('runner-state', !runner && !head);
+  if (!runner && head) drawMeter(0, 'far', g);
   if (runner || head) return;
 
   const view = seenByMe();
@@ -1561,21 +1776,34 @@ function drawGame(now: number) {
     .map((id) => live.get(id)?.meter)
     .filter((m) => m?.game === g.id && now - m.at < 45_000)
     .sort((a, b) => b!.value - a!.value)[0];
-  show('meter', !view.noMeter);
-  drawMeter(latest?.value ?? 0, latest?.state ?? 'unknown', g);
-  if (view.noMeter) setText($('meter-state'), 'Meter hidden, but still working');
+  // Their marker already says how far away they are, so this only shows when there's more to say.
+  const plain = !!seen && !view.noMap && view.sights.length === 1 && !!onlyOne(view.sights) && !sightText(seen, view.sights[0]).old;
+  $('runner-state').classList.toggle('plain', plain);
+  // Close enough to fill it, but alone.
+  const real = plain && !view.noMeter && myFix ? view.sights[0] : null;
+  const team = g.teams.find((t) => t.includes(me())) ?? [];
+  const behind = real && distanceM(real, myFix!) <= g.captureM
+    ? team.map((id) => ({ id, fix: id === me() ? null : lastFix(id) })).filter((p) => p.fix && distanceM(p.fix, real) > g.captureM)[0] : undefined;
+  drawMeter(latest?.value ?? 0, latest?.state ?? 'unknown', g, view.noMeter, behind && { name: nameOf(behind.id), away: shortDistance(distanceM(behind.fix!, myFix!)) });
 }
+const onlyOne = (sights: Sight[]) => sights.length === 1 && !sights[0].areaM;
 
-function drawMeter(value: number, state: Closeness, g: Game) {
-  const share = Math.round((value / g.captureFillMs) * 100);
+/** The capture meter: a small square until there's something to say. */
+function drawMeter(value: number, state: Closeness, g: Game, hidden = false, behind?: { name: string; away: string }) {
+  const share = hidden ? 0 : Math.round((value / g.captureFillMs) * 100);
   const bar = $('meter');
+  if (!bar.querySelector('.icon')) bar.querySelector('b')!.append(icon('capture', 34));
   (bar.firstElementChild as HTMLElement).style.width = `${share}%`;
   bar.setAttribute('aria-valuenow', String(share));
   bar.classList.toggle('paused', state === 'unknown');
-  setText($('meter-state'),
-    state === 'unknown' ? 'Meter paused: a location is uncertain'
-    : state === 'near' ? `Filling: ${share}%`
-    : amRunner() ? `${share}% full` : `Everyone must be within ${g.captureM} m`);
+  bar.classList.toggle('wide', hidden || share > 0 || state === 'near' || !!behind);
+  setText($('meter-state'), hidden ? 'Hidden, still works'
+    : state === 'near' ? (share >= 70 && !amRunner() ? 'Stay close!' : 'Capture')
+    : behind ? `Wait for ${behind.name}, ${behind.away} away`
+    : state === 'unknown' ? (share ? 'Paused: weak GPS' : 'Meter paused: a location is uncertain')
+    : share ? (amRunner() ? 'Capture' : `Get within ${g.captureM} m`)
+    : `Everyone must be within ${g.captureM} m`);
+  setText($('meter-share'), hidden || (behind && !share) ? '' : `${share}%`);
 }
 
 function drawSpotList(list: HTMLElement, rows: { kind: string; name: string; state: string; done: boolean }[]) {
@@ -1674,7 +1902,7 @@ function onPhaseChange(from: Phase | null, to: Phase) {
   } else if (to === 'run') {
     shareFix(true);
     sounds.play([784, 784, 1047], [200, 100, 200, 100, 400]);
-    banner(amRunner() ? 'The chasers can see you now' : 'The chase is on!');
+    banner(amRunner() ? 'The chasers can see you now' : 'The chase is on!', 6_000, 'good');
   } else if (to === 'over') {
     for (const id of ['cover', 'viewer']) $(id).hidden = true;
     $('camera').querySelector<HTMLButtonElement>('[data-back]')!.click();
@@ -1703,7 +1931,17 @@ function draw() {
   const over = at === 'over' && inGame && store.get('seen') !== game!.id;
   const on = playing() && inGame;
   show('view-game', on);
-  show('gift', on && practice && amRunner());
+  const page = $('game');
+  page.classList.toggle('playing', on);
+  page.classList.toggle('runner', on ? amRunner() : people.get(me())?.role === 'runner');
+  if (!on) openMenu(false);
+  for (const id of ['hud', 'dock', 'menu-top', 'working']) show(id, on);
+  show('edges', on);
+  show('cards', on && amRunner());
+  show('challenge', on && amRunner());
+  if (!on || !amChaser()) show('runner-state', false);
+  if (!on) { show('pop', false); about = null; cardPanel.open = null; }
+  for (const id of ['gift', 'give', 'ask-kind']) show(id, on && practice && amRunner());
   show('view-over', over);
   show('view-lobby', !on && !over);
   if (on) drawGame(now);
@@ -1716,10 +1954,11 @@ function draw() {
     show('map-cover', !!dark);
     if (dark) setText($('map-cover'), dark);
   }
+  $('game').classList.toggle('covered', !$('map-cover').hidden);
   // After the map has been covered or uncovered, so the buttons come and go with it.
   show('walk-pad', on && practice && !$('map-cover').hidden && !$('map-cover').children.length);
+  if (practice && !$('walk-pad').hidden) $<HTMLDetailsElement>('practice-bar').open = true;
   drawCancel();
-  if (armed !== $('caught')) setText($('caught'), "I've been caught");
   drawMap();
   // The runner's first location is what chasers have been waiting for.
   if (at === 'run' && amChaser() && framed !== game!.id && shownRunner()) {
@@ -1730,9 +1969,9 @@ function draw() {
   const relays = room?.relays() ?? [];
   const open = relays.filter((r) => r.state === 'open').length;
   setText($('health'),
-    `${open ? `Connected to ${open} of ${relays.length} relays` : 'Not connected, trying again…'} · ` +
+    `${open ? `Connected to ${open} of ${relays.length} relays` : 'Not connected, trying again…'}, ` +
     (awake.on ? 'screen staying on' : 'screen may lock') +
-    (room?.unsent ? ` · ${room.unsent} waiting to send` : ''));
+    (room?.unsent ? `, ${room.unsent} waiting to send` : ''));
   setText($('report'), reportText(
     stats,
     { phone: phoneLabel(), awake: awake.on, heading, relays, unsent: room?.unsent ?? 0 },
@@ -1740,7 +1979,7 @@ function draw() {
   ));
   const secretTime = on && amRunner() && challenges.hidden().has('clock');
   $('cover-clock').hidden = secretTime;
-  setText($('cover-note'), secretTime ? '' : on ? `${at === 'head' ? 'Head start' : 'Time left'} ${timeText((at === 'head' ? clockStart(game!) : clockEnd(game!)) - now)}` : '');
+  setText($('cover-note'), secretTime ? '' : on ? `${clockNow(game!, now).label} ${clockNow(game!, now).text}` : '');
 }
 
 // ---------- Buttons ----------
@@ -1762,9 +2001,9 @@ function tapTwice(id: string, question: string, action: () => void) {
     timer = setTimeout(() => { if (armed === button) armed = null; render(); }, 4_000);
   });
 }
-tapTwice('caught', 'Tap again to end the game', () => {
+sure($('caught'), () => {
   if (game && playing()) void room?.send({ type: 'caught', game: game.id, how: 'touch', at: Date.now() });
-});
+}, () => banner('Been caught? Tap the flag again to end the game.', 4_000, 'careful'));
 tapTwice('cancel', 'Tap again to confirm', () => {
   if (game && playing()) void room?.send({ type: 'cancel', game: game.id });
 });
@@ -1775,15 +2014,33 @@ for (const m of [RULES.captureDistanceM, RULES.captureFallbackM]) $<HTMLSelectEl
 $<HTMLSelectElement>('start-at').add(new Option('Where we are now', 'here'));
 STARTS.forEach((p, i) => $<HTMLSelectElement>('start-at').add(new Option(p.name, String(i))));
 $('collect').addEventListener('click', () => void collect());
+
+/** Fills the buttons that are pictures. */
+function drawButtons() {
+  const put = (id: string, name: Icon, size = 26, label = '', again = '') => {
+    if (label) $(id).append(Object.assign(document.createElement('span'), { className: 'unseen', textContent: label }));
+    $(id).append(icon(name, size));
+    if (again) $(id).append(Object.assign(document.createElement('span'), { className: 'sure', textContent: again }));
+  };
+  put('fit', 'all'); put('show-trains', 'train'); put('show-buses', 'bus'); put('pocket', 'lock'); put('menu', 'menu');
+  put('pop-close', 'cross', 18); put('menu-close', 'cross', 24); put('grace', 'dove', 36);
+  put('ask', 'deck', 38, 'Get a challenge', 'Tap again');
+  put('caught', 'white', 34, "I've been caught", 'Tap again');
+}
+drawButtons();
+function openMenu(on: boolean) {
+  $('game').classList.toggle('menu-open', on);
+  $('menu').setAttribute('aria-expanded', String(on));
+  if (on) $('panel').scrollTo({ top: 0 });
+}
+$('menu').addEventListener('click', () => openMenu(!$('game').classList.contains('menu-open')));
+$('menu-close').addEventListener('click', () => openMenu(false));
+$('pips').addEventListener('click', () => openMenu(true));
+$('grace').addEventListener('click', () => { cardPanel.show(null); about = about === 'grace' ? null : 'grace'; render(); });
 for (const k of ['trains', 'buses'] as const) $(`show-${k}`).addEventListener('click', () => { layers[k] = !layers[k]; render(); });
 $('viewer').addEventListener('click', () => { $('viewer').hidden = true; });
 
 $('fit').addEventListener('click', showEveryone);
-$('bigger').addEventListener('click', () => {
-  const big = $('game').classList.toggle('big-map');
-  $('bigger').setAttribute('aria-pressed', String(big));
-  $('bigger').textContent = big ? 'Smaller map' : 'Bigger map';
-});
 $('switch').addEventListener('click', () => {
   if (!room || !session) return;
   session.role = people.get(me())?.role === 'runner' ? 'chaser' : 'runner';

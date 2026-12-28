@@ -8,6 +8,7 @@ interface Data { from: LatLng; bearing: number }
 
 export default card<Data>({
   title: 'Follow the pigeon',
+  icon: '<path d="M2 15L8 12.500C10 8 15 8 17.500 12L19 14.500C20 9 26 3.500 36 3C36 11.500 32.500 17.500 27 20.500L38.500 25L28.500 28.500C24.500 34.500 17.500 36 12 33.500C6.500 31 4.500 25 6 18.500Z" fill="currentColor" stroke="none"/>',
   effect: `A pigeon picks a random direction. You can’t use trains until you’ve gone ${FAR_M / 1000} km that way. Buses are fine.`,
   // It gives up in the end, in case the way is blocked.
   lastsMs: 40 * MINUTE,

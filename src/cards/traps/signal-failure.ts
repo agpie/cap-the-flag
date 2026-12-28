@@ -2,8 +2,12 @@ import { card, MINUTE } from '../../kit/card';
 
 export default card({
   title: 'Signal failure',
+  icon: '<rect x="12" y="3" width="16" height="34" rx="6"/><circle cx="20" cy="12" r="3.5" fill="currentColor"/><circle cx="20" cy="28" r="3"/>',
   effect: 'The chasers can only go one stop on each train trip for 30 minutes.',
   trap: { at: 'station', radiusM: 150 },
   lastsMs: 30 * MINUTE,
-  chasers: { told: 'Each train trip can be one stop at most. Then leave the station.' },
+  chasers: {
+    told: 'Each train trip can be one stop at most. Then leave the station.',
+    travel: { trains: { big: 'One stop', small: 'per train trip' } },
+  },
 });

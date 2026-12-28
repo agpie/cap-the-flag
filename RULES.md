@@ -122,7 +122,7 @@ Chasers travel without spending coins.
 
 There are two ways to catch the runner. Catching one of a pair catches both.
 
-- **Touch:** touch the runner or their bag, at walking pace. The catch is instant, and the runner presses “I’ve been caught” to end the game.
+- **Touch:** touch the runner or their bag, at walking pace. The catch is instant, and the runner taps the white flag twice to end the game.
 - **Capture meter:** the meter fills while both chasers in a pair are within the capture distance. When it is full, the runner’s phone announces the catch.
 
 The meter drains slowly when the chasers fall back, so a close call still counts later. It pauses whenever a location is old or inaccurate, including underground. Touch still works there.
