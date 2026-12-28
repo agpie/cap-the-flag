@@ -3,6 +3,7 @@ import L from 'leaflet';
 import { addBasemap, addBlankMap } from '../basemap';
 import { duration } from '../report';
 import type { Hide, LatLng, Marks, Place, Result, Screen, World } from './challenge';
+import { travel } from '../geo';
 import { CARDS } from './card-engine';
 import { CHALLENGES, CURSED, draw, runOf, settle, start, tick, type Live } from './challenge-engine';
 
@@ -13,6 +14,8 @@ type Playing = Extract<Saved, { live: Live }>;
 export interface Host {
   world(): World;
   heading(): number | null;
+  /** Stops a map being dragged or zoomed away from the play zone. */
+  limit(map: L.Map): void;
   save(saved: Saved | null, deck: string[]): void;
   /** Tells the other runner's phone, and starts a penalty if there is one. */
   announce(busy: boolean, penalty: boolean, doubled: boolean): void;
@@ -328,7 +331,7 @@ export class ChallengePanel {
       const map = this.blank = L.map(box, { maxZoom: 17, minZoom: 11 }).setView([51.5105, -0.125], 12);
       if (nameless) addBlankMap(map); else void addBasemap(map);
       this.guesses.addTo(map);
-      setTimeout(() => { if (this.blank === map) map.invalidateSize(); }, 60);
+      setTimeout(() => { if (this.blank === map) { map.invalidateSize(); this.host.limit(map); } }, 60);
     }
     this.guesses.clearLayers();
     for (const m of marked) L.circleMarker(m, { radius: 5, color: '#fff', weight: 2, fillColor: '#55607a', fillOpacity: 1, interactive: false }).addTo(this.guesses);
@@ -348,14 +351,16 @@ export class ChallengePanel {
     const s = this.saved;
     const places: { place: Place; radiusM: number }[] = [];
     const circles: { centre: LatLng; radiusM: number }[] = [];
+    const views: { centre: LatLng; radiusM: number }[] = [];
     if (s?.stage === 'active') {
       const marks: Marks = {
         place: (place, radiusM = 0) => { places.push({ place, radiusM }); },
         circle: (centre, radiusM) => { circles.push({ centre, radiusM }); },
+        view: (centre, radiusM) => { views.push({ centre, radiusM }); },
       };
       CHALLENGES.get(s.live.id)!.map?.(marks, runOf(s.live, this.host.world));
     }
-    const key = JSON.stringify([places, circles]);
+    const key = JSON.stringify([places, circles, views]);
     if (key === this.drawn) return;
     this.drawn = key;
     this.layer.clearLayers().addTo(map);
@@ -370,10 +375,10 @@ export class ChallengePanel {
     for (const c of circles) ring(c.centre, c.radiusM);
 
     // Frame the challenge once, when it starts.
-    if (!s || s.stage === 'offer' || this.framed === s.live.startedAt || !(places.length + circles.length)) return;
+    if (!s || s.stage === 'offer' || this.framed === s.live.startedAt || !(places.length + circles.length + views.length)) return;
     this.framed = s.live.startedAt;
     const me = this.host.world().at;
-    const points = [...places.map((p) => p.place), ...(me && !this.hidden().has('me') ? [me] : [])];
+    const points = [...places.map((p) => p.place), ...views.flatMap((v) => [0, 90, 180, 270].map((way) => travel(v.centre, way, v.radiusM))), ...(me && !this.hidden().has('me') ? [me] : [])];
     if (points.length) map.fitBounds(L.latLngBounds(points.map((p) => [p.lat, p.lng])), { paddingTopLeft: [60, 40], paddingBottomRight: [60, 70], maxZoom: 17 });
   }
 }

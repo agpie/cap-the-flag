@@ -16,7 +16,8 @@ import {
   clockEnd, clockStart, closeness, debtPenaltyMs, endOf, everyone, pairUp, phaseOf, purse, replay, scoreOf, steadyPosition, stepMeter,
   teamAdvice, type Closeness, type Ending, type Game, type Person, type Phase, type Setup,
 } from './game';
-import { bearingDeg, distanceM, travel } from './geo';
+import { bearingDeg, distanceM, travel, type LatLng } from './geo';
+import { reinIn } from './rein';
 import { CODE_LENGTH, isPartyCode, newPartyCode, showCode, tidyCode } from './net/crypto';
 import { parsePlaces, Room, type Fix, type Message, type Role } from './net/room';
 import { PLACES, STARTS, upTo, type Place } from './places';
@@ -590,6 +591,7 @@ const penaltyMs = (doubled: boolean) => myCards().reduce((ms, w) => ms * (w.file
 const challenges = new ChallengePanel($('challenge'), $('map-cover'), {
   world, practice,
   heading: () => heading,
+  limit: (m) => reinIn(m, playZone()),
   save: (saved, deck) => { store.set('challenge', saved); store.set('deck', deck); },
   penalty: (doubled) => `${duration(penaltyMs(doubled))} with no transport and no challenges`,
   offers: () => (game ? cursedLeft(game.cards, hasStations()) : []),
@@ -1258,6 +1260,17 @@ function startMap() {
   new ResizeObserver(() => map?.invalidateSize()).observe($('map'));
 }
 
+/** The area this game is played in: Zone 1, or the streets round the start of a quick test. */
+function playZone(): LatLng[] {
+  if (playing() && game!.mode === 'quick') return [0, 90, 180, 270].map((way) => travel(game!.start, way, 1_500));
+  return network?.edge ?? [];
+}
+/** Nobody on the map is ever out of reach, even if they have left the zone. */
+function limitMap() {
+  const zone = playZone();
+  if (map && zone.length) reinIn(map, [...zone, ...[...pins.values()].map((p) => p.marker.getLatLng()), ...spots().map((s) => s.place)]);
+}
+
 /** Who should be on this phone's map right now. */
 function onMap(id: string): boolean {
   if (!lastFix(id)) return false;
@@ -1356,12 +1369,15 @@ function drawMap() {
     const el = document.createElement('div');
     el.className = `pin ${roleOf(id)}${old ? ' old' : ''}${areaM ? ' area' : ''}`;
     const label = document.createElement('span');
-    // Only a name in the middle would look like a dot.
-    label.textContent = areaM ? 'Somewhere in here' : nameOf(id);
-    el.append(document.createElement('b'), label);
+    // A plain dot in the middle would look like where they really are.
+    const mark = document.createElement('b');
+    label.textContent = areaM ? '' : nameOf(id);
+    if (areaM) { mark.textContent = '?'; mark.setAttribute('aria-label', `${nameOf(id)} is somewhere in this circle`); }
+    el.append(mark, label);
     pin.marker.setIcon(L.divIcon({ html: el, className: '', iconSize: [120, 44], iconAnchor: [60, 11] }));
     pin.circle.setStyle({ color: roleOf(id) === 'runner' ? '#c2410c' : '#1d4ed8' });
   }
+  limitMap();
 }
 
 /** Every person to draw. Cards can change how the chasers see the runner. */

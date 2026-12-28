@@ -32,7 +32,7 @@ function show(live: Live, w: World) {
   CHALLENGES.get(live.id)!.screen(screen, runOf(live, () => w));
   return { presses, words };
 }
-const marks: Marks = { place: (p) => expect(p.name && Number.isFinite(p.lat + p.lng)).toBeTruthy(), circle: (c, r) => expect(Number.isFinite(c.lat + c.lng + r)).toBe(true) };
+const marks: Marks = { place: (p) => expect(p.name && Number.isFinite(p.lat + p.lng)).toBeTruthy(), circle: (c, r) => expect(Number.isFinite(c.lat + c.lng + r)).toBe(true), view: (c, r) => expect(Number.isFinite(c.lat + c.lng + r)).toBe(true) };
 
 // ---------- Every file in the folder, whatever is in it ----------
 
@@ -246,6 +246,12 @@ describe('winning and losing', () => {
   about('no-mans-land', 'memorise, then get clear of stations and of the start', (file, make) => {
     const g = make();
     const far = net.stops.find((s) => distanceM(s, here) > 260 && net.stations.every((t) => distanceM(s, t) >= 301))!;
+    const drawn: string[] = [];
+    const spy: Marks = { place: () => drawn.push('place'), circle: () => drawn.push('circle'), view: () => drawn.push('view') };
+    g.s.shownAt = 2_000;
+    file.default.map(spy, g.run(here, 5_000));
+    expect(drawn, 'the map gives nothing away').toEqual(['view']);
+    g.s.shownAt = null;
     expect(g.tick(far, 1_000)).toBeNull(); // hasn't looked at the map yet
     expect(file.default.hides(g.run(here, 1_000))).toEqual(['map']);
     g.s.shownAt = 2_000;
