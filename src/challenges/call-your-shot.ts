@@ -20,6 +20,7 @@ export function arrive({ state, at, now }: Run<State>) {
 
 export default challenge<State>({
   title: 'Call your shot',
+  icon: '<circle cx="20" cy="23" r="13"/><path d="M20 15v8l5 3M16 4h8M20 4v6M31 10l3 3"/>',
   rules: `Predict how long it will take you to walk somewhere, then arrive within ${WITHIN_MS / SECOND} seconds of your guess. No looking at a clock.`,
   reward: 250,
   limitMs: 20 * MINUTE,
@@ -30,12 +31,11 @@ export default challenge<State>({
   screen(screen, run) {
     const { target, guessMs } = run.state;
     if (guessMs === null) {
-      const far = run.at ? `${Math.round(distanceM(run.at, target) / 10) * 10} m away in a straight line` : 'marked on the map';
-      screen.text(`Walk to ${target.name}, ${far}. How long will it take?`);
-      screen.duration({ label: 'Set off', submit: (ms) => setOff(run, ms) });
+      screen.sign({ over: run.at ? `Walk ${Math.round(distanceM(run.at, target) / 10) * 10} m, in a straight line, to` : 'Walk to', words: target.name });
+      screen.duration({ ask: 'How long will it take you? No clock once you set off.', label: 'Set off', submit: (ms) => setOff(run, ms) });
     } else {
-      screen.text(`You said ${duration(guessMs)}. Go to ${target.name} and press the button at the right moment.`);
-      screen.buttons({ label: "I'm here", press: () => arrive(run) });
+      screen.sign({ over: `You said ${duration(guessMs)}. Go to`, words: target.name });
+      screen.button({ label: "I'm here", press: () => arrive(run) });
     }
   },
   map: (marks, { state }) => marks.place(state.target, ARRIVE_M),

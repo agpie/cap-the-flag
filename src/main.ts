@@ -598,12 +598,12 @@ function world(): World {
 const handicap = (what: 'noTransport' | 'noTrains' | 'hidesMap' | 'topFares') => amRunner() && myCards().some((w) => w.file.runner?.[what]);
 const penaltyMs = (doubled: boolean) => myCards().reduce((ms, w) => ms * (w.file.runner?.penaltyTimes ?? 1), PENALTY_MS * (doubled ? 2 : 1));
 
-const challenges = new ChallengePanel($('challenge'), $('map-cover'), {
+const challenges = new ChallengePanel({ box: $('challenge'), over: $('map-cover'), sign: $('sign'), pad: $('pad'), bar: $('bar'), veto: $('veto') }, {
   world, practice,
   heading: () => heading,
   limit: (m) => reinIn(m, playZone()),
   save: (saved, deck) => { store.set('challenge', saved); store.set('deck', deck); },
-  penalty: (doubled) => `${duration(penaltyMs(doubled))} with no transport and no challenges`,
+  penalty: (doubled) => `${duration(penaltyMs(doubled)).replace(/ 0 s$/, '')} with no transport and no challenges`,
   offers: () => (game ? cursedLeft(game.cards, hasStations()) : []),
   accept(id) {
     if (!game || !playing()) return;
@@ -627,9 +627,12 @@ const challenges = new ChallengePanel($('challenge'), $('map-cover'), {
     void room.send({ type: 'challenge', game: game.id, busy, penaltyUntil: penalty ? now + penaltyMs(doubled) : 0, sent: now });
   },
   earn: (label, amount) => { if (room && game) void room.send({ type: 'earn', game: game.id, label, amount, at: Date.now() }); },
+  say: (words) => banner(words, 5_000, 'careful'),
+  hush: () => show('banner', false),
+  opened: () => { about = null; if (cardPanel.open) cardPanel.show(null); },
   sound: (good) => (good ? sounds.play([659, 784, 1047], [150, 80, 250]) : sounds.play([330, 262], [400])),
 }, store.get<string[]>('deck') ?? []);
-$('challenge').addEventListener('click', () => render());
+for (const id of ['challenge', 'bar', 'pad', 'veto']) $(id).addEventListener('click', () => render());
 
 const eventKey = (live: LiveChallenge) => `during${live.startedAt}`;
 /** Takes and plays a card in one go, for handicaps and for what chasers see during a challenge. */
@@ -649,14 +652,27 @@ function drawChallenge(g: Game, now: number) {
   const noMap = hidden.has('map') || dead;
   $('game').classList.toggle('no-clock', hidden.has('clock'));
   show('map-cover', noMap);
-  if (noMap && !$('map-cover').children.length) setText($('map-cover'), dead ? 'Your phone is dead, so there is no map' : 'The map is hidden for this challenge');
-  else if (!noMap && $('map-cover').textContent) $('map-cover').textContent = '';
+  const cover = $('map-cover');
+  const why = dead ? 'dead' : 'hidden';
+  if (!noMap) { if (cover.childElementCount) cover.replaceChildren(); delete cover.dataset.shown; }
+  // A challenge can put its own things here, such as a compass.
+  else if (!cover.childElementCount || (cover.dataset.shown && cover.dataset.shown !== why)) {
+    const box = Object.assign(document.createElement('div'), { className: 'dark' });
+    const phone = CARDS.get('dead-phone')?.file.icon;
+    box.append(drawing(dead && phone ? phone : ICONS.map, 72), Object.assign(document.createElement('span'), { textContent: dead ? 'Your phone is dead, so there is no map' : 'Your map is hidden, and no other map apps' }));
+    cover.dataset.shown = why;
+    cover.replaceChildren(box);
+  }
+  const { playing: on } = challenges;
+  show('bar', on);
+  show('veto', on);
+  $('cards').classList.toggle('busy', on);
 
   const wait = g.penaltyUntil - now;
   const partner = g.challenger && g.challenger.id !== me() && now - g.challenger.since < 25 * 60_000;
   const ask = $<HTMLButtonElement>('ask');
-  show('ask', !busy);
-  ask.disabled = wait > 0 || !!partner;
+  show('ask', !on);
+  ask.disabled = busy || wait > 0 || !!partner;
   setText(ask.querySelector('.unseen')!, wait > 0 ? `Next challenge in ${timeText(wait)}` : 'Get a challenge');
   const note = partner ? 'Your partner is doing a challenge.' : wait > 0 ? '' : askNote;
   setText($('ask-note'), note);
@@ -1032,7 +1048,7 @@ function trapAbout(held: Held, now: number): About {
 }
 
 const cardPanel = new CardPanel($('tiles'), $('hand'), $('cards-title'), {
-  opened(key) { if (key) about = null; render(); },
+  opened(key) { if (key) { about = null; challenges.close(); } render(); },
   table: (chosen, held) => { playingKey = held.key; return tableNow(chosen); },
   buy() {
     if (!game || !playing() || purse(game).coins < RULES.cardPrice || handFull()) return;
@@ -1093,6 +1109,7 @@ function drawCards(g: Game, now: number, runner: boolean) {
 
 const effects = new Effects($('working'), (key) => {
   cardPanel.show(null);
+  challenges.close();
   about = about === key ? null : key;
   render();
 });
@@ -2052,7 +2069,6 @@ function draw() {
   for (const id of ['hud', 'dock', 'menu-top', 'working']) show(id, on);
   show('edges', on);
   show('cards', on && amRunner());
-  show('challenge', on && amRunner());
   if (!on || !amChaser()) show('runner-state', false);
   if (!on) { show('pop', false); about = null; cardPanel.open = null; board.clear(); }
   for (const id of ['gift', 'give', 'ask-kind']) show(id, on && practice && amRunner());
@@ -2071,7 +2087,7 @@ function draw() {
   $('game').classList.toggle('covered', !$('map-cover').hidden);
   // After the map has been covered or uncovered, so the buttons come and go with it.
   show('walk-pad', on && practice && !$('map-cover').hidden && !$('map-cover').querySelector('.blank-map'));
-  if (practice && !$('walk-pad').hidden) $<HTMLDetailsElement>('practice-bar').open = true;
+  if (practice && !$('walk-pad').hidden && !$('map-cover').querySelector('.compass')) $<HTMLDetailsElement>('practice-bar').open = true;
   drawCancel();
   drawMap();
   // The runner's first location is what chasers have been waiting for.

@@ -18,6 +18,7 @@ export function guess({ state, world }: Run<State>, spot: LatLng) {
 
 export default challenge<State>({
   title: 'Locate the chasers',
+  icon: '<circle cx="20" cy="20" r="12"/><path d="M20 3v10M20 27v10M3 20h10M27 20h10"/>',
   rules: `Work out where the chasers are. You have ${GUESSES} guesses on the map, and one must be within ${WITHIN_M} m of a chaser. After a wrong guess, you'll be told how far it was from the nearest one, so use it to work out the next.`,
   reward: 400,
   limitMs: 5 * MINUTE,
@@ -27,9 +28,8 @@ export default challenge<State>({
 
   screen(screen, run) {
     const { guesses, missed } = run.state;
-    missed.forEach((m, i) => screen.text(`Guess ${i + 1} was ${km(m)} from the nearest chaser.`));
-    screen.text(`Guess ${guesses.length + 1} of ${GUESSES}.`);
-    screen.pickOnMap({ label: 'Guess here', marked: guesses, pick: (spot) => guess(run, spot) });
+    screen.sign({ over: 'Tap where they are', words: `Guess ${guesses.length + 1} of ${GUESSES}` });
+    screen.pickOnMap({ label: 'Guess here', marked: guesses.map((g, i) => ({ ...g, words: `${km(missed[i])} off` })), pick: (spot) => guess(run, spot) });
   },
 
   story: ({ state }, won) =>

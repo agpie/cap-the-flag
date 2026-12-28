@@ -11,7 +11,8 @@ interface State { target: Place; arriveM: number; mines: LatLng[]; near: number;
 
 export default challenge<State>({
   title: 'Minefield',
-  rules: `Cross to the marked spot without stepping on one of ${MINES} hidden mines. You'll only be told how many are within ${SENSE_M} m.`,
+  icon: '<circle cx="20" cy="22" r="9" fill="currentColor"/><path d="M20 6v6M20 32v5M5 22h6M29 22h6M9 11l4 4M31 11l-4 4M9 33l4-4M31 33l-4-4"/>',
+  rules: `Cross to the marked spot without stepping on one of ${MINES} hidden mines. You'll only be told how many are within ${SENSE_M} m, which is the circle around you.`,
   reward: 450,
   limitMs: 15 * MINUTE,
 
@@ -36,10 +37,13 @@ export default challenge<State>({
     return distanceM(at, state.target) <= state.arriveM ? 'won' : null;
   },
   screen(screen, { state }) {
-    screen.big(() => (state.near ? `${state.near} ${state.near === 1 ? 'mine' : 'mines'} within ${SENSE_M} m` : 'All clear nearby'));
-    screen.text(`Get to ${state.target.name}, marked on the map.`);
+    screen.status(() => (state.near ? `${state.near} ${state.near === 1 ? 'mine' : 'mines'} near` : 'No mines near'));
   },
-  map: (marks, { state }) => marks.place(state.target, state.arriveM),
+  map(marks, { state }) {
+    marks.place(state.target, state.arriveM);
+    marks.lineTo(state.target);
+    marks.around(SENSE_M);
+  },
 
   story: ({ state }, won) => (won ? 'You made it across.' : state.boom ? 'Boom! You stepped on a mine.' : ''),
 });

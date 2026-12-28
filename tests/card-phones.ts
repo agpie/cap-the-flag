@@ -298,20 +298,23 @@ if (await play('Spyglass') && options.some((o) => o.name === 'Swap')) {
   await r.waitForTimeout(600);
   check((await hand()).length === before, 'swap trades itself and one card for two');
 }
-const challenge = async (id: string) => { await r.waitForFunction(() => !(document.getElementById('ask') as HTMLButtonElement).disabled, null, { timeout: 25_000 }); await r.selectOption('#ask-kind', id); await r.click('#ask'); await r.click('#ask'); await r.waitForSelector('#challenge h2'); };
-const press = (name: string | RegExp) => r.locator('#challenge').getByRole('button', { name }).click();
+const challenge = async (id: string) => { await r.waitForFunction(() => !(document.getElementById('ask') as HTMLButtonElement).disabled, null, { timeout: 25_000 }); await r.selectOption('#ask-kind', id); await r.click('#ask'); await r.click('#ask'); await r.waitForSelector('#challenge .big'); };
+const press = (name: string | RegExp) => r.locator('#challenge, #bar').getByRole('button', { name }).click();
+/** Reads the new challenge's card, and puts it away. */
+const gotChallenge = async () => { const b = r.locator('#challenge').getByRole('button', { name: 'Got it' }); if (await b.count()) await b.click(); };
 await again();
 await goTo(r, 51.5145, -0.1240);
 await r.waitForTimeout(8000);
 if (await play('Double up') && await r.locator('#ask-kind option[value="locate-the-chasers"]').count()) {
   await has(r, 'working', 'pays double');
   await challenge('locate-the-chasers');
-  check((await r.innerText('#challenge')).includes('800 coins (doubled)') && !(await r.innerText('#working')).includes('Double up'), 'double up is used on the next challenge');
+  check(!!(await r.innerText('#challenge')).match(/800\s+coins\s+\(doubled\)/) && !(await r.innerText('#working')).includes('Double up'), 'double up is used on the next challenge');
+  await gotChallenge();
   await shot(r, 'locate');
   const before = await coins();
   // The chasers haven't moved from the start, which is where the map opens near.
   await tools(r, false);
-  for (let i = 0; i < 3 && await r.locator('#challenge button', { hasText: /Tap the map|Guess here/ }).count(); i++) {
+  for (let i = 0; i < 3 && await r.locator('#bar button', { hasText: /Tap the map|Guess here/ }).count(); i++) {
     const box = (await r.locator('.blank-map').boundingBox())!;
     await r.mouse.click(box.x + box.width / 2 + (i - 1) * 12, box.y + box.height / 2);
     await press('Guess here');
@@ -319,7 +322,7 @@ if (await play('Double up') && await r.locator('#ask-kind option[value="locate-t
   }
   const won = (await r.innerText('#challenge')).includes('Found them');
   await tools(r);
-  if (won) { await press(/^Take 800/); await r.waitForFunction((n) => Number(document.getElementById('coins')!.innerText.replace(/,/g, '')) === n, before + 800, { timeout: 9000 }); }
+  if (won) { await press('Take the coins'); await r.waitForFunction((n) => Number(document.getElementById('coins')!.innerText.replace(/,/g, '')) === n, before + 800, { timeout: 9000 }); }
   else await press('OK');
   check(true, `locating the chasers can be ${won ? 'won, and pays double' : 'lost'}`);
 }
@@ -330,7 +333,7 @@ if (await r.locator('#ask-kind option[value="hideout"]').count()) {
   await has(c, 'runner-state', 'somewhere in the circle');
   check(!(await r.innerText('#working')).includes('Hideout'), 'during a hideout, chasers see a circle instead of a dot');
   await shot(c, 'hideout');
-  await press('Veto'); await press('Tap again to veto');
+  await press('Veto'); await press('Tap again');
   await c.waitForFunction(() => !document.querySelector('.pin.area'), null, { timeout: 9000 });
   await has(c, 'runner-state', /m away/);
   check(true, 'and the dot comes back when it ends');

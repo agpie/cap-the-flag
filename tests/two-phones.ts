@@ -309,7 +309,7 @@ check(true, 'a device with real GPS in a practice party is explained');
 await p3.ctx.close();
 
 await p1.page.selectOption('#length', 'practice');
-const tools = (page: Page) => page.evaluate(() => { (document.getElementById('practice-bar') as HTMLDetailsElement).open = true; });
+const tools = (page: Page, open = true) => page.evaluate((on) => { (document.getElementById('practice-bar') as HTMLDetailsElement).open = on; }, open);
 await tools(p1.page);
 await p1.page.selectOption('#speed', { label: 'Jump' });
 await p1.page.click('#start');
@@ -334,13 +334,16 @@ const clickMapAt = async (to: { lat: number; lng: number }) => {
 };
 const ask = async (id: string) => {
   await r.waitForFunction(() => !(document.getElementById('ask') as HTMLButtonElement).disabled, null, { timeout: 25_000 });
+  await tools(r);
   await r.selectOption('#ask-kind', id);
   await r.click('#ask'); await r.click('#ask');
   await r.waitForTimeout(400); // an earlier message may still be showing
-  await r.waitForFunction(() => document.querySelector('#challenge h2') || document.getElementById('ask-note')!.innerText.includes("can't be set up"), null, { timeout: 9000 });
-  return (await r.locator('#challenge h2').count()) > 0;
+  await r.waitForFunction(() => document.querySelector('#challenge .big') || document.getElementById('ask-note')!.innerText.includes("can't be set up"), null, { timeout: 9000 });
+  return (await r.locator('#challenge .big').count()) > 0;
 };
-const press = (name: string | RegExp) => r.locator('#challenge').getByRole('button', { name }).click();
+const press = (name: string | RegExp) => r.locator('#challenge, #bar').getByRole('button', { name }).click();
+/** Reads the new challenge's card, and puts it away. */
+const gotChallenge = async () => { const b = r.locator('#challenge').getByRole('button', { name: 'Got it' }); if (await b.count()) await b.click(); };
 const all = await r.locator('#ask-kind option').evaluateAll((o) => o.map((x) => (x as HTMLOptionElement).value).filter(Boolean));
 
 await clickMapAt({ lat: 51.5145, lng: -0.1240 });
@@ -350,14 +353,24 @@ for (const id of all) {
   if (!(await ask(id))) { console.log(`note  ${id} can't be played from here`); continue; }
   await r.waitForTimeout(900);
   if (id === all[0]) {
-    check((await r.innerText('#challenge')).includes('How it works') && !(await r.locator('#challenge').getByRole('button', { name: 'Start' }).count()), 'a challenge starts straight away, with its rules showing');
+    check((await r.innerText('#challenge')).includes('Vetoing costs') && /\d+:\d\d/.test(await r.innerText('#bar')), 'a challenge starts straight away, with its rules showing');
     check(await r.isHidden('#ask') && await r.isVisible('#caught') && await r.isVisible('#tiles'), 'you can still be caught and use cards during a challenge');
     check(!(await p2.page.innerText('#game')).match(/challenge/i), 'chasers hear nothing about challenges');
   }
-  if (shots) await r.screenshot({ path: `${shots}/c-${id}.png` });
-  await press('Veto');
-  if (id === all[0]) check((await r.innerText('#challenge')).includes('Tap again to veto'), 'one stray tap does not veto');
-  await press(/Tap again to veto/);
+  if (shots) await r.screenshot({ path: `${shots}/n-${id}.png` });
+  if (id.startsWith('cursed')) { await press('Veto'); await press('Tap again'); }
+  else {
+    await gotChallenge();
+    await tools(r, false);
+    await r.waitForTimeout(500);
+    if (shots) await r.screenshot({ path: `${shots}/c-${id}.png` });
+    await r.click('.quest-top');
+    check((await r.innerText('#challenge')).includes('Vetoing costs'), `tapping the bar shows the rules of ${id}`);
+    if (shots && id === all[0]) await r.screenshot({ path: `${shots}/rules.png` });
+    await r.click('#veto');
+    if (id === all[0]) check(await r.isVisible('#bar'), 'one stray tap does not veto');
+    await r.click('#veto');
+  }
   await has(r, 'ask', 'Next challenge in');
   await has(r, 'strip', 'No trains or buses');
 }
@@ -368,7 +381,7 @@ const only = async (id: string, test: () => Promise<void>) => { if (all.includes
 await only('warmer-colder', async () => {
   await ask('warmer-colder');
   await r.reload();
-  await has(r, 'challenge', /\d+ m/);
+  await has(r, 'sign', /\d+ m/);
   check(true, 'a challenge carries on after a reload');
   await r.waitForSelector('#practice-bar', { state: 'attached' });
   await tools(r);
@@ -377,25 +390,41 @@ await only('warmer-colder', async () => {
   await has(r, 'challenge', 'You did it', 25_000);
   if (shots) await r.screenshot({ path: `${shots}/won.png` });
   const before = await coinsNow();
-  await press(/^Take 350/);
+  await press('Take the coins');
   await r.waitForFunction((n) => Number(document.getElementById('coins')!.innerText.replace(/,/g, '')) === n, before + 350, { timeout: 9000 });
   check(true, 'winning pays coins');
+});
+await only('call-your-shot', async () => {
+  await ask('call-your-shot');
+  await gotChallenge();
+  const key = (k: string) => r.locator('#pad').getByRole('button', { name: k, exact: true }).click();
+  for (const k of ['8', '3', '0', '0']) await key(k);
+  await key('Delete');
+  check((await r.innerText('.pad-answer')).includes('8:30'), 'a time is typed on number keys');
+  await key('Map');
+  check(await r.isHidden('#pad') && await r.isHidden('#map-cover'), 'the map can be looked at before answering');
+  await press('Answer'); await press('Set off');
+  await has(r, 'sign', 'You said 8 min 30 s');
+  check(await r.innerText('.quest-time') === '', 'and there is no clock after setting off');
+  await r.click('#veto'); await r.click('#veto');
 });
 await only('midpoint', async () => {
   await ask('midpoint');
   await r.waitForTimeout(700);
   check((await r.locator('.pin.goal').count()) === 3 && !(await pins(r)).includes('You'), 'midpoint shows three places, but not you');
   check(await r.isHidden('#fares'), 'midpoint hides fares, which would give your place away');
+  await gotChallenge();
   await clickMapAt((await savedC()).middle);
   await r.waitForTimeout(9000);
-  await press("I'm at the midpoint");
+  await press("I'm there");
   await has(r, 'challenge', 'You did it');
-  await press(/^Take 850/);
+  await press('Take the coins');
   check(true, 'a button acts on where you are now, not where you started');
 });
 await only('blank-map', async () => {
   await ask('blank-map');
   await r.waitForSelector('.blank-map');
+  await gotChallenge();
   for (let i = 0; i < 3; i++) {
     await r.mouse.click(260 + i * 15, 230);
     await press('Place it here');
@@ -408,9 +437,9 @@ await only('blank-map', async () => {
 await only('cursed:triple-penalty', async () => {
   const before = await coinsNow();
   await ask('cursed:triple-penalty');
-  check((await r.innerText('#challenge')).includes('Cursed! Triple penalty'), 'a handicap is offered with its price');
+  check(!!(await r.innerText('#challenge')).match(/Cursed challenge[^]*Triple penalty[^]*800/), 'a handicap is offered with its price');
   if (shots) await r.screenshot({ path: `${shots}/cursed.png` });
-  await press(/^Accept for 800/);
+  await press('Accept');
   await r.waitForFunction((n) => Number(document.getElementById('coins')!.innerText.replace(/,/g, '')) === n, before + 800, { timeout: 9000 });
   await has(r, 'working', 'Triple penalty');
   check(!(await p2.page.innerText('#game')).includes('Triple'), 'accepting pays at once, and chasers are not told');

@@ -23,6 +23,9 @@ export const ICONS = {
   nobus: '<rect x="5" y="8" width="30" height="22" rx="4"/><path d="M11 30v4M29 30v4"/><path d="M5 36L35 4"/>',
   earlywarning: '<path d="M8 28h24c-3-3-3-6-3-11a9 9 0 00-18 0c0 5 0 8-3 11zM17 33a3.5 3.5 0 006 0"/>',
   camera: '<path d="M4 12h8l3-5h10l3 5h8v22H4z"/><circle cx="20" cy="22" r="7"/>',
+  veto: '<rect x="8" y="4" width="24" height="32" rx="3"/><path d="M14 14l12 12M26 14L14 26"/>',
+  back: '<path d="M34 20H7M17 9L6 20l11 11"/>',
+  map: '<path d="M4 9l10-4 12 4 10-4v26l-10 4-12-4-10 4zM14 5v26M26 9v26"/>',
   cross: '<path d="M9 9l22 22M31 9L9 31" stroke-width="5"/>',
   dove: '<path d="M2 15L8 12.500C10 8 15 8 17.500 12L19 14.500C20 9 26 3.500 36 3C36 11.500 32.500 17.500 27 20.500L38.500 25L28.500 28.500C24.500 34.500 17.500 36 12 33.500C6.500 31 4.500 25 6 18.500Z" fill="currentColor" stroke="none"/>',
 } as const;

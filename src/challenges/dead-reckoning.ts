@@ -14,6 +14,7 @@ export function claim({ state, at }: Run<State>) {
 
 export default challenge<State>({
   title: 'Dead reckoning',
+  icon: '<circle cx="20" cy="20" r="15"/><path d="M26 14l-4 8-8 4 4-8z" fill="currentColor"/>',
   rules: `Go a set distance in a set direction with no map, and stop within ${WITHIN_M} m of the right spot. The distance is in a straight line, and you get one try.`,
   reward: 350,
   limitMs: 15 * MINUTE,
@@ -27,13 +28,9 @@ export default challenge<State>({
 
   screen(screen, run) {
     const { metres, bearing } = run.state;
-    screen.text('From where you started, go:');
-    screen.big(`${metres} m ${compassPoint(bearing)} (${Math.round(bearing)}°)`);
-    if (run.world.hasCompass) {
-      const heading = screen.compass();
-      screen.text(() => { const h = heading(); return h === null ? '' : `You're facing ${Math.round(h) % 360}°`; });
-    }
-    screen.buttons({ label: "I'm there", press: () => claim(run) });
+    screen.sign({ over: 'From where you started, go', words: `${metres} m ${compassPoint(bearing)}`, side: `${Math.round(bearing)}°` });
+    if (run.world.hasCompass) screen.compass();
+    screen.button({ label: "I'm there", press: () => claim(run) });
   },
 
   story: ({ state }) => (state.missedBy === null ? '' : `You were ${Math.round(state.missedBy)} m from the right spot.`),

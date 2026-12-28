@@ -58,26 +58,47 @@ export interface Run<State> {
   readonly world: World;
 }
 
+/** The big words over the map. */
+export interface Sign {
+  /** A short line above the big words. */
+  over?: string;
+  words: string;
+  /** Something short at the end, such as "2 of 3" or a number counting down. */
+  side?: string;
+  /** Red, for when something is going wrong. */
+  bad?: boolean;
+}
 type Words = string | (() => string);
-/** Builds the screen, top to bottom. Give a function instead of text and it updates every second. */
+/**
+ * The screen has a bar under the map, which always shows the name, coins and time, and room over the map for the rest.
+ * Give a function instead of plain words and it updates every second.
+ */
 export interface Screen {
-  text(words: Words): void;
-  big(words: Words): void;
-  /** One or two buttons side by side. They look alike, so neither hints at an answer. */
-  buttons(...buttons: { label: string; press: () => Result }[]): void;
-  /** A box to type an answer in. */
-  answer(options: { numeric?: boolean; submit: (typed: string) => Result; locked?: () => boolean }): void;
-  /** Boxes for a number of minutes and seconds. */
-  duration(options: { label: string; submit: (ms: number) => Result }): void;
-  /** A compass dial. Returns the way the phone points, in degrees, or null. */
-  compass(): () => number | null;
-  /** Covers the main map with a separate one, and lets the player pick a spot. `blank` takes the names off. */
-  pickOnMap(options: { blank?: boolean; label: string; marked: LatLng[]; pick: (spot: LatLng) => Result }): void;
+  /** A few words in the bar, up to about 14 letters. */
+  status(words: Words): void;
+  /** Big words at the top of the map, or where the map would be. Return null to take them away. */
+  sign(sign: Sign | (() => Sign | null)): void;
+  /** The button in the bar, instead of a status. */
+  button(options: { label: string; press: () => Result }): void;
+  /** Replaces the countdown in the bar. `left` and `of` are in milliseconds. */
+  time(clock: () => { left: number; of: number } | null): void;
+  /** Number keys for a distance in metres. */
+  metres(options: { ask: string; label: string; submit: (metres: number) => Result }): void;
+  /** Number keys for minutes and seconds. */
+  duration(options: { ask: string; label: string; submit: (ms: number) => Result }): void;
+  /** A compass where the map would be. Use it with `hides: ['map']`. */
+  compass(): void;
+  /** Covers the main map with a separate one, and lets the player pick a spot. `blank` takes the names off. Spots already picked are numbered. */
+  pickOnMap(options: { blank?: boolean; label: string; marked: (LatLng & { words?: string })[]; pick: (spot: LatLng) => Result }): void;
 }
 
 export interface Marks {
   place(place: Place, radiusM?: number): void;
   circle(centre: LatLng, radiusM: number): void;
+  /** A circle that moves with the player. */
+  around(radiusM: number): void;
+  /** A dotted line from the player to a place, with how far it is. */
+  lineTo(place: LatLng): void;
   /** Draws nothing, but moves the map to show this much around a spot when the challenge first draws on it. */
   view(centre: LatLng, radiusM: number): void;
 }
@@ -86,7 +107,9 @@ export type Hide = 'map' | 'me' | 'clock';
 
 export interface ChallengeFile<State> {
   title: string;
-  /** Shown while playing. */
+  /** Its picture, drawn in a 40 by 40 box with 3.4 wide lines. */
+  icon?: string;
+  /** Shown when it starts, and whenever the bar is tapped. */
   rules: string;
   /** Coins for winning. */
   reward?: number;
@@ -97,7 +120,7 @@ export interface ChallengeFile<State> {
   needsMap?: boolean;
   /** Chooses this game's targets. Return null if it can't be played here. State must be plain data. */
   setUp: (world: Here) => State | null;
-  /** The screen. It is built again after every button press. */
+  /** What the player sees and can press. It is built again after every button press. */
   screen: (screen: Screen, run: Run<State>) => void;
   /** Runs every second. */
   tick?: (run: Run<State>) => Outcome;

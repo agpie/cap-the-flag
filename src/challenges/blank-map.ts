@@ -20,6 +20,7 @@ export function place({ state }: Run<State>, guess: LatLng) {
 
 export default challenge<State>({
   title: 'Blank map',
+  icon: '<path d="M4 9l10-4 12 4 10-4v26l-10 4-12-4-10 4zM14 5v26M26 9v26"/>',
   rules: `Place ${LANDMARKS} landmarks on a map with no names. Your average miss must be under ${AVERAGE_M} m.`,
   reward: 400,
   limitMs: 10 * MINUTE,
@@ -32,8 +33,7 @@ export default challenge<State>({
 
   screen(screen, run) {
     const { places, guesses } = run.state;
-    screen.text(`${guesses.length + 1} of ${places.length}. Where is:`);
-    screen.big(places[guesses.length].name);
+    screen.sign({ over: 'Tap where this is', words: places[guesses.length].name, side: `${guesses.length + 1} of ${places.length}` });
     screen.pickOnMap({ blank: true, label: 'Place it here', marked: guesses, pick: (spot) => place(run, spot) });
   },
 
