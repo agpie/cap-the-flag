@@ -17,13 +17,25 @@ export interface Notice {
   live: () => boolean;
 }
 
+/** False for anyone who has asked their phone for less movement. */
+export const moves = () => !matchMedia('(prefers-reduced-motion: reduce)').matches;
+const LETTERS = 'ABCDEFGHIKLMNOPRSTUW0123456789';
+const FLICK_MS = 650;
+
 export class Board {
+  private flickedAt = 0;
   private queue: Notice[] = [];
   private drawn = '';
   constructor(private el: HTMLElement) {}
 
   add(n: Notice) { if (!this.queue.some((q) => q.key === n.key)) this.queue.push(n); }
   clear() { this.queue = []; this.update(); }
+
+  /** The letters settle from left to right, as they do on a real board. */
+  private flick(words: string) {
+    const share = (Date.now() - this.flickedAt) / FLICK_MS;
+    return share >= 1 ? words : [...words].map((c, i) => (i < share * words.length || c === ' ' ? c : LETTERS[Math.floor(Math.random() * LETTERS.length)])).join('');
+  }
 
   update() {
     this.queue = this.queue.filter((n) => n.live());
@@ -42,6 +54,7 @@ export class Board {
       ok.addEventListener('click', () => { this.queue.shift(); this.update(); n.press?.(); });
       box.append(top, make('ul', 'board-rows'), make('p'), ok);
       this.el.replaceChildren(box);
+      if (moves()) { this.flickedAt = Date.now(); const t = setInterval(() => { this.update(); if (Date.now() - this.flickedAt > FLICK_MS) clearInterval(t); }, 50); }
     }
     const [list, words] = [this.el.querySelector('ul')!, this.el.querySelector('p')!];
     const rows = n.rows();
@@ -50,7 +63,7 @@ export class Board {
       let li = list.children[i];
       if (!li) { li = document.createElement('li'); li.append(document.createElement('span'), document.createElement('span')); list.append(li); }
       if (li.className !== tone) li.className = tone;
-      [what, state].forEach((t, k) => { if (li.children[k].textContent !== t) li.children[k].textContent = t; });
+      [what, state].map((t) => this.flick(t)).forEach((t, k) => { if (li.children[k].textContent !== t) li.children[k].textContent = t; });
     });
     list.hidden = !rows.length;
     const text = n.words();

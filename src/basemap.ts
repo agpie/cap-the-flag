@@ -1,6 +1,19 @@
 import L from 'leaflet';
-import type { StyleSpecification } from 'maplibre-gl';
-import { BLANK_STYLE, MAP_CREDIT, MAP_STYLE } from './map-style';
+import type { Map as Inner } from 'maplibre-gl';
+import { blank, MAP_CREDIT, MAP_STYLE, NIGHT_STYLE } from './map-style';
+
+let night = false;
+const shown = new Map<L.Map, { inner: Inner; nameless: boolean }>();
+const styleFor = (nameless: boolean) => { const style = night ? NIGHT_STYLE : MAP_STYLE; return nameless ? blank(style) : style; };
+
+/** Turns every map dark after sunset, and light again at sunrise. */
+export function setNight(on: boolean) {
+  if (on === night) return;
+  night = on;
+  for (const [map, { inner, nameless }] of shown) {
+    if (map.getContainer().isConnected) inner.setStyle(styleFor(nameless)); else shown.delete(map);
+  }
+}
 
 function plainMap(map: L.Map) {
   L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
@@ -13,7 +26,7 @@ function plainMap(map: L.Map) {
  * Draws our own simple map. If this phone or the map service can't do that,
  * it falls back to standard OpenStreetMap pictures, so there is always a map.
  */
-export const addBasemap = (map: L.Map) => draw(map, MAP_STYLE, () => plainMap(map));
+export const addBasemap = (map: L.Map) => draw(map, false, () => plainMap(map));
 
 /** The Thames, from Battersea to Tower Bridge. */
 const THAMES: L.LatLngTuple[] = [
@@ -24,11 +37,11 @@ const THAMES: L.LatLngTuple[] = [
 
 /** A map with no names. If ours can't load, the river alone has to do. */
 export const addBlankMap = (map: L.Map) =>
-  void draw(map, BLANK_STYLE, () => {
+  void draw(map, true, () => {
     L.polyline(THAMES, { color: '#b5d5ec', weight: 16, interactive: false }).addTo(map);
   });
 
-async function draw(map: L.Map, style: StyleSpecification, fallback: () => void): Promise<void> {
+async function draw(map: L.Map, nameless: boolean, fallback: () => void): Promise<void> {
   let ours: HTMLElement | null = null;
   let settled = false;
   const giveUp = (why: unknown) => {
@@ -51,10 +64,11 @@ async function draw(map: L.Map, style: StyleSpecification, fallback: () => void)
     // The map may have been closed while this was loading.
     if (!map.getContainer().isConnected) return;
     setWorkerUrl(new URL(workerUrl, location.href).href);
-    const layer = maplibreGL({ style, attributionControl: false }).addTo(map);
+    const layer = maplibreGL({ style: styleFor(nameless), attributionControl: false }).addTo(map);
     ours = layer.getContainer();
     map.attributionControl.addAttribution(MAP_CREDIT);
     const inner = layer.getMaplibreMap();
+    shown.set(map, { inner, nameless });
     const timer = setTimeout(() => giveUp('took too long'), 12_000);
     inner.once('load', () => { clearTimeout(timer); settled = true; });
     // One missing tile is fine; failing to get the tile list means no map at all.

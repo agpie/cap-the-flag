@@ -7,12 +7,20 @@
  */
 import type { ExpressionSpecification, FilterSpecification, LayerSpecification, StyleSpecification } from 'maplibre-gl';
 
-const C = {
+const DAY = {
   land: '#eceff2', block: '#e0e4ec', paved: '#f6f7f9',
   park: '#cfe5cb', wood: '#c0dcbb', pitch: '#c3dfbe', water: '#b5d5ec',
   street: '#ffffff', main: '#ffffff', edge: '#d3d9e2', mainEdge: '#bcc5d3', path: '#ffffff', rail: '#c9cfda',
   text: '#4a5268', streetText: '#4a5268', area: '#5d667c', parkText: '#3d7440', waterText: '#3f7299',
-  station: '#10162b', halo: '#ffffff',
+  station: '#10162b', halo: '#ffffff', stationEdge: '#ffffff',
+};
+/** The same map after sunset. */
+const NIGHT: typeof DAY = {
+  land: '#1a2135', block: '#20283f', paved: '#242d46',
+  park: '#1f3a35', wood: '#234239', pitch: '#26463c', water: '#1d4566',
+  street: '#323c59', main: '#3d4869', edge: '#1a2135', mainEdge: '#1a2135', path: '#2b344f', rail: '#2a3350',
+  text: '#c5ccd9', streetText: '#aeb7ca', area: '#98a2b8', parkText: '#8fbf95', waterText: '#8bb9da',
+  station: '#ffffff', halo: '#1a2135', stationEdge: '#10162b',
 };
 const TILES = 'https://tiles.openfreemap.org';
 export const MAP_CREDIT =
@@ -46,6 +54,9 @@ const lane = oneOf('class', 'service', 'track', 'busway');
 const walkway = all(oneOf('class', 'path'), ['==', ['get', 'subclass'], 'pedestrian']) as ExpressionSpecification;
 const footpath = all(oneOf('class', 'path'), ['!=', ['get', 'subclass'], 'pedestrian']) as ExpressionSpecification;
 
+const isStation = all(oneOf('class', 'rail', 'railway'), oneOf('subclass', 'station', 'subway'), ['has', 'name']);
+
+const styleIn = (C: typeof DAY): StyleSpecification => {
 const label = (
   id: string, layer: string, minzoom: number, filter: FilterSpecification,
   layout: Record<string, unknown>, color: string, halo = 1.6,
@@ -55,9 +66,7 @@ const label = (
   paint: { 'text-color': color, 'text-halo-color': C.halo, 'text-halo-width': halo },
 }) as LayerSpecification;
 
-const isStation = all(oneOf('class', 'rail', 'railway'), oneOf('subclass', 'station', 'subway'), ['has', 'name']);
-
-export const MAP_STYLE: StyleSpecification = {
+  return {
   version: 8,
   sources: { map: { type: 'vector', url: `${TILES}/planet` } },
   glyphs: `${TILES}/fonts/{fontstack}/{range}.pbf`,
@@ -114,7 +123,7 @@ export const MAP_STYLE: StyleSpecification = {
     {
       id: 'station-dots', type: 'circle', source: 'map', 'source-layer': 'poi', minzoom: 12, filter: isStation,
       paint: {
-        'circle-color': C.station, 'circle-stroke-color': '#ffffff',
+        'circle-color': C.station, 'circle-stroke-color': C.stationEdge,
         'circle-radius': ['interpolate', ['linear'], ['zoom'], 12, 2.5, 16, 6],
         'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 12, 1, 16, 2],
       },
@@ -123,11 +132,13 @@ export const MAP_STYLE: StyleSpecification = {
       'text-font': ['Noto Sans Bold'], 'text-size': ['interpolate', ['linear'], ['zoom'], 12, 10, 16, 13],
       'text-anchor': 'left', 'text-justify': 'left', 'text-offset': [0.75, 0], 'text-optional': true, 'text-padding': 3,
     }, C.station, 1.8),
-  ],
+  ],  };
 };
 
-/** The same map with every name and station taken off, for the Blank map challenge. */
-export const BLANK_STYLE: StyleSpecification = {
-  ...MAP_STYLE,
-  layers: MAP_STYLE.layers.filter((l) => l.type !== 'symbol' && l.type !== 'circle'),
-};
+export const MAP_STYLE = styleIn(DAY);
+export const NIGHT_STYLE = styleIn(NIGHT);
+
+/** The same maps with every name and station taken off, for the Blank map challenge. */
+export const blank = (style: StyleSpecification): StyleSpecification => ({
+  ...style, layers: style.layers.filter((l) => l.type !== 'symbol' && l.type !== 'circle'),
+});

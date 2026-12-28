@@ -9,7 +9,7 @@ import './style.css';
 import { CHALLENGES, CURSED, type Live as LiveChallenge } from './kit/challenge-engine';
 import { CARDS, clash, cursedLeft, deckName, drawCard, duringId, handSize, inHand, isDrawn, safely, seeded, sprungTraps, trapsSet, wordsOf, working, type Held } from './kit/card-engine';
 import { CardPanel, sure, trapKind, twice } from './kit/card-panel';
-import { Board, type Row } from './kit/board';
+import { Board, moves, type Row } from './kit/board';
 import { Effects, shortTime, type AtWork } from './kit/effects';
 import { drawing, icon, ICONS, towerOf, type Icon } from './icons';
 import { SIGNS_FROM, Stops, type Stop } from './stops';
@@ -18,9 +18,9 @@ import { TrapWatch } from './kit/trap-watch';
 import { TravelMode, type TravelState } from './kit/travel-mode';
 import { ChallengePanel, type Saved } from './kit/challenge-panel';
 import type { World } from './kit/challenge';
-import { addBasemap } from './basemap';
+import { addBasemap, setNight } from './basemap';
 import { pretendPhoto, takePhoto } from './camera';
-import { BLOCKED, KeepAwake, phoneName, pretendLocation, Sounds, startCompass, watchLocation } from './device';
+import { BLOCKED, CHIMES, KeepAwake, phoneName, pretendLocation, Sounds, startCompass, watchLocation } from './device';
 import {
   clockEnd, clockStart, closeness, debtPenaltyMs, endOf, everyone, pairUp, phaseOf, purse, replay, scoreOf, steadyPosition, stepMeter,
   teamAdvice, type Closeness, type Ending, type Game, type Person, type Phase, type Setup,
@@ -28,6 +28,7 @@ import {
 import { bearingDeg, distanceM, travel, type LatLng } from './geo';
 import { pictureOf, recap } from './recap';
 import { reinIn } from './rein';
+import { isNight } from './sun';
 import { CODE_LENGTH, isPartyCode, newPartyCode, showCode, tidyCode } from './net/crypto';
 import { parsePlaces, Room, type Fix, type Message, type Role } from './net/room';
 import { PLACES, STARTS, upTo, type Place } from './places';
@@ -305,7 +306,7 @@ function onMessage(m: Message, replayed: boolean) {
       if (body.type === 'leave' && known) banner(`${nameOf(m.from)} left the party`, 6_000, 'news', 'leave');
       if (body.type === 'cancel' && playing() && game?.id === body.game) {
         banner(`${nameOf(m.from)} wants to cancel the game`, 12_000, 'careful', 'warn');
-        sounds.play([440, 440]);
+        sounds.play(CHIMES.careful);
       }
       break;
     }
@@ -313,7 +314,7 @@ function onMessage(m: Message, replayed: boolean) {
       if (!mine) {
         const late = Date.now() - m.at;
         banner(`${nameOf(m.from)}: ${body.text}${late > 15_000 ? ` (sent ${duration(late)} ago)` : ''}`, 6_000, 'news', 'earlywarning');
-        sounds.play([660, 880]);
+        sounds.play(CHIMES.alert);
       }
       break;
     case 'hello':
@@ -574,7 +575,7 @@ function checkStray(now: number) {
   strayed = true;
   void room!.send({ type: 'stray', game: game!.id, at: now });
   banner('You left the map and lost your coins. Head back in.', 10_000, 'trouble', 'leave');
-  sounds.play([440, 330], [400]);
+  sounds.play(CHIMES.stray, [400]);
 }
 
 // ---------- Challenges ----------
@@ -638,7 +639,7 @@ const challenges = new ChallengePanel({ box: $('challenge'), over: $('map-cover'
   say: (words) => banner(words, 5_000, 'careful'),
   hush,
   opened: () => { about = null; if (cardPanel.open) cardPanel.show(null); },
-  sound: (good) => (good ? sounds.play([659, 784, 1047], [150, 80, 250]) : sounds.play([330, 262], [400])),
+  sound: (good) => (good ? sounds.play(CHIMES.coins, [150, 80, 250]) : sounds.play(CHIMES.failed, [400])),
 }, store.get<string[]>('deck') ?? []);
 for (const id of ['challenge', 'bar', 'pad', 'veto']) $(id).addEventListener('click', () => render());
 
@@ -855,7 +856,9 @@ const trailLines = L.layerGroup();
 let trailsDrawn = '';
 function drawTrails() {
   const on = amRunner() ? myCards().filter((w) => w.file.runner?.seesTrailMs) : [];
-  const key = on.map((w) => w.held.key).join();
+  const mins = (ms: number) => Math.floor(ms / 60_000);
+  const ago = (at: number) => { const m = mins(Date.now() - at); return m ? `${m} min ago` : 'Just now'; };
+  const key = on.map((w) => `${w.held.key}${mins(Date.now() - w.held.playedAt)}`).join();
   if (key === trailsDrawn || !map) return;
   trailsDrawn = key;
   trailLines.clearLayers().addTo(map);
@@ -863,6 +866,15 @@ function drawTrails() {
     for (const id of game!.teams.flat()) {
       const path = trailOf(id).filter((f) => f.at <= held.playedAt && f.at >= held.playedAt - file.runner!.seesTrailMs!);
       L.polyline(path, { color: '#1b3fa0', weight: 5, dashArray: '1 11', interactive: false }).addTo(trailLines);
+      const [first, last] = [path[0], path.at(-1)];
+      if (!first || !last) continue;
+      // Partners walk together, so one label does for both.
+      const quiet = game!.teams.every((t) => t[0] !== id);
+      for (const f of first.at === last.at ? [last] : [first, last]) {
+        const el = Object.assign(document.createElement('div'), { className: `pin step${f === last ? ' last' : ''}` });
+        el.append(document.createElement('b'), Object.assign(document.createElement('span'), { textContent: ago(f.at), hidden: quiet || (f === first && ago(first.at) === ago(last.at)) }));
+        L.marker([f.lat, f.lng], { interactive: false, keyboard: false, zIndexOffset: -600, icon: L.divIcon({ html: el, className: '', iconSize: [120, 40], iconAnchor: [60, 9] }) }).addTo(trailLines);
+      }
     }
   }
 }
@@ -1032,7 +1044,7 @@ function drawTraps() {
     ];
     if ((!sprung || pays || runner) && file.trap) {
       const red = sprung && !pays;
-      layers.push(L.circle(place, { radius: file.trap.radiusM, weight: 2.5, color: red ? '#c4161c' : '#8a5200', fillColor: red ? '#c4161c' : '#ffc21a', dashArray: red ? undefined : '7 6', fillOpacity: red ? 0.2 : 0.28, interactive: false }));
+      layers.push(L.circle(place, { radius: file.trap.radiusM, weight: 2.5, color: red ? '#c4161c' : '#8a5200', fillColor: red ? '#c4161c' : '#ffc21a', dashArray: red ? undefined : '7 6', className: red ? 'flash' : '', fillOpacity: red ? 0.2 : 0.28, interactive: false }));
     }
     trapPins.set(key, L.layerGroup(layers).addTo(map!));
   }
@@ -1208,7 +1220,7 @@ function noteEndings(g: Game, rows: AtWork[]) {
   for (const [key, row] of ending) {
     if (rows.some((x) => x.key === key) || endingGame !== g.id || row.leftMs === null || row.leftMs > 2_500) continue;
     banner(`${row.title} is over`, 6_000, amRunner() && row.deck === 'curse' ? 'news' : 'good', 'clock');
-    sounds.play([659, 988], [200, 100, 200]);
+    sounds.play(CHIMES.over, [200, 100, 200]);
   }
   ending = new Map(rows.filter((x) => CARDS.get(g.cards.find((c) => c.key === x.key)?.id ?? '')?.file.lastsMs).map((x) => [x.key, x]));
   endingGame = g.id;
@@ -1233,13 +1245,13 @@ function announceCard(body: CardBody, before: Game | null) {
     banner('The runner bought a card', 6_000, 'news', 'card');
   } else if (body.step === 'played' && body.deck === 'curse' && amChaser()) {
     putOnBoard(held.key, 'New curse');
-    sounds.play([392, 370, 349, 330], [250, 80, 250, 80, 400]);
+    sounds.play(CHIMES.curse, [250, 80, 250, 80, 400]);
   } else if (body.step === 'played' && body.deck === 'event' && amChaser()) {
     banner(`${file.title}! ${words()}`, 10_000);
-    sounds.play([523, 659, 523, 659], [250, 80, 250, 80, 400]);
+    sounds.play(CHIMES.hiding, [250, 80, 250, 80, 400]);
   } else if (body.step === 'done' && was === 'set' && amRunner()) {
     banner(`${file.title}: nobody was inside, so it's wasted`, 10_000);
-    sounds.play([330, 262], [400]);
+    sounds.play(CHIMES.failed, [400]);
   } else if (body.step === 'sprung') {
     if (amChaser()) putOnBoard(held.key, held.by === me() ? 'You set off a trap' : `${nameOf(held.by)} set off a trap`);
     // Straight onto the screen, unless they're in the middle of something.
@@ -1247,7 +1259,7 @@ function announceCard(body: CardBody, before: Game | null) {
       if (placing || cardPanel.open || challenges.busy) banner(`Your trap ${trapPlace(held)} went off! ${file.title}: ${file.effect}`, 10_000, 'good');
       else about = `trap|${held.key}`;
     }
-    sounds.play(amRunner() ? [659, 880, 1175] : [392, 370, 349, 330], [250, 80, 250, 80, 400]);
+    sounds.play(CHIMES.trap, [250, 80, 250, 80, 400]);
   }
 }
 
@@ -1279,14 +1291,14 @@ function runCards(now: number) {
       if (free && safely(held.id, false, () => free(activeOf(held, now)))) once(`free${held.key}`, () => {
         sendCard(held, 'done');
         banner(`${file.title} is over`);
-        sounds.play([659, 988], [200, 100, 200]);
+        sounds.play(CHIMES.over, [200, 100, 200]);
       });
       const within = file.runner?.warnsWithinM;
       if (!within || !myFix || problem) continue;
       const close = game.teams.flat().some((id) => { const f = lastFix(id); return f && now - f.at < 45_000 && distanceM(f, myFix!) <= within; });
       if (close) once(`warn${held.key}`, () => {
         banner(`Chasers within ${within} m!`, 10_000, 'careful', 'earlywarning');
-        sounds.play([988, 988, 988], [200, 80, 200, 80, 200]);
+        sounds.play(CHIMES.near, [200, 80, 200, 80, 200]);
         sendCard(held, 'done');
       });
     }
@@ -1326,14 +1338,27 @@ const layers = { trains: false, buses: false };
 const busLines = L.layerGroup();
 let linesDrawn = '';
 const stops = new Stops();
-let zoneLine: L.Polygon | null = null;
+let zoneLine: L.LayerGroup | null = null;
 
 /** Stations and bus stops, with what the runner can afford and what a side can't use just now. */
 function drawFares() {
   if (!map) return;
   const on = playing() && !!game && (amRunner() || amChaser()) && game.mode === 'full' && !!network;
   if (on && !zoneLine) {
-    zoneLine = L.polygon(network!.edge, { color: '#c4161c', weight: 4, dashArray: '14 9', fill: false, interactive: false }).addTo(map);
+    const { edge } = network!;
+    const world: L.LatLngTuple[] = [[50, -3], [53, -3], [53, 3], [50, 3]];
+    zoneLine = L.layerGroup([
+      L.polygon([world, edge.map((p): L.LatLngTuple => [p.lat, p.lng])], { stroke: false, className: 'outside', fillOpacity: 0.4, interactive: false }),
+      L.polygon(edge, { color: '#c4161c', weight: 4, dashArray: '14 9', fill: false, interactive: false }),
+    ]);
+    if (amRunner()) {
+      // The top of the edge, near the middle, where no buttons cover it.
+      const off = (p: LatLng) => Math.abs(p.lng - APP.mapCentre[1]);
+      const north = edge.filter((p) => p.lat > APP.mapCentre[0]).reduce((a, b) => (off(b) < off(a) ? b : a));
+      const words = Object.assign(document.createElement('div'), { className: 'edge-note', textContent: "Outside: you'd lose your coins" });
+      zoneLine.addLayer(L.marker(north, { interactive: false, keyboard: false, zIndexOffset: -900, icon: L.divIcon({ html: words, className: '', iconSize: [250, 30], iconAnchor: [125, 34] }) }));
+    }
+    zoneLine.addTo(map);
   } else if (!on && zoneLine) { zoneLine.remove(); zoneLine = null; }
 
   const from = network && myFix && amRunner() && playing() ? network.nearestStation(myFix, TRANSPORT.fareMapStationM) : null;
@@ -1406,13 +1431,31 @@ function busFares(perStop: number) {
   return busSaved.got;
 }
 
+/** Counts the balance up or down instead of jumping. */
+let counted = { game: '', to: 0 };
+let counting = 0;
+function countTo(to: number, id: string) {
+  if (counted.game === id && counted.to === to) return;
+  const from = counted.to;
+  const jump = counted.game !== id || !moves();
+  counted = { game: id, to };
+  cancelAnimationFrame(counting);
+  const began = performance.now();
+  const step = () => {
+    const share = jump ? 1 : Math.min(1, (performance.now() - began) / 800);
+    setText($('coins'), Math.round(from + (to - from) * (1 - (1 - share) ** 3)).toLocaleString('en-GB').replace('-', '−'));
+    if (share < 1) counting = requestAnimationFrame(step);
+  };
+  step();
+}
+
 function drawPurse(g: Game, runner: boolean) {
   show('purse', runner);
   show('spending', runner);
   if (!runner) return;
   const { coins } = purse(g);
   const minus = (n: number) => n.toLocaleString('en-GB').replace('-', '−');
-  setText($('coins'), minus(coins));
+  countTo(coins, g.id);
   setText($('coins-now'), minus(coins));
   setText($('spending-title'), g.money.length ? `${g.money.length} ${g.money.length === 1 ? 'entry' : 'entries'}` : 'Nothing yet');
   document.querySelector<HTMLElement>('.undo-note')!.hidden = !g.money.some((e) => e.kind === 'trip');
@@ -1471,11 +1514,11 @@ function announceFlags(before: Game | null) {
       live: () => playing() && !!game?.exits,
       button: 'Show me', press: showEveryone,
     });
-    sounds.play([523, 784, 1047, 784, 1047], [300, 100, 300, 100, 300]);
+    sounds.play(CHIMES.exits, [300, 100, 300, 100, 300]);
   } else if (game.flags.length > before.flags.length) {
     if (amRunner() && game.flags.length < RULES.flags) { gotFlag = game.flags.length; challenges.close(); }
     else if (amChaser() && game.flags.length < RULES.flags) banner(`The runner has ${game.flags.length} of ${RULES.flags} flags`, 6_000, 'news', 'flag');
-    sounds.play([659, 988], [200, 100, 200]);
+    sounds.play(CHIMES.flag, [200, 100, 200]);
   }
 }
 
@@ -1626,7 +1669,7 @@ function drawMap() {
     let pin = pins.get(key);
     if (!pin) {
       pin = {
-        marker: L.marker(at, { keyboard: false, interactive: false, zIndexOffset: roleOf(id) === 'runner' ? 400 : 0 }).addTo(map),
+        marker: L.marker(at, { keyboard: false, interactive: false, zIndexOffset: roleOf(id) === 'runner' ? 400 : id === me() ? 100 : 0 }).addTo(map),
         circle: L.circle(at, { radius: dot.acc, weight: 1, fillOpacity: 0.1, interactive: false }).addTo(map),
         look: '',
       };
@@ -1640,7 +1683,16 @@ function drawMap() {
     const away = myFix ? shortDistance(distanceM(myFix, dot)) : '';
     // Out of date, so say how old it is instead of how far.
     const words = !playing() || !chased ? nameOf(id) : `${nameOf(id)}, ${old ? sightText(id, dot).ago : away}`;
-    const look = `${roleOf(id)}|${nameOf(id)}|${old}|${areaM ?? ''}|${mate}|${chased}`;
+    const mine = id === me();
+    // Which way you're facing, when the phone can tell.
+    if (mine) {
+      const own = pin.marker.getElement()?.firstElementChild as HTMLElement | null | undefined;
+      own?.classList.toggle('facing', heading !== null);
+      if (heading !== null) own?.style.setProperty('--way', `${Math.round(heading) + ($('map').classList.contains('turned') ? 180 : 0)}deg`);
+    }
+    const weak = mine && dot.acc > TRACKING.captureAccuracyM;
+    const gone = !mine && !areaM && !!live.get(id)?.hidden;
+    const look = `${roleOf(id)}|${nameOf(id)}|${old}|${areaM ?? ''}|${mate}|${chased}|${weak}|${gone}`;
     if (look === pin.look) {
       const label = pin.marker.getElement()?.querySelector('span');
       if (label && !areaM) setText(label, words);
@@ -1649,7 +1701,7 @@ function drawMap() {
     pin.look = look;
     // Names come from other phones, so they are only ever added as plain text.
     const el = document.createElement('div');
-    el.className = `pin ${roleOf(id)}${old ? ' old' : ''}${areaM ? ' area' : ''}${mate ? ' mate' : ''}${chased ? ' named' : ''}`;
+    el.className = `pin ${roleOf(id)}${old ? ' old' : ''}${areaM ? ' area' : ''}${mate ? ' mate' : ''}${chased ? ' named' : ''}${gone ? ' offline' : ''}${mine ? ' me' : ''}`;
     const label = document.createElement('span');
     // A plain dot in the middle would look like where they really are.
     const mark = document.createElement('b');
@@ -1659,7 +1711,9 @@ function drawMap() {
     if (areaM) { mark.textContent = '?'; mark.setAttribute('aria-label', `${nameOf(id)} is somewhere in this circle`); }
     el.append(mark, label);
     pin.marker.setIcon(L.divIcon({ html: el, className: '', iconSize: [150, 60], iconAnchor: [75, 18] }));
-    pin.circle.setStyle({ color: roleOf(id) === 'runner' ? '#c2410c' : '#1b3fa0', dashArray: areaM ? '9 7' : undefined, weight: areaM ? 3 : 1 });
+    pin.circle.setStyle({ color: roleOf(id) === 'runner' ? '#c2410c' : '#1b3fa0', dashArray: areaM ? '9 7' : weak ? '6 6' : undefined, weight: areaM ? 3 : weak ? 2.5 : 1 });
+    if (weak) pin.circle.setStyle({ color: '#8a5200' });
+    pin.circle.setStyle({ fillColor: weak ? '#ffc21a' : roleOf(id) === 'runner' ? '#c2410c' : '#1b3fa0', fillOpacity: weak ? 0.2 : 0.1 });
   }
   limitMap();
   drawLine(items);
@@ -1733,10 +1787,11 @@ type Tone = 'news' | 'good' | 'careful' | 'trouble';
 let said = false;
 function banner(text: string, forMs = 6_000, tone: Tone = 'news', art?: Icon) {
   const el = $('banner');
+  const mark = (name: Icon) => { const i = icon(name, 32); if (name === 'earlywarning') i.classList.add('bell'); return i; };
   const words = document.createElement('span');
   words.textContent = text;
   el.className = `banner ${tone}`;
-  el.replaceChildren(...(art ? [icon(art, 32)] : []), words);
+  el.replaceChildren(...(art ? [mark(art)] : []), words);
   el.hidden = false;
   said = true;
   clearTimeout(bannerTimer);
@@ -1910,21 +1965,25 @@ function clockNow(g: Game, now: number): { label: string; text: string; last: bo
 }
 
 /** The bar at the top. */
+/** True for the moment the dove takes to leave the clock. */
+let flying = false;
 function drawHud(g: Game, now: number) {
   const { label, text, last, gone } = clockNow(g, now);
   setText($('clock-label'), label);
   setText($('clock'), text);
   $('clock').parentElement!.classList.toggle('last', last);
   $('gone').style.width = `${(Math.min(1, gone) * 100).toFixed(1)}%`;
-  show('grace', label === 'Head start');
+  show('grace', label === 'Head start' || flying);
+  $('grace').classList.toggle('flying', flying);
   const got = g.flags.length;
   const pips = $('pips');
   if (pips.dataset.got !== String(got)) {
+    const before = Number(pips.dataset.got ?? got);
     pips.dataset.got = String(got);
     pips.setAttribute('aria-label', `${got} of ${RULES.flags} flags. Show them`);
     pips.replaceChildren(...Array.from({ length: RULES.flags }, (_, i) => {
       const box = document.createElement('i');
-      if (i < got) box.className = 'got';
+      if (i < got) box.className = i >= before ? 'got new' : 'got';
       box.append(icon('flag', 17));
       return box;
     }));
@@ -1935,7 +1994,7 @@ function drawHud(g: Game, now: number) {
     if (clockEnd(g) - now > lastStretch(g) - 3_000 && lastStretch(g) >= 60_000) {
       const mins = `${duration(lastStretch(g))} left`;
       banner(amRunner() ? `${mins}. Hold out!` : `${mins} to catch the runner.`, 8_000, 'careful', 'clock');
-      sounds.play([784, 784], [200, 100, 200]);
+      sounds.play(CHIMES.last, [200, 100, 200]);
     }
   }
 }
@@ -2150,11 +2209,12 @@ function onPhaseChange(from: Phase | null, to: Phase) {
   if (from === null || !(amRunner() || amChaser())) return;
   if (to === 'head') {
     splash = true;
-    sounds.play([523, 659, 784], [300]);
+    sounds.play(CHIMES.start, [300]);
   } else if (to === 'run') {
     splash = false;
+    if (moves()) { flying = true; setTimeout(() => { flying = false; render(); }, 1_000); }
     shareFix(true);
-    sounds.play([784, 784, 1047], [200, 100, 200, 100, 400]);
+    sounds.play(CHIMES.on, [200, 100, 200, 100, 400]);
     banner(amRunner() ? 'The chasers can see you now' : 'The chase is on!', 6_000, 'good', 'capture');
   } else if (to === 'over') {
     splash = false;
@@ -2164,7 +2224,7 @@ function onPhaseChange(from: Phase | null, to: Phase) {
     closePages();
     for (const id of ['cover', 'viewer']) $(id).hidden = true;
     $('camera').querySelector<HTMLButtonElement>('[data-back]')!.click();
-    sounds.play([784, 659, 523, 392], [500, 150, 500, 150, 800]);
+    sounds.play(['touch', 'meter'].includes(endOf(game!, Date.now())?.how ?? '') ? CHIMES.caught : CHIMES.away, [500, 150, 500, 150, 800]);
     shareFix(true);
   }
 }
@@ -2188,6 +2248,17 @@ function drawSplash(now: number) {
   setText($('splash-ok'), runner ? 'Show my flags' : 'Show the map');
 }
 $('splash-ok').addEventListener('click', () => { splash = false; render(); setTimeout(showEveryone, 200); });
+
+/** Dark from sunset to sunrise, wherever the phone is. Development only: ?sky=day or ?sky=night fixes it. */
+const sky = import.meta.env.DEV ? params.get('sky') : null;
+let skyChecked = 0;
+function drawSky(now: number) {
+  if (now - skyChecked < 30_000) return;
+  skyChecked = now;
+  const dark = sky ? sky === 'night' : isNight(myFix ?? { lat: APP.mapCentre[0], lng: APP.mapCentre[1] }, now);
+  document.documentElement.classList.toggle('night', dark);
+  setNight(dark);
+}
 
 let queued = false;
 function render() {
@@ -2470,6 +2541,7 @@ document.addEventListener('visibilitychange', () => {
 window.addEventListener('online', () => room?.wake());
 
 function tick() {
+  drawSky(Date.now());
   if (!room) return;
   referee(Date.now());
   checkEscape(Date.now());
@@ -2511,6 +2583,7 @@ function restoreDraft() {
   } catch { /* storage blocked */ }
 }
 
+drawSky(Date.now());
 showChecks();
 const resume = prefill();
 restoreDraft();
