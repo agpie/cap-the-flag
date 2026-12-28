@@ -9,6 +9,6 @@ export default card({
   onePerGame: 'buses',
   chasers: {
     told: "No trains, and only ride buses whose number is odd, such as 9, 23 or N15. If you're on a train, get off at the next stop.",
-    travel: { trains: { big: 'No', small: 'trains', no: true }, buses: { big: 'Odd', small: 'buses only' } },
+    travel: { trains: { big: 'No', small: 'trains', no: true }, buses: { big: 'Odd', small: 'buses only', board: 'Odd only', routes: (route) => Number(route.replace(/\D/g, '')) % 2 === 1 } },
   },
 });

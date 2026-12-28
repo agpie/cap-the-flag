@@ -1,6 +1,7 @@
 import { card, distanceM, MINUTE } from '../../kit/card';
 
 interface Team { station: string; lines: string[] }
+const mine = (teams: (Team | null)[], team: number) => teams[team] ?? teams.find((t) => t);
 
 export default card<{ teams: (Team | null)[] }>({
   title: 'Local lines',
@@ -19,10 +20,15 @@ export default card<{ teams: (Team | null)[] }>({
   },
 
   chasers: {
-    travel: { trains: { big: 'Some', small: 'lines only' } },
+    travel: {
+      trains: {
+        big: 'Some', small: 'lines only', board: 'Some lines',
+        stations: (name, { data, team, world }) => world.linesAt(name).some((line) => mine(data.teams, team)?.lines.includes(line)),
+      },
+    },
     told({ data, team }) {
-      const mine = data.teams[team] ?? data.teams.find((t) => t);
-      return mine ? `You can only use these lines, because you were near ${mine.station}: ${mine.lines.join(', ')}. Buses are fine.` : 'Only use lines from your nearest station.';
+      const own = mine(data.teams, team);
+      return own ? `You can only use these lines, because you were near ${own.station}: ${own.lines.join(', ')}. Buses are fine.` : 'Only use lines from your nearest station.';
     },
   },
 });

@@ -81,7 +81,7 @@ button.main { background: var(--gold); border-color: var(--gold); color: var(--i
 .map-buttons button[aria-pressed='true'], .map-buttons button[aria-expanded='true'] { background: var(--gold); }
 .fares { display: flex; gap: 8px; }
 .fares-note { flex-basis: 100%; margin: 0; }
-.fares-note { width: fit-content; flex: 0 1 100%; font-size: 13px; font-weight: 700; text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 0 3px #fff; }
+.fares-note { width: fit-content; flex: 0 1 100%; font-size: 13px; font-weight: 700; text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 0 3px #fff, 0 0 6px #fff, 0 0 6px #fff, 0 0 9px #fff; }
 .covered .fares-note, .covered #fit, .game:not(.playing) #menu { display: none; }
 .map-cover { position: absolute; inset: 0; z-index: 2; background: var(--ink); color: #fff; display: grid; place-items: center; padding: 20px 70px 90px 24px; text-align: center; font-size: 1.35rem; font-weight: 800; }
 .map-cover:has(.blank-map) { padding: 0; }
@@ -211,12 +211,10 @@ button.main { background: var(--gold); border-color: var(--gold); color: var(--i
 .pin.old b::after { background: var(--chaser); } .pin.old.runner b::after { background: var(--runner); }
 .pin.mate b { background: #fff; border-color: var(--chaser); } .pin.mate b::after { background: var(--chaser); }
 .pin.mate.runner b { border-color: var(--runner); } .pin.mate.runner b::after { background: var(--runner); }
-.pin.flag b, .pin.exit b, .pin.start b, .pin.goal b, .pin.closed b, .pin.trap b { width: 32px; height: 32px; border-width: 3px; }
-.pin.flag b { background: var(--ink); }
+.pin.flag b, .pin.exit b, .pin.start b, .pin.goal b, .pin.closed b, .pin.flag b { background: var(--ink); }
 .pin.exit b { background: var(--ok); border-radius: 6px; } .pin.start b { background: var(--muted); } .pin.goal b { background: var(--ink); }
 .pin.closed b { background: var(--bad); border-radius: 6px; }
-.pin.trap b { background: var(--gold); color: var(--ink); border-color: var(--ink); border-radius: 6px; } .pin.trap.sprung b { background: var(--bad); color: #fff; border-color: #fff; }
-.pin.flag b::after, .pin.exit b::after, .pin.trap b::after, .pin.area b::after { display: none; }
+.pin.flag b::after, .pin.exit b::after, .pin.area b::after { display: none; }
 .pin.area b { width: 46px; height: 46px; margin-top: -5px; font-size: 32px; font-weight: 900; line-height: 1; padding-top: 7px; }
 .pin span { margin-top: 3px; padding: 4px 7px 2px; border-radius: 4px; background: #fff; font: 800 14px/1 Overpass, sans-serif; color: var(--ink); white-space: nowrap; max-width: 150px; overflow: hidden; text-overflow: ellipsis; }
 .pin.named.runner span { background: var(--runner); color: #fff; }
@@ -270,10 +268,65 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--soft); p
 .debug { border-top: 1px solid var(--line); margin-bottom: 8px; }
 .toggle { display: flex; gap: 12px; align-items: flex-start; padding: 4px 0 12px; }
 .toggle input { width: 24px; height: 24px; flex: none; margin: 2px 0 0; accent-color: var(--ink); }
-.price { display: grid; place-items: end; }
-.price b { padding: 3px 5px 0; border-radius: 4px; border: 2px solid var(--ok); background: var(--ok); color: #fff; white-space: nowrap; font: 900 12px/1.2 Overpass, sans-serif; }
-.price.no b { color: var(--bad); background: #fff; border-color: var(--bad); }
-.price.from b { background: var(--ink); border-color: var(--ink); }
+/* Stations and bus stops. */
+.stop { position: relative; width: 30px; height: 30px; display: grid; place-items: center; cursor: pointer; }
+.stop b { width: 30px; height: 30px; border-radius: 5px; background: #fff; border: 2.5px solid var(--ink); display: grid; place-items: center; color: var(--ink); }
+.stop.bus b { width: 26px; height: 26px; }
+.stop.bus b .icon { width: 15px; height: 15px; }
+.stop > .icon { position: absolute; inset: 0; stroke-width: 6; color: var(--bad); filter: drop-shadow(0 0 1px #fff) drop-shadow(0 0 1px #fff); }
+.stop i { width: 14px; height: 14px; border-radius: 50%; border: 2px solid #fff; background: #0f8a3f; box-shadow: 0 0 2px #10162b99; }
+.stop i.no { background: var(--bad); } .stop i.from { background: var(--ink); }
+.stop.sign i { position: absolute; top: -17px; }
+.price-tag .leaflet-popup-content { margin: 10px 14px 7px; width: auto !important; }
+.price-tag .leaflet-popup-content > div { display: flex; align-items: center; gap: 14px; white-space: nowrap; font-size: 19px; font-weight: 900; }
+.price-tag .leaflet-popup-content strong { font-size: 1em; }
+.price-tag .leaflet-popup-content > div > span { display: flex; align-items: center; gap: 6px; }
+.price-tag .coin { margin-top: -3px; }
+
+/* Traps are towers, standing on the exact middle of their circles. */
+.pin.trap { width: 72px; height: 78px; color: var(--ink); filter: drop-shadow(0 0 1.5px #fff) drop-shadow(0 0 1.5px #fff); transform-origin: 50% 93%; }
+.far .pin.trap { transform: scale(0.6); }
+.tower { display: block; }
+
+/* The departure board. */
+.board { position: absolute; inset: 0; z-index: 5; background: #10162bb8; padding: 12px; overflow: auto; }
+.board-box { max-width: 460px; margin: 0 auto; background: #000; color: #fff; border: 4px solid #5b6272; border-radius: 8px; padding: 16px 14px 14px; }
+.board-top { display: flex; align-items: center; gap: 14px; font-weight: 800; }
+.board-top strong { display: block; font-size: 30px; font-weight: 900; line-height: 1; }
+.board-sign { width: 68px; height: 68px; border-radius: 8px; display: grid; place-items: center; flex: none; background: var(--curse); }
+.board-sign.trap { background: var(--gold); color: var(--ink); }
+.board-rows { list-style: none; margin: 14px 0; padding: 10px 0; border: solid #3b4150; border-width: 2px 0; font: 900 24px/1.35 Doto, monospace; }
+.board-rows li { display: flex; justify-content: space-between; gap: 10px; }
+.board-rows .good { color: #7be08a; } .board-rows .bad { color: #ff7d70; } .board-rows .some { color: #ffb521; }
+.board-rows[hidden] { display: none; }
+.board-rows[hidden] + p { margin-top: 14px; }
+.board p { margin: 0 0 14px; font-size: 17px; }
+
+/* A card you've just been dealt, or one that needs you to choose something. */
+.pop:has(#hand:not([hidden]) .big) { bottom: auto; top: 12px; left: 24px; right: 24px; margin: 0 auto; box-shadow: 0 0 0 100vmax #10162b99; border-color: #fff; border-radius: 10px; }
+/* Messages move to the bottom, so neither the board nor a new card is covered or jumps. */
+.map-area:has(.board:not([hidden])) .banner, .map-area:has(#hand:not([hidden]) .big) .banner { top: auto; bottom: 12px; }
+.card.big { justify-items: center; text-align: center; padding: 10px 0 4px; gap: 8px; }
+.card.big strong { font-size: 32px; }
+.card.big .wide { width: 100%; }
+.card-row { display: flex; gap: 8px; width: 100%; }
+.card-row > * { flex: 1; }
+.card-row:empty, .note:empty { display: none; }
+.pick-label { font-weight: 800; }
+.picks { display: grid; gap: 8px; width: 100%; }
+.picks.cards { grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+.card .picks button { margin: 0; padding: 4px 8px 0; border: 2px solid var(--line); }
+.card .picks.cards button { padding: 0; min-height: 116px; overflow: hidden; border-radius: 8px; display: flex; flex-direction: column; font-size: 15px; line-height: 1.05; background: #fff; }
+.card .picks button[aria-pressed='true'] { border: 4px solid var(--ink); }
+
+/* What shows instead of a hidden map. */
+.dark { display: grid; justify-items: center; gap: 18px; }
+.guide { background: #fff; color: var(--ink); border-radius: 8px; padding: 20px 18px 16px; display: grid; justify-items: center; font-size: 18px; line-height: 1.2; }
+.guide strong { font-size: 34px; font-weight: 900; line-height: 1.05; margin-top: 6px; }
+.guide svg { margin: 14px 0 10px; }
+.guide b { font-size: 34px; font-weight: 900; line-height: 1; }
+.guide small { font-size: 14px; font-weight: 700; color: var(--muted); margin-top: 8px; }
+.map-cover:has(.guide) { padding: 60px 78px 90px 16px; }
 #entries .state { min-width: 4.5em; }
 #entries button { min-height: 40px; padding: 2px 10px 0; font-size: 0.85rem; }
 #entries .undone .who, #entries .undone .state { text-decoration: line-through; color: var(--muted); }
@@ -284,11 +337,6 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--soft); p
 .leaflet-container .leaflet-control-attribution { font-size: 10px; }
 @media (pointer: coarse) { .leaflet-control-zoom { display: none; } }
 
-/* Zoomed out, prices would cover each other, so they shrink to dots. */
-.far .price b { width: 11px; height: 11px; padding: 0; font-size: 0; border: 2px solid #fff; background: var(--ok); box-shadow: 0 0 2px #0006; }
-.far .price.no b { background: var(--bad); }
-.far .price.from b { background: var(--ink); }
-.far .price { margin-right: -8px; }
 
 .challenge h2 { margin-top: 4px; }
 .challenge p { margin: 6px 0; }
@@ -315,6 +363,10 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--soft); p
 .card .note:empty { display: none; }
 .map-cover:has(.blank-map) { padding: 0; }
 #map.turned { transform: rotate(180deg); }
+/* The map turns over, but what's written on it stays readable. */
+.turned .pin { transform: rotate(180deg); transform-origin: 50% 18px; }
+.turned .pin.trap { transform-origin: 50% 72px; }
+.turned .stop, .turned .leaflet-popup-content-wrapper, .turned .leaflet-control-attribution { transform: rotate(180deg); }
 .pin.area span { display: none; }
 .pin.trap { cursor: pointer; pointer-events: auto; }
 
@@ -333,3 +385,6 @@ button:not(.armed) > .sure, button.armed > :not(.sure) { display: none !importan
 .when { position: absolute; left: 50%; top: 36px; transform: translateX(-50%); background: var(--ink); color: #fff; border-radius: 5px; padding: 6px 7px 3px !important; font-size: 16px; font-weight: 900; line-height: 1; }
 .tile-card { position: relative; }
 .when:empty { display: none; }
+
+.pin.trap.ghost { opacity: 0.8; pointer-events: none; }
+#about .danger { background: var(--bad); border-color: var(--bad); color: #fff; font-weight: 900; font-size: 1.1rem; }

@@ -22,6 +22,8 @@ const goTo = async (p: typeof r, lat: number, lng: number) => {
   await p.evaluate(([a, b]) => (window as unknown as { walkTo(a: number, b: number): void }).walkTo(a, b), [lat, lng] as const);
   await p.waitForTimeout(700);
 };
+/** Clears the departure board, however many notices are waiting. */
+const gotIt = async (p: typeof r) => { while (await p.isVisible('#board button')) await p.click('#board button'); };
 const shot = async (p: typeof r, name: string) => { if (shots) await p.screenshot({ path: `${shots}/${name}.png` }); };
 await r.selectOption('#length', 'practice');
 await r.click('#start');
@@ -48,7 +50,7 @@ const play = async (title: string, label?: string) => {
   // The runner may have been dealt the same card already.
   await r.waitForTimeout(400);
   const before = await count();
-  const button = cardBox(title).locator('button');
+  const button = cardBox(title).locator('button.act');
   if (label) await button.filter({ hasText: label }).waitFor();
   await button.click();
   await button.click();
@@ -93,7 +95,7 @@ if (await play('Odd buses')) {
   if (even) {
     await r.selectOption('#give', even.id);
     await cardBox('Even buses').waitFor();
-    check((await cardBox('Even buses').innerText()).includes('once Odd buses ends') && !(await cardBox('Even buses').locator('button').count()), 'odd and even buses cannot be played together');
+    check((await cardBox('Even buses').innerText()).includes('once Odd buses ends') && !(await cardBox('Even buses').locator('button.act').count()), 'odd and even buses cannot be played together');
   }
 }
 if (await play('U-turn')) await has(d, 'working', 'further away from the runner');
@@ -115,10 +117,10 @@ await shot(r, 'working');
 
 // ---------- Traps ----------
 const station = (name: string) => network.stations.find((s) => s[0].startsWith(name))!;
-const trapPins = (p: typeof r) => p.locator('.pin.trap').allInnerTexts();
+const trapPins = (p: typeof r) => p.locator('.pin.trap:not(.ghost)').allInnerTexts();
 const look = (lat: number, lng: number) => r.evaluate(([a, b]) => (window as unknown as { gameMap: { setView(c: [number, number], z: number): void } }).gameMap.setView([a, b], 17), [lat, lng] as const);
 const tapMiddle = async () => { const box = (await r.locator('#map').boundingBox())!; await r.mouse.click(box.x + box.width / 2, box.y + box.height / 2); };
-const isPin = (title: string) => r.waitForFunction((t) => [...document.querySelectorAll('.pin.trap')].some((e) => e.textContent === t), title);
+const isPin = (title: string) => r.waitForFunction((t) => [...document.querySelectorAll('.pin.trap:not(.ghost)')].some((e) => e.textContent === t), title);
 /** Puts a trap somewhere the runner isn't. */
 const trapAt = async (title: string, lat: number, lng: number, question: string) => {
   const id = options.find((o) => o.name === title)?.id;
@@ -165,18 +167,20 @@ if (options.some((o) => o.name === 'Slippery')) {
 }
 const [holborn, holLat, holLng] = station('Holborn');
 await goTo(r, 51.5120, -0.1240);
-if (await trapAt('Pickpocket', 51.5145, -0.1220, 'Place trap here?')) {
+if (await trapAt('Pickpocket', 51.5145, -0.1220, 'here?')) {
   await tools(r, false);
   await r.locator('.pin.trap', { hasText: 'Pickpocket' }).click();
-  await r.waitForSelector('.leaflet-popup-content');
-  const words = await r.innerText('.leaflet-popup-content');
+  await r.waitForSelector('#about strong');
+  const words = await r.innerText('#pop');
   check(words.includes('You gain 600 coins') && words.includes('within 100 m'), 'tapping the pin says what the trap does and how close is too close');
   await r.waitForTimeout(900);
   await shot(r, 'trap-pin');
   await tools(r);
+  await gotIt(c); await gotIt(d);
   await goTo(d, 51.5145, -0.1224);
-  await has(d, 'banner', 'You set off a trap', 20_000);
-  await has(r, 'banner', 'Your trap near .* went off');
+  await has(d, 'board', 'You set off a trap', 20_000);
+  await has(c, 'board', 'Dev set off a trap');
+  await has(r, 'pop', 'Your trap went off');
   check(true, 'a trap set anywhere goes off, and both sides are told');
   await has(d, 'working', 'Pickpocket');
   await c.waitForSelector('.pin.trap.sprung');
@@ -185,7 +189,7 @@ if (await trapAt('Pickpocket', 51.5145, -0.1220, 'Place trap here?')) {
   check(true, 'pickpocket pays the runner');
 }
 await goTo(d, 51.5150, -0.1300);
-if (await trapAt('Slippery', 51.5150, -0.1300, 'Place trap here?')) {
+if (await trapAt('Slippery', 51.5150, -0.1300, 'here?')) {
   await r.waitForTimeout(12_000);
   check(!(await trapPins(d)).includes('Slippery'), 'a trap placed on top of a chaser ignores them');
   await goTo(d, 51.5190, -0.1300);
@@ -194,18 +198,19 @@ if (await trapAt('Slippery', 51.5150, -0.1300, 'Place trap here?')) {
   await d.waitForFunction(() => [...document.querySelectorAll('.pin.trap')].some((e) => e.textContent === 'Slippery'), null, { timeout: 15_000 });
   check(true, 'until they leave for a while and come back');
 }
-if (await trapAt('Rail replacement', holLat, holLng, `Place trap at ${holborn}?`)) {
+if (await trapAt('Rail replacement', holLat, holLng, `at ${holborn}?`)) {
   await goTo(d, holLat, holLng);
   await has(d, 'working', 'No trains until', 25_000);
   check(true, 'a station trap goes off at its station');
   await shot(d, 'trap-chaser');
+  await gotIt(d);
   await d.locator('#working li', { hasText: 'Rail replacement' }).locator('button').click();
   const b = d.locator('#about button');
   await b.click(); await b.click();
   await d.waitForFunction(() => !document.getElementById('working')!.innerText.includes('Rail replacement') && ![...document.querySelectorAll('.pin.trap')].some((e) => e.textContent === 'Rail replacement'));
   check((await c.innerText('#working')).includes('Rail replacement'), 'each chaser clears it for themselves');
 }
-if (await trapAt('Upside down', 51.5180, -0.1240, 'Place trap here?')) {
+if (await trapAt('Upside down', 51.5180, -0.1240, 'here?')) {
   await goTo(d, 51.5180, -0.1240);
   await d.waitForSelector('#map.turned', { timeout: 20_000 });
   await c.waitForSelector('#map.turned');
@@ -219,7 +224,7 @@ check(has21 >= 20, `all ${has21} cards can be taken in practice`);
 // ---------- A game for the newer cards ----------
 const hand = () => r.locator('#tiles .tile-card').evaluateAll((all) => all.map((e) => e.querySelector(':scope > span')!.textContent!));
 const again = async () => {
-  for (const p of [r, c, d]) { if (await p.isVisible('#pop-close')) await p.click('#pop-close'); await p.click('#menu'); await p.click('#cancel'); await p.click('#cancel'); }
+  for (const p of [r, c, d]) { await gotIt(p); if (await p.isVisible('#pop-close')) await p.click('#pop-close'); await p.click('#menu'); await p.click('#cancel'); await p.click('#cancel'); }
   for (const p of [r, c, d]) { await p.waitForSelector('#again', { timeout: 9000 }); await p.click('#again'); }
   for (const p of [r, c, d]) { await tools(p); await p.selectOption('#speed', { label: 'Jump' }); }
   await r.selectOption('#length', 'practice');
@@ -236,7 +241,7 @@ await goTo(d, 51.5200, -0.1300);
 await goTo(c, 51.5200, -0.1300);
 await goTo(r, 51.5145, -0.1240);
 await r.waitForTimeout(8000);
-if (await trapAt('Vampire', 51.5120, -0.1300, 'Place trap here?')) {
+if (await trapAt('Vampire', 51.5120, -0.1300, 'here?')) {
   const before = await coins();
   await goTo(d, 51.5120, -0.1303);
   await spring('Vampire');
@@ -245,13 +250,13 @@ if (await trapAt('Vampire', 51.5120, -0.1300, 'Place trap here?')) {
   await shot(d, 'vampire');
 }
 await goTo(d, 51.5200, -0.1300);
-if (await trapAt('Detonator', 51.5160, -0.1300, 'Place trap here?')) {
+if (await trapAt('Detonator', 51.5160, -0.1300, 'here?')) {
   const fire = async () => {
     await tools(r, false);
     await look(51.5160, -0.1300);
     await r.waitForTimeout(400);
     await r.locator('.pin.trap:not(.sprung)', { hasText: 'Detonator' }).click();
-    const b = r.locator('.leaflet-popup-content button');
+    const b = r.locator('#about button.danger');
     await b.click(); await b.click();
     await tools(r);
   };
@@ -263,7 +268,7 @@ if (await trapAt('Detonator', 51.5160, -0.1300, 'Place trap here?')) {
   await r.waitForFunction(() => [...document.querySelectorAll('.pin')].some((p) => p.textContent === 'Dev'), null, { timeout: 8000 });
   check(true, 'setting it off with a chaser inside blinds them and shows them to the runner');
   await goTo(d, 51.5250, -0.1300);
-  if (await trapAt('Detonator', 51.5160, -0.1300, 'Place trap here?')) {
+  if (await trapAt('Detonator', 51.5160, -0.1300, 'here?')) {
     await r.waitForTimeout(6000);
     await fire();
     await has(r, 'banner', 'nobody was inside', 30_000);
@@ -276,8 +281,8 @@ if (options.some((o) => o.name === 'Duplicate')) {
   await cardBox('Spyglass').waitFor();
   await r.selectOption('#give', options.find((o) => o.name === 'Duplicate')!.id);
   await cardBox('Duplicate').waitFor();
-  await cardBox('Duplicate').locator('select').selectOption({ label: 'Spyglass' });
-  const b = cardBox('Duplicate').locator('button');
+  await cardBox('Duplicate').locator('.picks button', { hasText: 'Spyglass' }).first().click();
+  const b = cardBox('Duplicate').locator('button.act');
   await b.click(); await b.click();
   await r.waitForFunction(() => [...document.querySelectorAll('#tiles .tile-card > span')].filter((e) => e.textContent === 'Spyglass').length >= 2);
   check(!(await hand()).includes('Duplicate'), 'duplicate turns into a copy');
@@ -286,8 +291,8 @@ if (await play('Spyglass') && options.some((o) => o.name === 'Swap')) {
   await r.selectOption('#give', options.find((o) => o.name === 'Swap')!.id);
   await cardBox('Swap').waitFor();
   const before = (await hand()).length;
-  const b = cardBox('Swap').locator('button');
-  await cardBox('Swap').locator('select').selectOption({ label: 'Spyglass' });
+  const b = cardBox('Swap').locator('button.act');
+  await cardBox('Swap').locator('.picks button', { hasText: 'Spyglass' }).first().click();
   await b.click(); await b.click();
   await r.waitForFunction(() => ![...document.querySelectorAll('#tiles .tile-card > span')].some((e) => e.textContent === 'Swap'));
   await r.waitForTimeout(600);
@@ -365,7 +370,7 @@ if (await play('Echo')) {
   check(!(await pins(c)).includes('Rae'), 'echo shows nothing until there is something three minutes old');
 }
 if (await play('Detour')) {
-  await has(c, 'map-cover', /Walk to .* m (north|south|east|west)/);
+  await has(c, 'map-cover', /walk to[^]* m\s+(north|south|east|west)/);
   await shot(c, 'detour');
   await tools(c);
   await c.selectOption('#speed', { label: 'Jump' });

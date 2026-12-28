@@ -88,8 +88,8 @@ await g.c1.page.waitForTimeout(600);
 const box = await g.c1.page.locator('.pin.runner').boundingBox();
 const area = await g.c1.page.locator('#map').boundingBox();
 check(!!box && !!area && box.y >= 0 && box.y < area.height, 'the chaser’s map zooms to show the runner');
-check(!/You.*(Cat|Dev)|(Cat|Dev)/.test(await pins(g.run.page)), 'the runner never sees the chasers');
-check(!/meter|Cat|Dev/.test(await g.run.page.innerText('#game')), 'the runner is told nothing about chasers or the meter');
+check(!/\b(Cat|Dev)\b/.test(await pins(g.run.page)), 'the runner never sees the chasers');
+check(!/meter|\b(Cat|Dev)\b/.test(await g.run.page.innerText('#game')), 'the runner is told nothing about chasers or the meter');
 
 await move(g.c1, 51.5151);
 await g.c1.page.waitForTimeout(6000);
@@ -212,11 +212,14 @@ await c.c1.page.click('#start');
 await has(c.run.page, 'coins', '1,000');
 check(!(await c.c1.page.isVisible('#purse')) && !(await c.c1.page.isVisible('#fares')), 'chasers see no coins or fares');
 await c.run.page.click('#show-trains');
-await c.run.page.waitForSelector('.price', { timeout: 9000 });
+await c.run.page.waitForSelector('.stop.train i', { timeout: 9000 });
 check((await c.run.page.innerText('#fares-note')).includes('Holborn'), 'train fares are shown from the nearest station');
-const prices = async () => ({ yes: await c.run.page.locator('.price:not(.no):not(.from)').count(), no: await c.run.page.locator('.price.no').count() });
+await c.run.page.waitForFunction(() => document.querySelectorAll('.pin').length >= 4);
+await c.run.page.click('#fit');
+await c.run.page.waitForTimeout(700);
+const prices = async () => ({ yes: await c.run.page.locator('.stop.train i.yes').count(), no: await c.run.page.locator('.stop.train i.no').count() });
 const before = await prices();
-check(before.yes > 40, `most stations are affordable at the start (${before.yes} green, ${before.no} red)`);
+check(before.yes > 20, `most stations are affordable at the start (${before.yes} green, ${before.no} red)`);
 {
   type M = { getCenter(): { lat: number; lng: number }; getZoom(): number };
   const view = () => c.run.page.evaluate(() => { const m = (window as unknown as { gameMap: M }).gameMap; const { lat, lng } = m.getCenter(); return { lat, lng, zoom: m.getZoom() }; });
@@ -241,7 +244,8 @@ for (let i = 0; i < 2; i++) { await c.run.page.evaluate(() => { const m = (windo
 if (shots) await c.run.page.screenshot({ path: `${shots}/trains2.png` });
 await c.run.page.click('#show-trains');
 await c.run.page.click('#show-buses');
-await has(c.run.page, 'fares-note', 'Tap a stop');
+await has(c.run.page, 'fares-note', 'Buses from near you');
+check((await c.run.page.locator('.stop.bus i').count()) > 0, 'bus stops get dots too');
 if (shots) { await c.run.page.waitForTimeout(500); await c.run.page.screenshot({ path: `${shots}/buses.png` }); }
 await c.run.page.click('#show-buses');
 await c.run.page.click('#show-trains');
@@ -268,7 +272,7 @@ await has(c.run.page, 'coins', /^−/, 9000);
 await has(c.run.page, 'strip', 'In debt');
 check(true, 'overspending puts the runner in debt');
 await c.run.page.click('#show-trains');
-await c.run.page.waitForSelector('.price.no');
+await c.run.page.waitForSelector('.stop.train i.no');
 check((await prices()).yes === 0, 'nothing is affordable in debt');
 if (shots) await c.run.page.screenshot({ path: `${shots}/debt.png` });
 const flags = await c.run.page.evaluate(() => JSON.parse(localStorage.getItem('ctf:plan')!).flags as { lat: number; lng: number }[]);

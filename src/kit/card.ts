@@ -70,14 +70,29 @@ type Words<Data> = string | ((card: Active<Data>) => string);
 type Hides = ('map' | 'meter')[];
 
 /** A couple of words each, such as "No" and "trains". `no` means it's banned outright. */
-export interface Limit { big: string; small: string; no?: boolean }
+export interface Limit<Data = unknown> {
+  big: string;
+  small: string;
+  no?: boolean;
+  /** How the departure board puts it, if not `big`. */
+  board?: string;
+  /** Which stations can still be used. The rest get a cross on the map. */
+  stations?: (name: string, card: Active<Data>) => boolean;
+  /** Which bus routes can still be used. Stops with none of them get a cross. */
+  routes?: (route: string) => boolean;
+}
 /** What a card does to the chasers' transport. `both` is for a rule about whichever they take next. */
-export interface Travel { trains?: Limit; buses?: Limit; both?: Limit }
+export interface Travel<Data = unknown> { trains?: Limit<Data>; buses?: Limit<Data>; both?: Limit<Data> }
+
+/** Something the runner can pick. `card` shows another card's picture. */
+export interface Option { label: string; value: string; card?: string }
 
 export interface CardFile<Data> {
   title: string;
   /** Its picture: SVG shapes in a 40 by 40 box. Without one it gets a plain symbol. */
   icon?: string;
+  /** Traps only: the top of its tower on the map, as SVG shapes in the top 60 of a 100 by 100 box. Without one it gets a plain ball. */
+  tower?: string;
   /** What it does, for the runner to read before playing it. */
   effect: string;
   /** How long it works for. Leave out if it happens at once, or lasts until something is done. */
@@ -95,7 +110,7 @@ export interface CardFile<Data> {
   /** Only one card with the same word here comes up in a game, and it can't be copied. */
   onePerGame?: string;
   /** Things the runner picks first, such as a station. */
-  choices?: (table: Table) => { label: string; options: { label: string; value: string }[] }[];
+  choices?: (table: Table) => { label: string; options: Option[] }[];
   /** Works out anything the card needs to remember. Return `{ say }` to refuse, and the card is kept. */
   setUp?: (table: Table) => Data | { say: string };
   /** Keeps what `setUp` returned from the chasers' phones. */
@@ -116,7 +131,9 @@ export interface CardFile<Data> {
     /** Places to mark on their map. */
     marks?: (card: Active<Data>) => Place[];
     /** Limits on their transport, shown in the bar at the bottom of their screen. */
-    travel?: Travel;
+    travel?: Travel<Data>;
+    /** Somewhere to send them while their map is hidden. It's shown with an arrow. */
+    guide?: (card: Active<Data>) => Place | null;
     /** Something each chaser must do to be free of it. */
     until?: { done: (card: Active<Data>) => boolean; button?: string };
   };

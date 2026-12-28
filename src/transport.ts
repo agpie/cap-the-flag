@@ -74,6 +74,10 @@ export class Network {
     const i = this.stations.findIndex((s) => s.name === station);
     return i < 0 ? [] : [...this.linesOf[i]].sort();
   }
+  /** The bus routes that call at a stop. */
+  routesOf(stop: number): string[] { return [...new Set((this.routesAt.get(stop) ?? []).map((r) => this.data.buses[r.bus].route))]; }
+  /** Whether trains go anywhere from a station. */
+  hasTrains(station: number): boolean { return this.links[station].length > 0; }
   busStop(bus: number, at: number): LatLng & { name: string } { return this.stops[this.data.buses[bus].stops[at]]; }
 
   /** The cheapest fare from one station to every other. `top` charges the highest rate on every line. */

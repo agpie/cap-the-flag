@@ -24,6 +24,7 @@ export default card({
   lastsMs: 25 * MINUTE,
   chasers: {
     hides: ['map'],
+    guide: target,
     told(run) {
       const to = target(run);
       if (!to || !run.me) return "You'll get your map back after a detour. Waiting for GPS…";

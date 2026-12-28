@@ -66,11 +66,14 @@ export class CardPanel {
   /** Every card this phone has already seen, so new ones can open by themselves. */
   private known: Set<string> | null = null;
   open: string | null = null;
+  /** Set while the open card is one that has just arrived. */
+  private fresh = '';
   constructor(private tiles: HTMLElement, private box: HTMLElement, private title: HTMLElement, private host: CardHost) {}
 
   /** Opens a card, or closes whatever is open. */
-  show(key: string | null) {
+  show(key: string | null, fresh = false) {
     this.open = key;
+    this.fresh = fresh && key ? key : '';
     this.host.opened(key);
   }
 
@@ -81,7 +84,7 @@ export class CardPanel {
     const cant = hand.length >= room || h.coins < RULES.cardPrice;
     const fresh = this.known && hand.filter((c) => !this.known!.has(c.key)).at(-1);
     this.known = new Set([...(this.known ?? []), ...hand.map((c) => c.key)]);
-    if (fresh) this.show(fresh.key);
+    if (fresh) this.show(fresh.key, true);
     if (this.open && !hand.some((c) => c.key === this.open)) this.show(null);
     const words = `Cards: ${hand.length} of ${room}`;
     if (this.title.textContent !== words) this.title.textContent = words;
@@ -98,7 +101,7 @@ export class CardPanel {
     for (const el of this.tiles.querySelectorAll('.when')) if (el.textContent !== h.headLeft) el.textContent = h.headLeft;
 
     const c = hand.find((x) => x.key === this.open);
-    const boxKey = JSON.stringify([this.open, c && why.get(c.key), h.placing]);
+    const boxKey = JSON.stringify([this.open, this.fresh, c && why.get(c.key), h.placing]);
     if (boxKey === this.boxed) return;
     this.boxed = boxKey;
     this.box.replaceChildren(...(c ? [this.cardBox(c, h, set)] : []));
@@ -141,31 +144,53 @@ export class CardPanel {
 
   private cardBox(c: Held, h: Hand, set: Held[]) {
     const { file } = CARDS.get(c.id)!;
-    const box = make('div', '', `card ${c.deck}`);
+    const isNew = this.fresh === c.key;
+    const reason = this.blocked(c, h, set);
+    const choices = reason ? [] : safely(c.id, [], () => file.choices?.(this.host.table([], c)) ?? []);
+    const big = isNew || choices.length > 0;
+    const box = make('div', '', `card ${c.deck}${big ? ' big' : ''}`);
+    if (big) box.append(drawing(file.icon ?? ICONS.card, isNew && !choices.length ? 96 : 64));
     box.append(make('strong', file.title), make('p', file.effect));
     if (file.trap) box.append(make('p', trapKind(file.trap), 'small'));
-    const reason = this.blocked(c, h, set);
-    if (reason) { box.append(make('p', reason, 'small')); return box; }
-    const picks = safely(c.id, [], () => file.choices?.(this.host.table([], c)) ?? []).map(({ label, options }) => {
-      const wrap = make('label', `${label} `);
-      const select = make('select') as HTMLSelectElement;
-      options.forEach((o) => select.add(new Option(o.label, o.value)));
-      wrap.append(select);
-      box.append(wrap);
-      return select;
+    const row = make('div', '', 'card-row');
+    const shut = make('button', isNew ? 'Keep it' : 'Cancel', isNew ? 'main' : '') as HTMLButtonElement;
+    shut.type = 'button';
+    shut.addEventListener('click', () => this.show(null));
+    if (big) row.append(shut);
+    if (reason) { box.append(make('p', reason, 'small'), row); return box; }
+    const picks = choices.map(({ label, options }) => {
+      const pick = { value: options[0]?.value ?? '' };
+      const wrap = make('div', '', `picks${options.some((o) => o.card) ? ' cards' : ''}`);
+      wrap.setAttribute('role', 'group');
+      wrap.setAttribute('aria-label', label);
+      const buttons = options.map((o) => {
+        const b = make('button', '', o.card ? `tile-card ${CARDS.get(o.card)?.deck}` : '') as HTMLButtonElement;
+        b.type = 'button';
+        if (o.card) b.append(drawing(CARDS.get(o.card)?.file.icon ?? ICONS.card, 40));
+        b.append(make('span', o.label));
+        b.addEventListener('click', () => { pick.value = o.value; mark(); });
+        return b;
+      });
+      const mark = () => buttons.forEach((b, i) => b.setAttribute('aria-pressed', String(options[i].value === pick.value)));
+      mark();
+      wrap.append(...buttons);
+      box.append(make('p', options.length ? `${label}:` : 'Nothing to choose from yet.', 'pick-label'), wrap);
+      return pick;
     });
     const note = make('p', '', 'small note');
     if (c.deck === 'trap') {
       const on = h.placing === c.key;
-      const b = make('button', on ? 'Cancel placing' : 'Place on the map', on ? 'wide' : 'main wide') as HTMLButtonElement;
+      const b = make('button', on ? 'Cancel placing' : 'Place on the map', `act wide${on || isNew ? '' : ' main'}`) as HTMLButtonElement;
       b.type = 'button';
       b.addEventListener('click', () => { this.show(null); this.host.place(on ? null : c); });
-      box.append(b);
+      row.append(b);
+      box.append(row);
       return box;
     }
-    box.append(note, twice('Play', 'Tap again to play it', () => {
+    row.append(twice(isNew ? 'Play now' : 'Play', 'Tap again to play it', () => {
       note.textContent = this.host.use(c, picks.map((p) => p.value)) ?? '';
-    }, 'main wide'));
+    }, `act wide${isNew ? '' : ' main'}`));
+    box.append(note, row);
     return box;
   }
 }
