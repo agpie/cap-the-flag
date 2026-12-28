@@ -78,6 +78,8 @@ export interface Screen {
 export interface Marks {
   place(place: Place, radiusM?: number): void;
   circle(centre: LatLng, radiusM: number): void;
+  /** Draws nothing, but moves the map to show this much around a spot when the challenge first draws on it. */
+  view(centre: LatLng, radiusM: number): void;
 }
 
 export type Hide = 'map' | 'me' | 'clock';

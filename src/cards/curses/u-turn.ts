@@ -8,7 +8,6 @@ export default card({
   chasers: {
     told: 'Your next bus or train must take you further away from the runner than where you got on.',
     until: {
-      button: "We've done it",
       done({ rides, runnerAt, now }) {
         const runner = runnerAt(now);
         return !!runner && rides.some((r) => distanceM(r.to, runner) > distanceM(r.from, runner));

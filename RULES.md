@@ -157,7 +157,7 @@ When the runner asks for a challenge, the app starts one at random straight away
 | Blank map | Place three famous landmarks on a map with no names in 10 minutes, with an average error under 500 m | 400 |
 | Call your shot | Predict how long a walk of at least 400 m will take, then arrive within 10 seconds of your guess with no clock | 250 |
 | Next move | See how far away the nearest chaser is, then predict how far they’ll be in 5 minutes, within 100 m or 10%. Decide within 5 minutes | 400 |
-| No man’s land | See the map for 10 seconds, then get at least 300 m from every station and 250 m from where you started in 15 minutes, with no map | 650 |
+| No man’s land | Study an ordinary map for 10 seconds, then get at least 300 m from every station and 250 m from where you started in 15 minutes, with no map | 650 |
 | Warmer, colder | Get within 25 m of a hidden point 200 to 400 m away in 8 minutes, seeing only the distance | 350 |
 | Perfect loop | Walk a loop of about 500 m and finish within 40 m of your start, with no distance shown. Anything the GPS measures from 400 to 750 m counts | 500 |
 | Minefield | Cross 300 to 500 m in 15 minutes without stepping on a hidden mine, seeing only how many are nearby | 450 |
@@ -200,7 +200,7 @@ Curses affect every chaser. They can be played back to back or at the same time.
 | Blur | The runner’s dot becomes a circle 800 m wide for 10 minutes. The runner can be anywhere inside it, and it only moves every 2 minutes |
 | Echo | The runner’s location shows 3 minutes late for 8 minutes |
 | Detour | They must walk to a point 500 m away to get the map back, or wait 25 minutes |
-| U-turn | Their next bus or train must take them further from the runner than where they got on. It ends after 25 minutes if they don’t take one |
+| U-turn | Their next bus or train must take them further from the runner than where they got on. The app notices when they’ve done it, and it ends after 25 minutes either way |
 | Odd buses | No trains, and only odd-numbered buses, for 45 minutes |
 | Even buses | No trains, and only even-numbered buses, for 45 minutes |
 | Local lines | Only train lines that go through the station nearest to them when it’s played, for 30 minutes. Buses are fine |

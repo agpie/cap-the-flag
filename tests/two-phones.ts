@@ -216,6 +216,23 @@ check((await c.run.page.innerText('#fares-note')).includes('Holborn'), 'train fa
 const prices = async () => ({ yes: await c.run.page.locator('.price:not(.no):not(.from)').count(), no: await c.run.page.locator('.price.no').count() });
 const before = await prices();
 check(before.yes > 40, `most stations are affordable at the start (${before.yes} green, ${before.no} red)`);
+{
+  type M = { getCenter(): { lat: number; lng: number }; getZoom(): number };
+  const view = () => c.run.page.evaluate(() => { const m = (window as unknown as { gameMap: M }).gameMap; const { lat, lng } = m.getCenter(); return { lat, lng, zoom: m.getZoom() }; });
+  const b = (await c.run.page.locator('#map').boundingBox())!;
+  for (let i = 0; i < 9; i++) {
+    await c.run.page.mouse.move(b.x + 20, b.y + b.height / 2);
+    await c.run.page.mouse.down();
+    await c.run.page.mouse.move(b.x + b.width - 20, b.y + b.height / 2 + 10, { steps: 6 });
+    await c.run.page.mouse.up();
+    await c.run.page.waitForTimeout(500);
+  }
+  const west = await view();
+  check(west.lng > -0.24 && west.lng < -0.12, `dragging far west glides back to the play zone (${west.lng.toFixed(3)})`);
+  for (let i = 0; i < 9; i++) { await c.run.page.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await c.run.page.mouse.wheel(0, 900); await c.run.page.waitForTimeout(350); }
+  const out = await view();
+  check(out.zoom >= 10 && Math.abs(out.lng + 0.125) < 0.06, `zooming right out stops at the play zone (zoom ${out.zoom})`);
+}
 await c.run.page.click('#fit');
 await c.run.page.waitForTimeout(700);
 await c.run.page.click('#bigger');

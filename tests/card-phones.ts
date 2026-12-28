@@ -344,7 +344,7 @@ if (await play('Blur')) {
   const where = (p: typeof r) => p.evaluate(() => { let at = ''; (window as unknown as { gameMap: { eachLayer(f: (l: { getRadius?: () => number; getLatLng?: () => { lat: number; lng: number } }) => void): void } }).gameMap.eachLayer((l) => { if (l.getRadius?.() === 400) { const { lat, lng } = l.getLatLng!(); at = `${lat.toFixed(5)},${lng.toFixed(5)}`; } }); return at; });
   const first = await where(c);
   check(!!first && first === await where(d), 'both chasers see the same blur circle');
-  check((await pins(c)).includes('Somewhere in here'), 'and it does not look as if the runner is in the middle');
+  check((await c.innerText('.pin.area b')) === '?', 'and a question mark in the middle, not the runner\'s dot');
   await shot(c, 'blur');
   await goTo(r, 51.5155, -0.1240);
   await c.waitForTimeout(3000);

@@ -14,7 +14,7 @@ const memorising = ({ state, now }: Run<State>) => state.shownAt !== null && now
 
 export default challenge<State>({
   title: "No man's land",
-  rules: `Get to a spot at least ${CLEAR_M} m from every station, and at least ${AWAY_M} m from where you are now. You can study a map of the no-go circles for ${MEMORISE_MS / SECOND} seconds, and then it's gone. The app will notice when you make it.`,
+  rules: `Get to a spot at least ${CLEAR_M} m from every station, and at least ${AWAY_M} m from where you are now. You can study the map for ${MEMORISE_MS / SECOND} seconds, and then it's gone. The app will notice when you make it.`,
   reward: 650,
   limitMs: 15 * MINUTE,
   hides: (run) => (memorising(run) ? [] : ['map']),
@@ -39,12 +39,12 @@ export default challenge<State>({
       const left = Math.ceil((run.state.shownAt! + MEMORISE_MS - run.now) / SECOND);
       return left > 0 ? `Memorise it! ${left}` : 'Find your way out';
     });
-    screen.text(() => (memorising(run) ? 'Get outside every circle.' : `Stay clear of stations. You'll hear a sound when you're ${CLEAR_M} m from all of them.`));
+    screen.text(() => (memorising(run) ? 'Find somewhere far from any station.' : `Stay clear of stations. You'll hear a sound when you're ${CLEAR_M} m from all of them.`));
   },
   map(marks, run) {
     if (!memorising(run)) return;
-    marks.circle(run.state.start, AWAY_M);
-    for (const s of run.world.stations) if (distanceM(s, run.state.start) < REACH_M + 2 * CLEAR_M) marks.circle(s, CLEAR_M);
+    // Just the ordinary map. Working out where is safe is the challenge.
+    marks.view(run.state.start, REACH_M);
   },
 
   story: (_, won) => (won ? 'Not a station in sight.' : ''),

@@ -199,8 +199,8 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--soft); p
 .map-cover { padding: 20px; text-align: center; font-weight: 600; }
 .map-cover:has(.blank-map) { padding: 0; }
 #map.turned { transform: rotate(180deg); }
-.pin.area b { display: none; }
-.pin.area span { max-width: none; }
+.pin.area b { display: grid; margin-top: -4px; place-items: center; width: 30px; height: 30px; border-radius: 6px; color: #fff; font-size: 20px; line-height: 1; }
+.pin.area span { display: none; }
 .pin.closed b { background: var(--bad); border-radius: 5px; }
 .buy button { white-space: pre-line; line-height: 1.25; }
 #caught { margin: 14px 0; }
