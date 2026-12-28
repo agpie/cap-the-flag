@@ -42,10 +42,11 @@ function fromFile(): Promise<string | null> {
 }
 
 /** Resolves to a base64 JPEG, or null if the player changed their mind. */
-export async function takePhoto(box: HTMLElement): Promise<string | null> {
+export async function takePhoto(box: HTMLElement, name: string): Promise<string | null> {
   const video = box.querySelector('video')!;
   const snap = box.querySelector<HTMLButtonElement>('[data-snap]')!;
   const back = box.querySelector<HTMLButtonElement>('[data-back]')!;
+  box.querySelector('[data-name]')!.textContent = name;
   let stream: MediaStream;
   try {
     stream = await navigator.mediaDevices.getUserMedia({
@@ -81,7 +82,7 @@ export function pretendPhoto(label: string): string {
   c.fillRect(0, 0, 320, 240);
   c.fillStyle = '#14213d';
   c.fillRect(90, 40, 8, 170);
-  c.fillStyle = '#ff7a1a';
+  c.fillStyle = '#c2410c';
   c.fillRect(98, 44, 130, 80);
   c.fillStyle = '#14213d';
   c.font = '600 20px sans-serif';

@@ -2,6 +2,9 @@ import { distanceM, travel, type LatLng } from './geo';
 import { APP } from './settings';
 import type { Fix } from './net/room';
 
+/** What's wrong when this phone or browser won't share where it is. */
+export const BLOCKED = 'Location is blocked. Allow it for this site in your browser settings, then reload.';
+
 export function phoneName(ua = navigator.userAgent, touchPoints = navigator.maxTouchPoints): string {
   if (/iPhone|iPod/.test(ua)) return 'iPhone';
   // iPads describe themselves as Macs.
@@ -21,7 +24,7 @@ export function watchLocation(onFix: (f: Fix) => void, onProblem: (why: string) 
     (e) =>
       onProblem(
         e.code === e.PERMISSION_DENIED
-          ? 'Location is blocked. Allow it for this site in your browser settings, then reload.'
+          ? BLOCKED
           : 'Looking for a GPS signal…',
       ),
     { enableHighAccuracy: true, maximumAge: 0, timeout: 20_000 },

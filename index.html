@@ -6,31 +6,39 @@
     <meta name="theme-color" content="#10162b" />
     <meta name="robots" content="noindex" />
     <title>Cap the Flag</title>
-    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2310162b'/%3E%3Cpath d='M10 6v20' stroke='%23fff' stroke-width='3' stroke-linecap='round'/%3E%3Cpath d='M11 7h13l-4 5 4 5H11z' fill='%23ff7a1a'/%3E%3C/svg%3E" />
+    <meta name="description" content="A chase across London, on foot and by public transport." />
+    <meta property="og:title" content="Join my party on Cap the Flag" />
+    <meta property="og:description" content="A chase across London, on foot and by public transport." />
+    <meta property="og:image" content="https://agpie.github.io/cap-the-flag/preview.jpg" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/icon-180.png" />
+    <link rel="manifest" href="/site.webmanifest" />
   </head>
   <body>
+    <div id="loading" class="loading"><div class="logo"><img src="/icon.svg" alt="" /><span>Cap the<br />Flag</span></div><div class="track" role="progressbar" aria-label="Loading"><i></i></div></div>
     <main id="join" class="join">
-      <h1>Cap the Flag</h1>
-      <p class="sub">A chase across London, on foot and by public transport.</p>
+      <header class="top"><h1><div class="logo"><img src="/icon.svg" alt="" /><span>Cap the<br />Flag</span></div></h1><button id="join-how" type="button" aria-label="How to play"></button></header>
       <form id="join-form" novalidate>
         <label for="name">Your name</label>
         <input id="name" maxlength="24" autocomplete="nickname" required />
         <fieldset>
-          <legend>You are a</legend>
-          <label class="pick"><input type="radio" name="role" value="chaser" checked /><span>Chaser</span></label>
-          <label class="pick"><input type="radio" name="role" value="runner" /><span>Runner</span></label>
+          <legend class="unseen">You are a</legend>
+          <label class="pick runner"><input type="radio" name="role" value="runner" /><span>Runner</span></label>
+          <label class="pick chaser"><input type="radio" name="role" value="chaser" checked /><span>Chaser</span></label>
         </fieldset>
         <label for="code">Party code</label>
-        <input id="code" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="Leave empty to start a new party" />
+        <input id="code" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="Leave empty to start a party" />
         <p id="join-error" class="error" role="alert"></p>
-        <button class="main" type="submit">Join party</button>
+        <button id="go" class="main big" type="submit">Start a party</button>
       </form>
       <ul id="checks" class="checks"></ul>
+      <p id="check-note" class="small"></p>
+      <p class="small">Only people with your party code can see you. Leaving the party stops sharing.</p>
       <details class="debug">
         <summary>Debug menu</summary>
         <label class="toggle"><input id="practice" type="checkbox" /><span><strong>Practice mode</strong><br />Uses fake GPS in central London. Works between devices, as long as they all turn it on.</span></label>
       </details>
-      <p class="small">Your location is encrypted with the party code, so only people with the code can see it. Leaving the party stops sharing.</p>
     </main>
 
     <div id="game" class="game" hidden>
@@ -41,7 +49,7 @@
             <span id="clock-label" class="unseen"></span><strong id="clock" role="timer"></strong>
           </div>
           <button id="pips" class="pips" type="button"></button>
-          <div id="purse" class="purse" hidden><strong id="coins"></strong><i class="coin" aria-hidden="true"></i><span class="unseen">coins</span></div>
+          <button id="purse" class="purse" type="button" hidden><strong id="coins"></strong><i class="coin" aria-hidden="true"></i><span class="unseen">coins. Show what they were spent on</span></button>
         </div>
         <div class="gone" aria-hidden="true"><i id="gone"></i></div>
       </header>
@@ -81,13 +89,30 @@
           <div id="hand" class="pop-body"></div>
           <div id="about" class="pop-body" hidden></div>
         </div>
+        <div id="flags" class="pop top-pop" role="dialog" aria-labelledby="flags-title" hidden>
+          <div class="band runner"><span id="flags-title"></span><button id="flags-close" type="button" aria-label="Close"></button></div>
+          <div class="pop-body">
+            <p id="orders"></p>
+            <ul id="spots" class="spots"></ul>
+            <div id="photos" class="photos"></div>
+          </div>
+        </div>
+        <div id="got" class="pop centre" role="dialog" aria-labelledby="got-title" hidden>
+          <div class="band power-up"><span>Flag collected</span></div>
+          <img id="got-photo" alt="Your photo of the flag" />
+          <div class="pop-body"><div class="card big">
+            <div id="got-pips" class="got-pips" aria-hidden="true"></div>
+            <strong id="got-title"></strong><p id="got-words"></p>
+            <button id="got-ok" class="main wide" type="button">Keep going</button>
+          </div></div>
+        </div>
         <div id="challenge" class="pop" role="dialog" aria-label="Challenge" hidden></div>
         <div id="board" class="board" role="alertdialog" aria-label="News" hidden></div>
         <div id="banner" class="banner" role="status" hidden></div>
       </div>
 
       <section id="dock" class="dock" hidden>
-        <button id="collect" class="main wide" type="button" hidden></button>
+        <button id="collect" class="main wide" type="button" hidden>Take the flag photo</button>
         <p id="strip" class="strip" role="status" hidden><span></span><strong></strong></p>
         <p id="ask-note" class="ask-note" hidden></p>
         <div id="chase" class="chase" hidden>
@@ -107,69 +132,79 @@
       </section>
 
       <section class="panel" id="panel">
-        <div id="menu-top" class="menu-top" hidden><h2>Menu</h2><button id="menu-close" type="button" aria-label="Close menu"></button></div>
         <div id="view-lobby">
-          <div class="row">
-            <div><span class="small">Party code</span><strong id="party"></strong></div>
-            <button id="share" type="button">Invite</button>
+          <header class="top">
+            <div><span>Party code</span><strong id="party"></strong></div>
+            <button id="share" type="button" aria-label="Invite friends"></button>
+          </header>
+          <div class="body">
+            <div id="players" class="sides"></div>
+            <button id="switch" type="button" class="wide big"><span></span></button>
+            <div class="options">
+              <label><b></b><strong></strong><small>Game</small><select id="length" aria-label="Length of the game"></select></label>
+              <label><b></b><strong></strong><small>Start</small><select id="start-at" aria-label="Where to start"></select></label>
+              <label><b></b><strong></strong><small>Capture</small><select id="distance" aria-label="Capture distance"></select></label>
+            </div>
+            <p id="advice"></p>
+            <button id="start" class="main wide big" type="button">Start the game</button>
           </div>
-          <ul id="players" class="players"></ul>
-          <button id="switch" type="button" class="wide"></button>
-          <div class="options">
-            <label>Game <select id="length"></select></label>
-            <label>Start <select id="start-at"></select></label>
-            <label>Capture distance
-              <select id="distance"></select>
-            </label>
-          </div>
-          <p id="advice" class="small"></p>
-          <button id="start" class="main wide" type="button">Start game</button>
-        </div>
-
-        <div id="view-game" hidden>
-          <p id="orders"></p>
-          <div id="flags" hidden>
-            <h3 id="flags-title"></h3>
-            <ul id="spots" class="players"></ul>
-          </div>
-          <div id="photos" class="photos"></div>
-          <details id="spending" hidden>
-            <summary id="spending-title"></summary>
-            <ul id="entries" class="players"></ul>
-          </details>
-          <ul id="mates" class="players"></ul>
         </div>
 
         <div id="view-over" hidden>
-          <h2 id="result"></h2>
-          <p id="result-detail"></p>
-          <button id="again" class="main wide" type="button">Back to the lobby</button>
+          <header id="over-top" class="over-top"><span id="over-who"></span><h2 id="result"></h2><p id="result-detail"></p></header>
+          <div id="score" class="score"><p><span>Score</span><strong id="score-time"></strong></p><small id="score-how"></small></div>
+          <ol id="recap" class="recap"></ol>
+          <div class="body"><button id="again" class="main wide big" type="button">Back to the lobby</button></div>
         </div>
 
-        <button id="cancel" class="wide" type="button" hidden></button>
-        <details>
-          <summary id="health"></summary>
-          <pre id="report"></pre>
-          <div class="row actions">
-            <button id="copy" type="button">Copy report</button>
-            <button id="alert" type="button">Test alert</button>
-            <button id="leave" type="button">Leave party</button>
-          </div>
-        </details>
+        <nav id="menu-list" class="menu-list">
+          <div id="menu-top" class="menu-top" hidden><h2>Menu</h2><button id="menu-close" type="button" aria-label="Close menu"></button></div>
+          <button id="spending" type="button" hidden><span><strong>Coins and trips</strong><small id="spending-title"></small></span></button>
+          <button id="how" type="button"><span><strong>How to play</strong></span></button>
+          <button id="health" type="button"><span><strong>Phone check</strong><small></small></span></button>
+          <button id="alert" type="button"><span><strong>Send a test alert</strong></span></button>
+          <button id="cancel" type="button" class="risky" hidden><span><strong>Cancel the game</strong><small></small></span></button>
+          <button id="leave" type="button" class="risky"><span><strong>Leave the party</strong></span></button>
+        </nav>
       </section>
     </div>
 
-    <div id="camera" class="camera" hidden>
-      <video playsinline muted></video>
-      <div class="row actions">
-        <button type="button" data-back>Back</button>
-        <button type="button" class="main" data-snap>Take photo</button>
+    <section id="splash" class="splash" role="alertdialog" aria-labelledby="splash-title" hidden>
+      <strong id="splash-who"></strong>
+      <div><b id="splash-icon"></b><h2 id="splash-title"></h2><p id="splash-words"></p></div>
+      <div><p class="led"><span>Head start</span><span id="splash-clock"></span></p><button id="splash-ok" class="main wide big" type="button"></button></div>
+    </section>
+
+    <section id="blocked" class="page blocked" hidden>
+      <header class="top"><div class="logo"><img src="/icon.svg" alt="" /><span>Cap the<br />Flag</span></div></header>
+      <div class="body">
+        <div class="alarm"><p><b></b><strong>Location is off</strong></p><p>The game can't work without it. Your phone may have said no last time it asked.</p></div>
+        <ol><li>Open your phone's settings.</li><li>Find your browser, then Location.</li><li>Choose "While using", with precise location on.</li></ol>
+        <button id="unblock" class="main wide big" type="button">Try again</button>
       </div>
+    </section>
+    <section id="coins-page" class="page" hidden>
+      <header class="bar runner"><h2>Coins</h2><span class="worth"><strong id="coins-now"></strong><i class="coin"></i></span><button type="button" data-close aria-label="Close"></button></header>
+      <div class="body"><ul id="entries" class="entries"></ul><p class="undo-note"><b></b><span>Tap this if the app charged you for a trip you didn't take.</span></p></div>
+    </section>
+    <section id="how-page" class="page" hidden>
+      <header class="bar"><h2>How to play</h2><button type="button" data-close aria-label="Close"></button></header>
+      <div id="how-body" class="body how"></div>
+    </section>
+    <section id="phone-page" class="page" hidden>
+      <header class="bar"><h2>Phone check</h2><button type="button" data-close aria-label="Close"></button></header>
+      <div class="body"><ul id="mates" class="spots"></ul><pre id="report"></pre><button id="copy" class="wide" type="button">Copy report</button></div>
+    </section>
+
+    <div id="camera" class="camera" hidden>
+      <header class="top"><b></b><div><span>Get this in your photo</span><strong data-name></strong></div></header>
+      <div class="sight-box"><video playsinline muted></video><i></i></div>
+      <footer><button type="button" data-back aria-label="Go back"></button><button type="button" data-snap aria-label="Take the photo"></button></footer>
     </div>
     <button id="viewer" class="viewer" type="button" aria-label="Close photo" hidden><img alt="" /></button>
 
     <div id="cover" class="cover" hidden>
-      <div id="cover-hint"><span id="cover-clock"></span><span id="cover-note"></span><span>Hold anywhere to open</span></div>
+      <div id="cover-hint"><strong id="cover-clock"></strong><span id="cover-note" class="unseen"></span><b id="cover-ring"></b><span>Hold anywhere to open</span></div>
     </div>
     <script type="module" src="/src/main.ts"></script>
   </body>

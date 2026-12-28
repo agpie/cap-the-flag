@@ -1,4 +1,4 @@
-/** The departure board that covers the chasers' map when a curse lands or they set off a trap. */
+/** The departure board that covers the map when a curse lands, a trap catches the chasers or the exits open. */
 import { drawing, ICONS } from '../icons';
 
 export type Row = [what: string, state: string, tone: 'good' | 'bad' | 'some'];
@@ -10,6 +10,9 @@ export interface Notice {
   icon?: string;
   rows: () => Row[];
   words: () => string;
+  /** What its button says, and does as well as closing it. */
+  button?: string;
+  press?: () => void;
   /** False once it no longer matters. */
   live: () => boolean;
 }
@@ -34,9 +37,9 @@ export class Board {
       sign.append(drawing(n.icon ?? ICONS.warn, 46));
       words.append(make('span', '', n.kicker), make('strong', '', n.title));
       top.append(sign, words);
-      const ok = make('button', 'main wide', 'Got it') as HTMLButtonElement;
+      const ok = make('button', 'main wide', n.button ?? 'Got it') as HTMLButtonElement;
       ok.type = 'button';
-      ok.addEventListener('click', () => { this.queue.shift(); this.update(); });
+      ok.addEventListener('click', () => { this.queue.shift(); this.update(); n.press?.(); });
       box.append(top, make('ul', 'board-rows'), make('p'), ok);
       this.el.replaceChildren(box);
     }
