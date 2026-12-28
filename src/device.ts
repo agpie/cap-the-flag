@@ -107,6 +107,13 @@ export class KeepAwake {
  * Short tunes for moments that matter. Phones only allow sound after a tap, so
  * unlock() runs on every one.
  */
+/** Station chimes, one for each moment. */
+export const CHIMES = {
+  start: [523, 659, 784], on: [784, 1047], curse: [659, 523, 392], trap: [440, 440, 349], coins: [784, 988, 1319], flag: [523, 784, 1047],
+  near: [988, 784, 988, 784], caught: [784, 659, 523, 392], away: [392, 523, 659, 784], exits: [523, 784, 1047, 784, 1047],
+  over: [659, 988], failed: [330, 262], hiding: [523, 659, 523, 659], alert: [659, 880], careful: [440, 440], last: [784, 784], stray: [440, 330],
+} as const;
+
 export class Sounds {
   private ctx: AudioContext | null = null;
 
@@ -129,17 +136,25 @@ export class Sounds {
     navigator.vibrate?.(vibrate);
     const ctx = this.ctx;
     if (!ctx || ctx.state !== 'running') return;
+    // Loud enough for a street, without crackling when notes overlap.
+    const out = ctx.createDynamicsCompressor();
+    const volume = ctx.createGain();
+    volume.gain.value = 2.4;
+    volume.connect(out).connect(ctx.destination);
     notes.forEach((hz, i) => {
-      const from = ctx.currentTime + i * 0.22;
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = 'square';
-      osc.frequency.value = hz;
-      gain.gain.setValueAtTime(0.25, from);
-      gain.gain.exponentialRampToValueAtTime(0.001, from + 0.2);
-      osc.connect(gain).connect(ctx.destination);
-      osc.start(from);
-      osc.stop(from + 0.21);
+      const from = ctx.currentTime + 0.03 + i * 0.24;
+      // A bell is one clear note with quieter ones above it, dying away slowly.
+      for (const [times, loud] of [[1, 0.2], [2, 0.07], [3, 0.03]]) {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.frequency.value = hz * times;
+        gain.gain.setValueAtTime(0.0001, from);
+        gain.gain.exponentialRampToValueAtTime(loud, from + 0.012);
+        gain.gain.exponentialRampToValueAtTime(0.0001, from + 1.1);
+        osc.connect(gain).connect(volume);
+        osc.start(from);
+        osc.stop(from + 1.15);
+      }
     });
   }
 }

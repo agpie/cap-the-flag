@@ -8,7 +8,7 @@ export const relay = fakeRelay();
 await relay.ready;
 export const site = await createServer({ server: { port: 5199 }, logLevel: 'error' });
 await site.listen();
-export const base = `http://localhost:5199/?relay=${relay.url}`;
+export const base = `http://localhost:5199/?sky=${process.env.SKY ?? 'day'}&relay=${relay.url}`;
 export const browser = await chromium.launch({ channel: 'chrome', args: ['--no-sandbox', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] });
 export const errors: string[] = [];
 export const check = (ok: boolean, what: string) => {
@@ -19,7 +19,7 @@ export const check = (ok: boolean, what: string) => {
 export async function phone(lat: number, lng: number): Promise<{ ctx: BrowserContext; page: Page }> {
   const ctx = await browser.newContext({
     viewport: { width: 390, height: 780 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2,
-    geolocation: { latitude: lat, longitude: lng, accuracy: 9 }, permissions: ['geolocation', 'camera'],
+    geolocation: { latitude: lat, longitude: lng, accuracy: 9 }, permissions: ['geolocation', 'camera'], reducedMotion: process.env.MOVE ? 'no-preference' : 'reduce',
   });
   // Map pictures come from the internet, which tests should not rely on.
   await ctx.route(/tile\.openstreetmap\.org|openfreemap\.org/, (r) => r.abort());

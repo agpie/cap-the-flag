@@ -44,7 +44,7 @@ npm run test:phones  # plays whole games with simulated phones (needs Chrome)
 npm run test:cards   # plays every card the same way
 ```
 
-To try a game without going outside, turn on **Practice mode** in the debug menu on the join screen. It gives each device fake GPS in central London, and you tap the map to move. Invite links from practice mode turn it on for others too. While developing, `?fast` shortens a game to under a minute.
+To try a game without going outside, turn on **Practice mode** in the debug menu on the join screen. It gives each device fake GPS in central London, and you tap the map to move. Invite links from practice mode turn it on for others too. While developing, `?fast` shortens a game to under a minute, and `?sky=day` or `?sky=night` fixes the light. Otherwise the map goes dark at sunset by itself.
 
 Each challenge is one file in `src/challenges`. Delete a file to remove a challenge, or add one to create it: [the guide](src/challenges/README.md) shows how. Cards work the same way, in `src/cards`, with [their own guide](src/cards/README.md). Every other number that affects the game is in `src/settings.ts`. **Spoilers:** `src/places.ts` lists where flags and exits can appear.
 

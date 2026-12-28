@@ -190,7 +190,6 @@ button.main { background: var(--gold); border-color: var(--gold); color: var(--i
 .pin.area b { width: 46px; height: 46px; margin-top: -5px; font-size: 32px; font-weight: 900; line-height: 1; padding-top: 7px; }
 .pin span { margin-top: 3px; padding: 4px 7px 2px; border-radius: 4px; background: #fff; font: 800 14px/1 Overpass, sans-serif; color: var(--ink); white-space: nowrap; max-width: 150px; overflow: hidden; text-overflow: ellipsis; }
 .pin.named.runner span { background: var(--runner); color: #fff; }
-.pin.me span { display: none; }
 
 .actions > * { flex: 1; }
 select {
@@ -403,7 +402,6 @@ button:not(.armed) > .sure, button.armed > :not(.sure) { display: none !importan
 .track { width: 250px; height: 10px; background: #2c3657; overflow: hidden; }
 .track i { display: block; height: 100%; width: 40%; background: var(--gold); animation: along 1.4s ease-in-out infinite; }
 @keyframes along { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
-@media (prefers-reduced-motion: reduce) { .track i { animation: none; } }
 
 /* Joining. */
 .join { background: #fff; min-height: 100dvh; }
@@ -550,3 +548,56 @@ button.big { min-height: 56px; font-size: 21px; padding: 5px 14px 0; }
 @property --held { syntax: '<percentage>'; inherits: true; initial-value: 0%; }
 #cover-ring { width: 150px; height: 150px; border-radius: 50%; display: grid; place-items: center; background: radial-gradient(#000 63%, transparent 64%), conic-gradient(#8b8f99 var(--held), #26282e 0); }
 .cover.holding #cover-ring { --held: 100%; transition: --held 1.5s linear; }
+
+/* Which way you're facing, how old a trail is, and who has gone. */
+.pin.me.facing::before { content: ''; position: absolute; left: calc(50% - 15px); top: -10px; width: 30px; height: 56px; transform: rotate(var(--way, 0deg)); background: var(--dir, var(--chaser)); clip-path: polygon(50% 0, 84% 32%, 16% 32%); filter: none; z-index: -1; }
+.pin.me.runner { --dir: var(--runner); }
+.pin.me { position: relative; }
+.pin.offline b { background: #6b7285 !important; border: 4px solid #fff !important; position: relative; }
+.pin.offline b::before { content: ''; position: absolute; width: 52px; height: 5px; background: var(--bad); border: 1px solid #fff; transform: rotate(-45deg); z-index: 1; }
+.pin.offline b::after { background: #fff !important; }
+.pin.step b { width: 16px; height: 16px; border: 4px solid var(--chaser); background: #fff; box-shadow: none; } .pin.step b::after { display: none; }
+.pin.step:not(.last) b { width: 10px; height: 10px; border: 0; background: var(--chaser); margin: 3px; }
+.outside { fill: #10162b; }
+.edge-note { width: fit-content; margin: 0 auto; background: var(--bad); color: #fff; border-radius: 4px; padding: 5px 9px 3px; font: 800 14px/1 Overpass, sans-serif; white-space: nowrap; }
+
+/* After sunset. Names and marks on the map go light, and white surfaces go softer. */
+.night { --paper: #dfe4ed; }
+.night .leaflet-container, .night .map-area { background: #1a2135; }
+.night .leaflet-tile-pane .leaflet-tile { filter: invert(0.9) hue-rotate(180deg) saturate(0.6); }
+.night .leaflet-control-attribution { background: #10162bb3; color: #c5ccd9; } .night .leaflet-control-attribution a { color: #a9c4ff; }
+.night .leaflet-overlay-pane path[stroke='#10162b'] { stroke: #fff; }
+.night .leaflet-overlay-pane path[fill='#10162b'] { fill: #c5ccd9; }
+.night .leaflet-overlay-pane path[stroke='#1b3fa0'] { stroke: #86a2ff; }
+.night .leaflet-overlay-pane path[fill='#1b3fa0'] { fill: #86a2ff; }
+.night .leaflet-overlay-pane path[stroke='#8a5200'] { stroke: var(--gold); }
+.night .leaflet-overlay-pane path[stroke='#0f6b34'] { stroke: #5fd08a; }
+.night .leaflet-overlay-pane path[fill='#0f6b34'] { fill: #5fd08a; }
+.night .leaflet-overlay-pane path[stroke='#c4161c'] { stroke: #ff4d52; }
+.night .leaflet-overlay-pane path[stroke='#c2410c'] { stroke: #ff7d3f; }
+.night .outside { fill: #000; }
+.night .pin:not(.named) span, .night .edges span:not(.runner):not(.exit) { background: #2b3553; color: #fff; }
+.night .pin.trap { color: var(--gold); filter: drop-shadow(0 0 1.5px #10162b) drop-shadow(0 0 1.5px #10162b); }
+.night .tower [fill='#fff'], .night .tower [fill='#ffffff'] { fill: #10162b; }
+.night .map-buttons button { background: #46527a; color: #fff; } .night .map-buttons button[aria-pressed='true'], .night .map-buttons button[aria-expanded='true'] { background: var(--gold); color: var(--ink); }
+.night .fares-note { color: #fff; text-shadow: 0 0 4px #10162b, 0 0 4px #10162b, 0 0 8px #10162b, 0 0 8px #10162b; }
+.night .tiles > .tile-card:not(.over), .night .acts button:not(.danger):not(.armed), .night .tile:not(.ban), .night .quest, .night .stop b { background: #d5dae4; }
+.night .panel, .night .page, .night .join, .night .pop, .night .practice, .night .options label, .night .pad-keys button, .night .pad-answer, .night #view-over .body { background-color: #e3e7ef; }
+.night .page .bar, .night .top { background-color: var(--ink); } .night .page .bar.runner { background-color: var(--runner); }
+
+/* Movement, for anyone who hasn't asked for less of it. */
+@media (prefers-reduced-motion: no-preference) {
+  .splash { animation: rise 0.45s cubic-bezier(0.2, 0.8, 0.3, 1); }
+  @keyframes rise { from { transform: translateY(100%); } }
+  #grace.flying { animation: fly 1s ease-in forwards; pointer-events: none; }
+  @keyframes fly { 30% { transform: translate(6px, 6px) rotate(8deg); } to { transform: translate(60vw, -90px) rotate(-14deg) scale(1.3); opacity: 0.4; } }
+  .flash { animation: flash 0.5s ease-in-out 2; }
+  @keyframes flash { 50% { fill-opacity: 0.75; } }
+  .pips .new { animation: fill 0.7s ease-out; }
+  @keyframes fill { from { background: linear-gradient(#fff, #fff) bottom / 100% 0 no-repeat; color: #fff; transform: scale(1); } 60% { background: linear-gradient(#fff, #fff) bottom / 100% 100% no-repeat; transform: scale(1.25); } }
+  .banner.careful .bell { animation: shake 0.18s linear 6; transform-origin: 50% 10%; }
+  @keyframes shake { 25% { transform: rotate(16deg); } 75% { transform: rotate(-16deg); } }
+  .ended #view-over { animation: turn 0.6s ease-out; }
+  @keyframes turn { from { clip-path: circle(0 at 70% 100%); } to { clip-path: circle(150% at 70% 100%); } }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } .track i { animation: none; } }
