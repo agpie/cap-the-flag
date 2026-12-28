@@ -149,7 +149,7 @@ export class ChallengePanel {
       else if (s.stage === 'won') this.drawWon(s);
       else this.drawLost(s.live);
       if (!this.usesBlank) this.closeBlank();
-      this.el.closest('.panel')?.scrollTo({ top: 0 });
+      this.el.scrollTo({ top: 0 });
     }
     for (const f of this.live) f();
     this.drawOnMap(map);
@@ -187,7 +187,7 @@ export class ChallengePanel {
     this.add('h2', file.title);
     const worth = file.reward === undefined ? `Up to ${coins((file.upTo ?? 0) * (live.double ? 2 : 1))}` : coins(live.reward * (live.double ? 2 : 1));
     this.words('p', () => {
-      const left = file.limitMs === undefined || this.hidden().has('clock') ? '' : `${duration(Math.max(0, file.limitMs - (this.host.world().now - live.startedAt)))} left · `;
+      const left = file.limitMs === undefined || this.hidden().has('clock') ? '' : `${duration(Math.max(0, file.limitMs - (this.host.world().now - live.startedAt)))} left, `;
       return left + worth + (live.double ? ' (doubled)' : '');
     }, 'worth');
     // The rules are open at first, then fold away to leave room.
@@ -365,7 +365,7 @@ export class ChallengePanel {
     this.drawn = key;
     this.layer.clearLayers().addTo(map);
     const ring = (at: LatLng, radius: number) =>
-      L.circle(at, { radius, color: '#7c3aed', weight: 3, fillOpacity: 0.1, interactive: false }).addTo(this.layer);
+      L.circle(at, { radius, color: '#10162b', weight: 2.5, dashArray: '7 6', fillOpacity: 0.12, interactive: false }).addTo(this.layer);
     for (const { place, radiusM } of places) {
       const el = this.make('div', '', 'pin goal');
       el.append(document.createElement('b'), this.make('span', place.name));

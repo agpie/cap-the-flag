@@ -8,11 +8,11 @@
 import type { ExpressionSpecification, FilterSpecification, LayerSpecification, StyleSpecification } from 'maplibre-gl';
 
 const C = {
-  land: '#f4f3ef', block: '#ebe9e3', paved: '#faf9f7',
-  park: '#cde9c3', wood: '#bfe0b4', pitch: '#bfe3b6', water: '#a5d4f1',
-  street: '#ffffff', main: '#ffeeb8', edge: '#dcd9d1', mainEdge: '#e9cf86', path: '#ffffff', rail: '#d2cfc7',
-  text: '#5d6473', streetText: '#7b7f88', area: '#8b909b', parkText: '#4b8a45', waterText: '#4a86ad',
-  station: '#33415f', halo: '#ffffff',
+  land: '#eceff2', block: '#e0e4ec', paved: '#f6f7f9',
+  park: '#cfe5cb', wood: '#c0dcbb', pitch: '#c3dfbe', water: '#b5d5ec',
+  street: '#ffffff', main: '#ffffff', edge: '#d3d9e2', mainEdge: '#bcc5d3', path: '#ffffff', rail: '#c9cfda',
+  text: '#4a5268', streetText: '#4a5268', area: '#5d667c', parkText: '#3d7440', waterText: '#3f7299',
+  station: '#10162b', halo: '#ffffff',
 };
 const TILES = 'https://tiles.openfreemap.org';
 export const MAP_CREDIT =

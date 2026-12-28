@@ -6,6 +6,7 @@ export const letters = (name: string) => name.replace(/\(.*?\)/g, '').replace(/[
 
 export default card({
   title: 'Short names',
+  icon: '<text x="20" y="26" font-size="18">ABC</text>',
   effect: `The next station you get off at must have ${LETTERS} letters or fewer in its name, such as Bank, Temple or Victoria.`,
   needsStations: true,
   runner: {

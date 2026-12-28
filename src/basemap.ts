@@ -25,7 +25,7 @@ const THAMES: L.LatLngTuple[] = [
 /** A map with no names. If ours can't load, the river alone has to do. */
 export const addBlankMap = (map: L.Map) =>
   void draw(map, BLANK_STYLE, () => {
-    L.polyline(THAMES, { color: '#a5d4f1', weight: 16, interactive: false }).addTo(map);
+    L.polyline(THAMES, { color: '#b5d5ec', weight: 16, interactive: false }).addTo(map);
   });
 
 async function draw(map: L.Map, style: StyleSpecification, fallback: () => void): Promise<void> {

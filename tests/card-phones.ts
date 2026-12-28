@@ -10,8 +10,11 @@ await join(c2.page, run.page.url(), 'Dev', 'Chaser');
 const [r, c, d] = [run.page, c1.page, c2.page];
 for (const p of [r, c, d]) {
   await p.waitForFunction(() => document.querySelectorAll('#players li').length === 3 && !(document.getElementById('start') as HTMLButtonElement).disabled, null, { timeout: 12_000 });
+  await tools(p);
   await p.selectOption('#speed', { label: 'Jump' });
 }
+/** Opens the practice tools, or folds them away. */
+async function tools(p: typeof r, open = true) { await p.evaluate((on) => { (document.getElementById('practice-bar') as HTMLDetailsElement).open = on; }, open); }
 const goTo = async (p: typeof r, lat: number, lng: number) => {
   await p.evaluate(([a, b]) => (window as unknown as { gameMap: { setView(c: [number, number], z: number): void } }).gameMap.setView([a, b], 17), [lat, lng] as const);
   await p.waitForTimeout(400);
@@ -25,8 +28,8 @@ await r.click('#start');
 await has(r, 'cards-title', '0 of 3');
 await has(c, 'clock-label', 'Head start');
 check((await r.innerText('#coins')) === '1,000', 'the runner starts with coins and no cards');
-check(!(await c.innerText('.panel')).match(/card/i) && !(await c.isVisible('#cards')), 'chasers hear nothing about it');
-await has(c, 'clock-label', 'Time left', 20_000);
+check(!(await c.innerText('#game')).match(/card/i) && !(await c.isVisible('#cards')), 'chasers hear nothing about it');
+await has(c, 'clock-label', 'Time played', 20_000);
 
 // Out of catching distance, or the game ends early.
 await goTo(r, 51.5145, -0.1240);
@@ -41,7 +44,7 @@ const play = async (title: string, label?: string) => {
   if (!id) { console.log(`skip  ${title} has gone`); return false; }
   await r.selectOption('#give', id);
   await cardBox(title).waitFor();
-  const count = () => r.evaluate((t) => [...document.querySelectorAll('#hand .card strong')].filter((e) => e.textContent === t).length, title);
+  const count = () => r.evaluate((t) => [...document.querySelectorAll('#tiles .tile-card > span')].filter((e) => e.textContent === t).length, title);
   // The runner may have been dealt the same card already.
   await r.waitForTimeout(400);
   const before = await count();
@@ -57,11 +60,11 @@ const play = async (title: string, label?: string) => {
 };
 
 // ---------- Buying ----------
-check((await r.locator('.buy button').allInnerTexts()).join() === 'Buy a random card for 400 coins', 'there is one deck, at one price');
-await r.locator('.buy button').click();
+check((await r.locator('#tiles .buy').getAttribute('aria-label')) === 'Buy a random card for 400 coins', 'there is one deck, at one price');
+await r.locator('#tiles .buy').click();
 await r.waitForTimeout(300);
 check((await r.innerText('#cards-title')).includes('0 of 3'), 'one stray tap does not buy a card');
-await r.locator('.buy button', { hasText: 'Tap again' }).click();
+await r.locator('#tiles .buy', { hasText: 'Tap again' }).click();
 await has(r, 'cards-title', '1 of 3');
 await has(r, 'coins', '600');
 await has(c, 'banner', 'The runner bought a card');
@@ -74,7 +77,7 @@ if (await play('Blackout')) {
   await has(c, 'map-cover', 'gone dark');
   await has(c, 'runner-state', 'out of sight');
   await has(d, 'map-cover', 'gone dark');
-  check(await c.isHidden('#meter'), 'blackout hides the map and meter from every chaser');
+  check((await c.innerText('#meter-state')).includes('Hidden') && !(await c.innerText('#meter-share')), 'blackout hides the map and meter from every chaser');
   await shot(c, 'blackout');
   await c.reload();
   await has(c, 'map-cover', 'gone dark', 15_000);
@@ -138,7 +141,7 @@ const trapAt = async (title: string, lat: number, lng: number, question: string)
   await r.waitForTimeout(500);
   check(await r.isHidden('#placing') && !(await r.innerText('#working')).includes(title), `${title} becomes a pin, not a callout`);
   // One that went off earlier can still be showing.
-  if (!(await d.locator('.pin.trap.sprung').allInnerTexts()).includes(title)) check(!(await trapPins(d)).includes(title) && !(await d.innerText('.panel')).includes(title), 'chasers cannot see it');
+  if (!(await d.locator('.pin.trap.sprung').allInnerTexts()).includes(title)) check(!(await trapPins(d)).includes(title) && !(await d.innerText('#game')).includes(title), 'chasers cannot see it');
   return true;
 };
 if (options.some((o) => o.name === 'Slippery')) {
@@ -163,12 +166,14 @@ if (options.some((o) => o.name === 'Slippery')) {
 const [holborn, holLat, holLng] = station('Holborn');
 await goTo(r, 51.5120, -0.1240);
 if (await trapAt('Pickpocket', 51.5145, -0.1220, 'Place trap here?')) {
+  await tools(r, false);
   await r.locator('.pin.trap', { hasText: 'Pickpocket' }).click();
   await r.waitForSelector('.leaflet-popup-content');
   const words = await r.innerText('.leaflet-popup-content');
   check(words.includes('You gain 600 coins') && words.includes('within 100 m'), 'tapping the pin says what the trap does and how close is too close');
   await r.waitForTimeout(900);
   await shot(r, 'trap-pin');
+  await tools(r);
   await goTo(d, 51.5145, -0.1224);
   await has(d, 'banner', 'You set off a trap', 20_000);
   await has(r, 'banner', 'Your trap near .* went off');
@@ -194,7 +199,8 @@ if (await trapAt('Rail replacement', holLat, holLng, `Place trap at ${holborn}?`
   await has(d, 'working', 'No trains until', 25_000);
   check(true, 'a station trap goes off at its station');
   await shot(d, 'trap-chaser');
-  const b = d.locator('#working button');
+  await d.locator('#working li', { hasText: 'Rail replacement' }).locator('button').click();
+  const b = d.locator('#about button');
   await b.click(); await b.click();
   await d.waitForFunction(() => !document.getElementById('working')!.innerText.includes('Rail replacement') && ![...document.querySelectorAll('.pin.trap')].some((e) => e.textContent === 'Rail replacement'));
   check((await c.innerText('#working')).includes('Rail replacement'), 'each chaser clears it for themselves');
@@ -211,16 +217,16 @@ check(/[12] of 3/.test(await r.innerText('#cards-title')), 'cards survive a relo
 check(has21 >= 20, `all ${has21} cards can be taken in practice`);
 
 // ---------- A game for the newer cards ----------
-const hand = () => r.locator('#hand .card strong').allInnerTexts();
+const hand = () => r.locator('#tiles .tile-card').evaluateAll((all) => all.map((e) => e.querySelector(':scope > span')!.textContent!));
 const again = async () => {
-  for (const p of [r, c, d]) { await p.click('#cancel'); await p.click('#cancel'); }
+  for (const p of [r, c, d]) { if (await p.isVisible('#pop-close')) await p.click('#pop-close'); await p.click('#menu'); await p.click('#cancel'); await p.click('#cancel'); }
   for (const p of [r, c, d]) { await p.waitForSelector('#again', { timeout: 9000 }); await p.click('#again'); }
-  for (const p of [r, c, d]) await p.selectOption('#speed', { label: 'Jump' });
+  for (const p of [r, c, d]) { await tools(p); await p.selectOption('#speed', { label: 'Jump' }); }
   await r.selectOption('#length', 'practice');
   await r.waitForFunction(() => !(document.getElementById('start') as HTMLButtonElement).disabled);
   await r.click('#start');
   await has(c, 'clock-label', 'Head start');
-  await has(c, 'clock-label', 'Time left', 25_000);
+  await has(c, 'clock-label', 'Time played', 25_000);
 };
 const coins = async () => Number((await r.innerText('#coins')).replace(/,/g, ''));
 const spring = async (title: string) => p2pin(d, title);
@@ -241,15 +247,17 @@ if (await trapAt('Vampire', 51.5120, -0.1300, 'Place trap here?')) {
 await goTo(d, 51.5200, -0.1300);
 if (await trapAt('Detonator', 51.5160, -0.1300, 'Place trap here?')) {
   const fire = async () => {
+    await tools(r, false);
     await look(51.5160, -0.1300);
     await r.waitForTimeout(400);
     await r.locator('.pin.trap:not(.sprung)', { hasText: 'Detonator' }).click();
     const b = r.locator('.leaflet-popup-content button');
     await b.click(); await b.click();
+    await tools(r);
   };
   await goTo(d, 51.5160, -0.1303);
   await r.waitForTimeout(8000);
-  check(!(await d.innerText('.panel')).includes('Detonator'), 'walking into a detonator does nothing by itself');
+  check(!(await d.innerText('#game')).includes('Detonator'), 'walking into a detonator does nothing by itself');
   await fire();
   await has(d, 'map-cover', 'Boom');
   await r.waitForFunction(() => [...document.querySelectorAll('.pin')].some((p) => p.textContent === 'Dev'), null, { timeout: 8000 });
@@ -271,7 +279,7 @@ if (options.some((o) => o.name === 'Duplicate')) {
   await cardBox('Duplicate').locator('select').selectOption({ label: 'Spyglass' });
   const b = cardBox('Duplicate').locator('button');
   await b.click(); await b.click();
-  await r.waitForFunction(() => [...document.querySelectorAll('#hand .card strong')].filter((e) => e.textContent === 'Spyglass').length >= 2);
+  await r.waitForFunction(() => [...document.querySelectorAll('#tiles .tile-card > span')].filter((e) => e.textContent === 'Spyglass').length >= 2);
   check(!(await hand()).includes('Duplicate'), 'duplicate turns into a copy');
 }
 if (await play('Spyglass') && options.some((o) => o.name === 'Swap')) {
@@ -281,11 +289,11 @@ if (await play('Spyglass') && options.some((o) => o.name === 'Swap')) {
   const b = cardBox('Swap').locator('button');
   await cardBox('Swap').locator('select').selectOption({ label: 'Spyglass' });
   await b.click(); await b.click();
-  await r.waitForFunction(() => ![...document.querySelectorAll('#hand .card strong')].some((e) => e.textContent === 'Swap'));
+  await r.waitForFunction(() => ![...document.querySelectorAll('#tiles .tile-card > span')].some((e) => e.textContent === 'Swap'));
   await r.waitForTimeout(600);
   check((await hand()).length === before, 'swap trades itself and one card for two');
 }
-const challenge = async (id: string) => { await r.waitForFunction(() => !(document.getElementById('ask') as HTMLButtonElement).disabled, null, { timeout: 25_000 }); await r.selectOption('#ask-kind', id); await r.click('#ask'); await r.waitForSelector('#challenge h2'); };
+const challenge = async (id: string) => { await r.waitForFunction(() => !(document.getElementById('ask') as HTMLButtonElement).disabled, null, { timeout: 25_000 }); await r.selectOption('#ask-kind', id); await r.click('#ask'); await r.click('#ask'); await r.waitForSelector('#challenge h2'); };
 const press = (name: string | RegExp) => r.locator('#challenge').getByRole('button', { name }).click();
 await again();
 await goTo(r, 51.5145, -0.1240);
@@ -297,6 +305,7 @@ if (await play('Double up') && await r.locator('#ask-kind option[value="locate-t
   await shot(r, 'locate');
   const before = await coins();
   // The chasers haven't moved from the start, which is where the map opens near.
+  await tools(r, false);
   for (let i = 0; i < 3 && await r.locator('#challenge button', { hasText: /Tap the map|Guess here/ }).count(); i++) {
     const box = (await r.locator('.blank-map').boundingBox())!;
     await r.mouse.click(box.x + box.width / 2 + (i - 1) * 12, box.y + box.height / 2);
@@ -304,6 +313,7 @@ if (await play('Double up') && await r.locator('#ask-kind option[value="locate-t
     await r.waitForTimeout(300);
   }
   const won = (await r.innerText('#challenge')).includes('Found them');
+  await tools(r);
   if (won) { await press(/^Take 800/); await r.waitForFunction((n) => Number(document.getElementById('coins')!.innerText.replace(/,/g, '')) === n, before + 800, { timeout: 9000 }); }
   else await press('OK');
   check(true, `locating the chasers can be ${won ? 'won, and pays double' : 'lost'}`);
@@ -357,6 +367,7 @@ if (await play('Echo')) {
 if (await play('Detour')) {
   await has(c, 'map-cover', /Walk to .* m (north|south|east|west)/);
   await shot(c, 'detour');
+  await tools(c);
   await c.selectOption('#speed', { label: 'Jump' });
   await c.waitForTimeout(1500);
   const to = await c.evaluate(() => (Object.values(JSON.parse(sessionStorage.getItem('ctf:card-notes')!)) as { target?: { lat: number; lng: number } }[]).find((n) => n.target)!.target!);

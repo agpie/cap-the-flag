@@ -26,7 +26,7 @@ It is a web app with no server of its own. Phones talk to each other through pub
 9. The runner can buy random cards for 400 coins each, all from one deck. Curses hit the chasers straight away, traps wait for them wherever the runner places them on the map, and power-ups help the runner. Chasers are only told that a card was bought.
 10. In a full game, leaving the dashed line around Zone 1 loses all the runner's coins.
 11. The third flag shows everyone the exits. The runner escapes by reaching one, and scores 2 hours plus the time left.
-12. Chasers fill the capture meter by keeping everyone in their pair within the capture distance. If they touch the runner, the runner presses **I've been caught**.
+12. Chasers fill the capture meter by keeping everyone in their pair within the capture distance. If they touch the runner, the runner taps the white flag twice.
 
 Test flags and exits are placed at random, so one can land somewhere you can't go. Never enter private land or cross a road unsafely to reach it.
 

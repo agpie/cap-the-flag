@@ -18,6 +18,7 @@ export function target({ me, notes, world, random }: Pick<Active<null>, 'me' | '
 
 export default card({
   title: 'Detour',
+  icon: '<path d="M8 34V20a8 8 0 018-8h15M24 5l8 7-8 7"/>',
   effect: `The chasers lose their map until they walk to a point ${AWAY_M} m away.`,
   // It gives up in the end, in case the spot can't be reached.
   lastsMs: 25 * MINUTE,
