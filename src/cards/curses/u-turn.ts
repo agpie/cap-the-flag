@@ -7,7 +7,7 @@ export default card({
   // It gives up in the end, in case they decide to walk instead.
   lastsMs: 25 * MINUTE,
   chasers: {
-    travel: { both: { big: 'Away', small: 'from the runner, next train or bus' } },
+    travel: { both: { big: 'Away', small: 'from the runner, next train or bus', board: 'Go away' } },
     told: 'Your next bus or train must take you further away from the runner than where you got on.',
     until: {
       done({ rides, runnerAt, now }) {

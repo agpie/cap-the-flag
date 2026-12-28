@@ -89,7 +89,7 @@ The chasers get the photo and the count, such as “1 of 3”. They never see wh
 
 ### Coins and travel
 
-Walking is free. For everything else, the fare map shows each destination and its price: green if the runner can afford it, red if not. Trains and buses can be switched on and off separately.
+Walking is free. For everything else, each station and stop gets a dot: green if the runner can afford the trip, red if not. Tap one for its name and price. Trains and buses can be switched on and off separately.
 
 The app works out each trip from the runner’s location and charges for it afterwards. Train fares use timetabled minutes, so delays cost nothing extra. If there is more than one route between two stations, the app charges for the cheapest.
 

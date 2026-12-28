@@ -9,6 +9,6 @@ export default card({
   onePerGame: 'buses',
   chasers: {
     told: "No trains, and only ride buses whose number is even, such as 8, 38 or N26. If you're on a train, get off at the next stop.",
-    travel: { trains: { big: 'No', small: 'trains', no: true }, buses: { big: 'Even', small: 'buses only' } },
+    travel: { trains: { big: 'No', small: 'trains', no: true }, buses: { big: 'Even', small: 'buses only', board: 'Even only', routes: (route) => Number(route.replace(/\D/g, '')) % 2 === 0 } },
   },
 });

@@ -41,6 +41,12 @@ export function drawing(inner: string, size: number, box = '0 0 40 40'): SVGSVGE
   svg.innerHTML = inner;
   return svg;
 }
+/** A trap on the map: its own top on the base they all share, in a 100 by 108 box. */
+export const towerOf = (top: string | undefined, size: number) => {
+  const svg = drawing(`<g fill="currentColor" stroke="none"><path d="M41 98L45 58h10l4 40z"/><rect x="26" y="96" width="48" height="9" rx="2"/>${top ?? '<circle cx="50" cy="36" r="24"/>'}</g>`, size, '0 0 100 108');
+  svg.classList.replace('icon', 'tower');
+  return svg;
+};
 export const icon = (name: Icon, size = 26) => drawing(ICONS[name], size);
 
 /** A ring that empties clockwise as time runs out. `share` is what's left, from 0 to 1. */
