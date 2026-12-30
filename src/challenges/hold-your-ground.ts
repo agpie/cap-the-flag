@@ -1,6 +1,6 @@
 import { challenge, distanceM, MINUTE, SECOND, type LatLng } from '../kit/challenge';
 
-const RADIUS_M = 250;
+const RADIUS_M = 500;
 const LIMIT_MS = 10 * MINUTE;
 const GRACE_MS = 15 * SECOND;
 

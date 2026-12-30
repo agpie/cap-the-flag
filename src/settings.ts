@@ -6,6 +6,8 @@ const MIN = 60_000;
 
 /** Rulebook values. Coins, challenges and cards are used from stage 4 onwards. */
 export const RULES = {
+  /** To read the start screens, before the head start. */
+  introMs: 15_000,
   headStartMs: 10 * MIN,
   timeLimitMs: 120 * MIN,
   flags: 3,

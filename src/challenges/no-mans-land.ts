@@ -7,15 +7,22 @@ const AWAY_M = 250;
 const REACH_M = 700;
 const MEMORISE_MS = 10 * SECOND;
 
-interface State { start: LatLng; shownAt: number | null }
+interface State { start: LatLng; shownAt: number | null; stoppedAt?: LatLng | null }
 
 const nearest = (world: World, p: LatLng) => Math.min(...world.stations.map((s) => distanceM(s, p)));
 const memorising = ({ state, now }: Run<State>) => state.shownAt !== null && now - state.shownAt < MEMORISE_MS;
 
+/** The runner says they've made it. */
+export function claim({ state, at, world }: Run<State>) {
+  if (!at) return { say: 'Waiting for GPS…' };
+  state.stoppedAt = at;
+  return distanceM(at, state.start) >= AWAY_M && nearest(world, at) >= CLEAR_M ? 'won' as const : 'lost' as const;
+}
+
 export default challenge<State>({
   title: "No man's land",
   icon: '<path d="M14 11h12v12H14zM14 16.500h12M17 23l-2.500 4M23 23l2.500 4" stroke-width="3"/><circle cx="20" cy="19" r="17.500" stroke-dasharray="5 5"/>',
-  rules: `Get to a spot at least ${CLEAR_M} m from every station, and at least ${AWAY_M} m from where you are now. You can study the map for ${MEMORISE_MS / SECOND} seconds, and then it's gone. The app will notice when you make it.`,
+  rules: `Get to a spot at least ${CLEAR_M} m from every station, and at least ${AWAY_M} m from where you are now. You can study the map for ${MEMORISE_MS / SECOND} seconds, and then it's gone. Tap the button when you think you’ve made it. You get one try.`,
   reward: 650,
   limitMs: 15 * MINUTE,
   hides: (run) => (memorising(run) ? [] : ['map']),
@@ -28,7 +35,6 @@ export default challenge<State>({
     });
     return can ? { start: world.at, shownAt: null } : null;
   },
-  tick: ({ state, at, world }) => (state.shownAt !== null && at && distanceM(at, state.start) >= AWAY_M && nearest(world, at) >= CLEAR_M ? 'won' : null),
 
   screen(screen, run) {
     if (run.state.shownAt === null) {
@@ -40,7 +46,7 @@ export default challenge<State>({
     screen.sign(() => (left() > 0
       ? { over: `Get ${CLEAR_M} m from every station`, words: 'Memorise it!', side: String(left()) }
       : { over: 'Get away from every station', words: `At least ${CLEAR_M} m` }));
-    screen.status(() => (left() > 0 ? 'Map goes soon' : 'No map'));
+    screen.button({ label: "I'm there", press: () => (left() > 0 ? { say: 'Study the map first.' } : claim(run)) });
   },
   map(marks, run) {
     if (!memorising(run)) return;
@@ -48,5 +54,11 @@ export default challenge<State>({
     marks.view(run.state.start, REACH_M);
   },
 
-  story: (_, won) => (won ? 'Not a station in sight.' : ''),
+  story({ state, world }, won) {
+    const at = state.stoppedAt;
+    if (won || !at || !world.stations.length) return won ? 'Not a station in sight.' : '';
+    const near = world.stations.reduce((a, b) => (distanceM(a, at) <= distanceM(b, at) ? a : b));
+    const away = distanceM(near, at);
+    return away < CLEAR_M ? `You were only ${Math.round(away)} m from ${near.name}.` : `You were only ${Math.round(distanceM(at, state.start))} m from where you started.`;
+  },
 });

@@ -11,7 +11,8 @@ export default card({
   needsStations: true,
   runner: {
     coins: 600,
-    told: `The next station you get off at must have ${LETTERS} letters or fewer.`,
+    told: `The next station you get off at must have ${LETTERS} letters or fewer. The others are crossed out on your map.`,
+    stations: (name) => letters(name) <= LETTERS,
     until: ({ rides }) => rides.some((r) => r.station !== null && letters(r.station) <= LETTERS),
   },
 });

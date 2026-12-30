@@ -250,13 +250,22 @@ describe('what they do', () => {
   about('short-names', 'counts letters, not brackets', (f) => {
     const ends = (station: string) => f.runner.until(active({ rides: [ride({ mode: 'train', station })] }));
     expect(['Bank', 'Victoria', "St. Paul's", 'Oxford Circus', 'Embankment'].map(ends)).toEqual([true, true, true, false, false]);
+    expect(['Bank', 'Oxford Circus'].map((s) => f.runner.stations(s))).toEqual([true, false]);
   });
-  for (const [id, far] of [['follow-the-rat', 675], ['follow-the-pigeon', 1_800]] as const) about(id, 'the right way, from anywhere, without leaving the map', (f) => {
+  about('during-hideout', 'the runner is in the circle, then nowhere for 30 seconds', (f) => {
+    const data = { centre: here }, at = (elapsed: number) => f.chasers.sees(dot(here), active({ data, elapsed }));
+    expect([at(1_000).length, at(12 * MIN - 1).length, at(12 * MIN).length]).toEqual([1, 1, 0]);
+    expect([f.lastsMs, f.runner.fromMs]).toEqual([12.5 * MIN, 12 * MIN]);
+    expect(f.chasers.told(active({ data, elapsed: 12 * MIN }))).not.toBe(f.chasers.told(active({ data })));
+  });
+  for (const [id, far] of [['follow-the-rat', 750], ['follow-the-pigeon', 2_000]] as const) about(id, 'the right way, from anywhere, without leaving the map', (f) => {
     for (const p of [...STARTS, ...PLACES]) {
       const data = f.setUp({ ...table(london), runner: p });
       const done = (way: number, m: number) => f.runner.until(active({ data, me: travel(p, data.bearing + way, m) }));
       expect([done(0, far - 10), done(0, far + 10), done(90, far * 2), done(180, far * 2)]).toEqual([false, true, false, false]);
       expect(net.insideZone(travel(p, data.bearing, far))).toBe(true);
+      expect(f.runner.beyond(active({ data }))).toEqual({ from: data.from, bearing: data.bearing, metres: far });
+      expect(['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW']).toContain(f.runner.caption(active({ data })));
     }
   });
   it('one broken card does not stop the game', () => expect(wordsOf(() => { throw new Error('broken on purpose'); }, active(), 'x')).toBe(''));

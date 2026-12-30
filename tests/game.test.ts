@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { closeness, endOf, pairUp, phaseOf, replay, scoreOf, steadyPosition, stepMeter, teamAdvice, type Setup } from '../src/game';
+import { clockStart, closeness, endOf, headStart, pairUp, phaseOf, replay, scoreOf, steadyPosition, stepMeter, teamAdvice, type Setup } from '../src/game';
 import { travel } from '../src/geo';
 import { parseBody, type Body, type Message } from '../src/net/room';
 import { STARTS } from '../src/places';
@@ -25,6 +25,15 @@ describe('a game', () => {
     expect(phaseOf(game, T0 + 130 * MIN - 1)).toBe('run');
     expect(endOf(game!, T0 + 130 * MIN)?.how).toBe('survived');
     expect(scoreOf(game!, T0 + 500 * MIN)).toBe(120 * MIN);
+  });
+  it('gives everyone time to read before the head start', () => {
+    const { game } = replay([start({ ...setup, introMs: 15_000 })]);
+    expect([headStart(game!), clockStart(game!)]).toEqual([T0 + 15_000, T0 + 10 * MIN + 15_000]);
+    expect(phaseOf(game, T0 + 10 * MIN)).toBe('head');
+    expect(scoreOf(game!, T0 + 500 * MIN)).toBe(120 * MIN);
+    const sent = parseBody({ type: 'start', setup: { ...setup, introMs: 15_000 } });
+    expect(sent).toMatchObject({ setup: { introMs: 15_000 } });
+    expect(parseBody({ type: 'start', setup: { ...setup, introMs: -1 } })).toBeNull();
   });
   it('scores the time survived when caught', () => {
     const s = start();

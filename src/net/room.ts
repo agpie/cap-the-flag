@@ -98,15 +98,15 @@ const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/;
 function parseSetup(v: unknown): Setup | null {
   if (typeof v !== 'object' || v === null) return null;
   const s = v as Setup;
-  const times = [s.startedAt, s.headStartMs, s.timeLimitMs, s.captureM, s.captureFillMs];
+  const times = [s.startedAt, s.introMs ?? 0, s.headStartMs, s.timeLimitMs, s.captureM, s.captureFillMs];
   if (!times.every((n) => num(n) && n >= 0) || s.captureFillMs === 0) return null;
   if (!isIds(s.runners) || !Array.isArray(s.teams) || !s.teams.length || !s.teams.every(isIds)) return null;
   const all = [...s.runners, ...s.teams.flat()];
   if (new Set(all).size !== all.length) return null;
   const start = parsePlaces([s.start])?.[0];
   if (!start || (s.mode !== 'full' && s.mode !== 'quick')) return null;
-  const { startedAt, headStartMs, timeLimitMs, captureM, captureFillMs, runners, teams, mode } = s;
-  return { mode, start, startedAt, headStartMs, timeLimitMs, captureM, captureFillMs, runners, teams };
+  const { startedAt, introMs = 0, headStartMs, timeLimitMs, captureM, captureFillMs, runners, teams, mode } = s;
+  return { mode, start, startedAt, introMs, headStartMs, timeLimitMs, captureM, captureFillMs, runners, teams };
 }
 
 /** Checks a decrypted message really has the shape we expect. */

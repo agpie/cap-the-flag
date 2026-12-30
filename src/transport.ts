@@ -10,11 +10,14 @@ export interface TransportData {
   stations: [string, number, number][];
   /** Two stations, minutes between them, and the line. */
   edges: [number, number, number, string][];
-  stops: [string, number, number][];
+  /** The same, then the letter on top of the stop, or ''. */
+  stops: [string, number, number, string?][];
   /** Each direction of each route, as stops in order. */
   buses: { route: string; stops: number[] }[];
 }
 
+/** One line's part of a train trip. */
+export interface Leg { line: string; name: string; from: string; to: string; cost: number }
 export interface Fare { cost: number; minutes: number }
 export interface BusStopFare { stop: number; stops: number; cost: number; routes: string[] }
 export interface BusRide {
@@ -32,25 +35,25 @@ const RATE: Record<Kind, number> = {
 
 export class Network {
   readonly stations: (LatLng & { name: string })[];
-  readonly stops: (LatLng & { name: string })[];
+  readonly stops: (LatLng & { name: string; letter: string })[];
   /** The edge of the map: a loop drawn around every Zone 1 station. */
   readonly edge: LatLng[];
-  private links: { to: number; cost: number; minutes: number }[][];
+  private links: { to: number; cost: number; minutes: number; line: string }[][];
   private routesAt = new Map<number, { bus: number; at: number }[]>();
-  private fares = new Map<string, (Fare | null)[]>();
+  private fares = new Map<string, { fares: (Fare | null)[]; before: number[] }>();
   private linesOf: Set<string>[];
 
   constructor(private data: TransportData) {
     const place = ([name, lat, lng]: [string, number, number]) => ({ name, lat, lng });
     this.stations = data.stations.map(place);
-    this.stops = data.stops.map(place);
+    this.stops = data.stops.map(([name, lat, lng, letter = '']) => ({ name, lat, lng, letter }));
     this.links = this.stations.map(() => []);
     this.linesOf = this.stations.map(() => new Set());
     for (const [a, b, minutes, line] of data.edges) {
       const cost = minutes * RATE[data.lines[line].kind];
       for (const s of [a, b]) this.linesOf[s].add(data.lines[line].name);
-      this.links[a].push({ to: b, cost, minutes });
-      this.links[b].push({ to: a, cost, minutes });
+      this.links[a].push({ to: b, cost, minutes, line });
+      this.links[b].push({ to: a, cost, minutes, line });
     }
     data.buses.forEach((b, bus) => b.stops.forEach((s, at) => {
       if (!this.routesAt.has(s)) this.routesAt.set(s, []);
@@ -81,10 +84,14 @@ export class Network {
   busStop(bus: number, at: number): LatLng & { name: string } { return this.stops[this.data.buses[bus].stops[at]]; }
 
   /** The cheapest fare from one station to every other. `top` charges the highest rate on every line. */
-  faresFrom(start: number, top = false): (Fare | null)[] {
+  faresFrom(start: number, top = false): (Fare | null)[] { return this.routesFrom(start, top).fares; }
+
+  private routesFrom(start: number, top: boolean) {
     const saved = this.fares.get(`${start}${top}`);
     if (saved) return saved;
     const best: (Fare | null)[] = this.stations.map(() => null);
+    /** The station before each one, on the cheapest way there. */
+    const before: number[] = this.stations.map(() => -1);
     const done = new Set<number>();
     best[start] = { cost: 0, minutes: 0 };
     for (;;) {
@@ -96,12 +103,47 @@ export class Network {
         const cost = best[at]!.cost + (top ? l.minutes * RULES.fares.deepPerMin : l.cost);
         const minutes = best[at]!.minutes + l.minutes;
         const old = best[l.to];
-        if (!old || cost < old.cost || (cost === old.cost && minutes < old.minutes)) best[l.to] = { cost, minutes };
+        if (!old || cost < old.cost || (cost === old.cost && minutes < old.minutes)) { best[l.to] = { cost, minutes }; before[l.to] = at; }
       }
     }
     const fares = best.map((f) => f && { cost: Math.round(f.cost), minutes: f.minutes });
-    this.fares.set(`${start}${top}`, fares);
-    return fares;
+    const out = { fares, before };
+    this.fares.set(`${start}${top}`, out);
+    return out;
+  }
+
+  /** The cheapest way between two stations, line by line, changing as little as it can. */
+  legs(from: number, to: number, top = false): Leg[] {
+    const { before } = this.routesFrom(from, top);
+    const way = [to];
+    while (way[0] !== from) { if (before[way[0]] < 0) return []; way.unshift(before[way[0]]); }
+    const price = (l: { cost: number; minutes: number }) => (top ? l.minutes * RULES.fares.deepPerMin : l.cost);
+    /** Each hop: its price, and every line that would do. Lines sharing a track can differ by half a minute, which isn't worth a change. */
+    const hops = way.slice(1).map((next, i) => {
+      const links = this.links[way[i]].filter((l) => l.to === next);
+      const best = links.reduce((a, b) => (price(b) < price(a) ? b : a));
+      const kind = (line: string) => this.data.lines[line].kind;
+      return { cost: price(best), lines: links.filter((l) => kind(l.line) === kind(best.line)).map((l) => l.line) };
+    });
+    const out: Leg[] = [];
+    for (let i = 0; i < hops.length;) {
+      const far = (line: string) => { let n = i; while (n < hops.length && hops[n].lines.includes(line)) n++; return n; };
+      const line = hops[i].lines.reduce((a, b) => (far(b) > far(a) ? b : a));
+      const end = far(line);
+      out.push({ line, name: this.data.lines[line].name, from: this.stations[way[i]].name, to: this.stations[way[end]].name, cost: Math.round(hops.slice(i, end).reduce((n, h) => n + h.cost, 0)) });
+      i = end;
+    }
+    return out;
+  }
+  /** The lines behind a train trip in the runner's list. Empty if its price can't be explained. */
+  legsOf(label: string, cost: number): Leg[] {
+    const [from, to] = label.split(' to ').map((name) => this.stations.findIndex((s) => s.name === name));
+    if (!(from >= 0) || !(to >= 0)) return [];
+    for (const top of [false, true]) {
+      const legs = this.legs(from, to, top);
+      if (legs.reduce((n, l) => n + l.cost, 0) === cost) return legs;
+    }
+    return [];
   }
 
   /** Every stop reachable on one bus from the stops near here. */

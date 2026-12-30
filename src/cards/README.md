@@ -75,6 +75,9 @@ What it does for the runner goes in `runner`:
 | `dealsCards` | Throws away and adds the cards `setUp` chose |
 | `doublesNext` | Doubles the next challenge and its penalty |
 | `penaltyTimes`, `hidesMap`, `topFares`, `noTransport`, `noTrains` | Handicaps |
+| `caption` | A word or two under its circle on the map, instead of the time left |
+| `stations` | Which stations count. The rest get a cross on the runner's map |
+| `beyond` | A line to get past: `{ from, bearing, metres }`. It fades in over the last 250 m |
 | `until` | What the runner must do to be free of it |
 
 A card can use any mix of these. One that needs something new, such as changing bus fares, needs a new part added to [`src/kit/card.ts`](../kit/card.ts) and to the game itself.
