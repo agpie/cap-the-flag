@@ -122,6 +122,8 @@ const edges = [...times.values()].map((t) => [hubs.indexOf(t.a), hubs.indexOf(t.
 // ---------- Buses ----------
 const near = (p: { lat: number; lng: number }, m: number) => [...stations.values()].some((s) => distanceM(s, p) <= m);
 const routeIds = new Map<string, string>();
+/** The letter on top of the stop. TfL sometimes gives a compass arrow instead, which isn't on the sign. */
+const letterOf = (p: any) => (/^[A-Z]{1,2}\d?$/.test(p.stopLetter ?? '') ? String(p.stopLetter) : '');
 const letters = new Map<string, string>();
 const lats = [...stations.values()].map((s) => s.lat), lngs = [...stations.values()].map((s) => s.lng);
 for (let lat = Math.min(...lats); lat <= Math.max(...lats) + 0.006; lat += 0.0115) {
@@ -134,8 +136,6 @@ for (let lat = Math.min(...lats); lat <= Math.max(...lats) + 0.006; lat += 0.011
     }
   }
 }
-/** The letter on top of the stop. TfL sometimes gives a compass arrow instead, which isn't on the sign. */
-const letterOf = (p: any) => (/^[A-Z]{1,2}\d?$/.test(p.stopLetter ?? '') ? String(p.stopLetter) : '');
 const stops = new Map<string, { i: number; name: string; lat: number; lng: number; letter: string }>();
 const buses: { route: string; stops: number[] }[] = [];
 for (const [id, route] of [...routeIds].sort((a, b) => a[1].localeCompare(b[1], undefined, { numeric: true }))) {
