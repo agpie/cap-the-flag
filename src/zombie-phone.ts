@@ -4,7 +4,7 @@ import { distanceM, type LatLng } from './geo';
 import { FOUND_M, nearest, pickThing, type Hunts } from './hunts';
 import type { Body, RoomStorage } from './net/room';
 import { ZOMBIES as Z } from './settings';
-import { dueShowdown, fakeSpot, isEndgame, nextCentre, reachOf, stagesOf, zoneDue, mayPass, paced, sweepAt, sweepNow, type Spotted, type ZEvent, type ZombieBody } from './zombies';
+import { dueShowdown, fakeSpot, isEndgame, groundFor, nextCentre, reachOf, stagesOf, zoneDue, mayPass, paced, sweepAt, sweepNow, type Spotted, type ZEvent, type ZombieBody } from './zombies';
 
 export interface Player {
   id: string;
@@ -24,6 +24,8 @@ export interface Around {
   onMap: (p: LatLng) => boolean;
   edge: readonly LatLng[];
   streets: readonly LatLng[];
+  /** How good the streets are for a last circle, from 0 to 9. Null until it has loaded. */
+  ground: ((p: LatLng) => number) | null;
   hunts: Hunts;
   /** Whether this phone is the one that acts for everyone. */
   keeper: boolean;
@@ -98,7 +100,7 @@ export class Duties {
     }
     const zone = zoneDue(g, now);
     if (zone !== null) {
-      const centre = nextCentre(g.zombies!.radiiM[zone], zone ? stagesOf(g)[zone - 1].to : null, env.runners, env.streets, env.onMap);
+      const centre = nextCentre(g.zombies!.radiiM[zone], zone ? stagesOf(g)[zone - 1].to : null, env.runners, env.streets, env.onMap, Math.random, groundFor(zone, g.zombies!.radiiM, env.ground));
       if (centre) this.once(g, `zone${zone}`, () => say({ do: 'zone', n: zone, ...centre, fromM: zone ? g.z!.zones[zone - 1].radiusM : Math.ceil(reachOf(env.edge, centre)) }));
     }
     const due = dueShowdown(g, now);

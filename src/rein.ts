@@ -1,8 +1,9 @@
 import L from 'leaflet';
 import type { LatLng } from './geo';
 
-/** Room left around the play zone, as a share of its size. */
-const SPARE = 0.12;
+/** Room left around everything that has to fit, as a share of its size, and to clear what's drawn over the edges of the map. */
+const SPARE = 0.25;
+const CLEAR: L.PointExpression = [40, 90];
 const done = new WeakMap<L.Map, string>();
 
 /**
@@ -19,6 +20,6 @@ export function reinIn(map: L.Map, points: readonly LatLng[]) {
   done.set(map, key);
   // Leaflet never suggests a zoom below the current limit, so lift that first.
   map.options.minZoom = 0;
-  map.setMinZoom(map.getBoundsZoom(zone));
+  map.setMinZoom(map.getBoundsZoom(zone, false, L.point(CLEAR)));
   map.setMaxBounds(zone);
 }
