@@ -12,7 +12,7 @@ export type Role = 'runner' | 'chaser';
 
 export interface Fix { lat: number; lng: number; acc: number; at: number }
 
-const CARD_STEPS = ['bought', 'set', 'fired', 'played', 'sprung', 'paid', 'freed', 'dropped', 'done'] as const;
+const CARD_STEPS = ['bought', 'set', 'fired', 'played', 'sprung', 'paid', 'freed', 'dropped', 'sold', 'done'] as const;
 const DECK_NAMES: readonly Deck[] = ['curse', 'trap', 'power-up', 'cursed', 'event'];
 
 /** Live messages are passed on and forgotten. Stored ones can be fetched later. */

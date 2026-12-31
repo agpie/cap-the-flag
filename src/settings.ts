@@ -24,6 +24,8 @@ export const RULES = {
   challenge: { penaltyMs: 5 * MIN },
   /** Every card costs the same, and they are all in one deck. */
   cardPrice: 400,
+  /** What a curse or trap the runner can no longer use is worth, once they have every flag. */
+  tradeIn: 200,
   maxCardsHeld: 3,
   maxTrapsSet: 2,
 } as const;

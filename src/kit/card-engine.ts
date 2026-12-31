@@ -71,12 +71,15 @@ export interface Held {
   changedAt: number;
 }
 
+/** Whether a card is no use once the runner has every flag. It can only be traded in then. */
+export const spent = (id: string) => { const c = CARDS.get(id); return !!c && (c.deck !== 'power-up' || !!c.file.needsFlags); };
+
 /**
  * Draws at random. No card repeats until the deck runs out. Once the runner has
  * every flag, only power-ups can still be used, so only those are drawn.
  */
 export function drawCard(cards: readonly Held[], stations: boolean, random: () => number, escaping = false): string | null {
-  const ids = [...CARDS].filter(([id, c]) => (escaping ? c.deck === 'power-up' : isDrawn(c.deck)) && worksHere(id, stations) && !hadIts(id, cards)).map(([id]) => id);
+  const ids = [...CARDS].filter(([id, c]) => isDrawn(c.deck) && !(escaping && spent(id)) && worksHere(id, stations) && !hadIts(id, cards)).map(([id]) => id);
   if (!ids.length) return null;
   const times = (id: string) => cards.filter((c) => c.id === id).length;
   const least = Math.min(...ids.map(times));

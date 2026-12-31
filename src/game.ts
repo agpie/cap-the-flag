@@ -4,7 +4,7 @@
  * answer, so a phone that reopens after a lock is straight back in the game.
  */
 import { distanceM, type LatLng } from './geo';
-import { CARDS, deckName, takeDiscounts, type Held } from './kit/card-engine';
+import { CARDS, deckName, takeDiscounts, type Held, spent } from './kit/card-engine';
 import type { Fix, Message, Role } from './net/room';
 import type { Place } from './places';
 import { RULES, TRACKING, type Mode } from './settings';
@@ -186,6 +186,9 @@ function cardStep(game: Game, from: string, body: Extract<Message['body'], { typ
     Object.assign(held, { firedAt: held.firedAt ?? at, changedAt: at });
   } else if (step === 'dropped' && runner && held.state === 'held') {
     held.state = 'done';
+  } else if (step === 'sold' && runner && held.state === 'held' && game.flags.length >= RULES.flags && spent(held.id)) {
+    held.state = 'done';
+    game.money.push({ kind: 'earn', at, label: `Traded in: ${CARDS.get(held.id)!.file.title}`, amount: RULES.tradeIn });
   } else if (step === 'paid' && chaser && held.state === 'played') {
     // Partners notice the same thing, so each payment has a name and only counts once.
     const pays = CARDS.get(held.id)?.file.runner?.paysInside;

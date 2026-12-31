@@ -33,7 +33,7 @@ export interface Table {
   /** Where each group of chasers was last seen, or null. Never show this to the runner. */
   chaserTeams: (LatLng | null)[];
   /** The other cards in the runner's hand. */
-  hand: { key: string; id: string; title: string; /** It only comes up once a game, so it can't be copied. */ once?: boolean }[];
+  hand: { key: string; id: string; title: string; /** It only comes up once a game, so it can't be copied. */ once?: boolean; /** The runner has every flag, so it can only be traded in. */ spent?: boolean }[];
   /** Draws a random card, and returns its id. */
   draw: () => string | null;
   /** What the runner picked from the card's `choices`, in order. */
@@ -99,6 +99,8 @@ export interface CardFile<Data> {
   lastsMs?: number;
   /** Set this if it makes no sense away from Zone 1. For traps, use `trap` instead. */
   needsStations?: boolean;
+  /** Set this if it does nothing once the runner has every flag. Curses and traps never work then, so it's only for power-ups. */
+  needsFlags?: boolean;
   /**
    * Traps only: where it can be set, and how close a chaser must come. For a
    * station trap, the circle is how near the entrances a chaser who loses GPS is

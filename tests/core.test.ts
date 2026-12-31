@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { distanceM, travel } from '../src/geo';
+import { bearingDeg, distanceM, pastLine, travel } from '../src/geo';
 import { isPartyCode, newPartyCode, open, partyKeys, seal, showCode, tidyCode } from '../src/net/crypto';
 import { parseBody } from '../src/net/room';
 import { duration, newStats, reportText } from '../src/report';
@@ -51,5 +51,20 @@ describe('report', () => {
     const text = reportText(s, { phone: 'iPhone', awake: true, heading: null, relays: [], unsent: 0 }, 300_000);
     expect(text).toContain('Times locked or hidden: 2 (2 min 0 s total, 1 min 30 s longest)');
     expect(duration(3_720_000)).toBe('1 h 2 min');
+  });
+});
+
+describe('the part of an area past a line', () => {
+  const here = { lat: 51.5, lng: -0.12 };
+  const at = (east: number, north: number) => travel(travel(here, 90, east), 0, north);
+  it('is cut off at the edge, even where the edge bends inwards', () => {
+    const past = pastLine([at(-1000, -1000), at(1000, -1000), at(1000, 1000), at(0, 200), at(-1000, 1000)], here, 0, 600);
+    expect(past.line).toHaveLength(2);
+    for (const p of past.line.flat()) expect(Math.abs(distanceM(here, p) * Math.cos((bearingDeg(here, p) * Math.PI) / 180) - 600)).toBeLessThan(3);
+    for (const p of past.area) expect(p.lat).toBeGreaterThan(at(0, 595).lat);
+    expect(past.line.map(([a, b]) => Math.round(distanceM(a, b) / 50) * 50)).toEqual([500, 500]);
+  });
+  it('is empty when the line misses it', () => {
+    expect(pastLine([at(-100, -100), at(100, -100), at(0, 100)], here, 0, 600)).toEqual({ area: [], line: [] });
   });
 });

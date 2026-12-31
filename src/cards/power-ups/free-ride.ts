@@ -1,6 +1,6 @@
 import { card } from '../../kit/card';
 
-const COINS = 750;
+const COINS = 500;
 
 export default card({
   title: 'Free ride',
