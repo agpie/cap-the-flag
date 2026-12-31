@@ -60,7 +60,8 @@ check((await s.locator('.pin.blip.hunter').count()) === 2, 'runners see where bo
 check((await r.locator('.pin.me.closest').count()) === 0 && !(await c.evaluate(() => (document.getElementById('z-sweep')!.parentElement as HTMLElement).offsetParent)), 'sweeps and their prize are over');
 await has(c, 'needle', /\d+ m[\s\S]*(north-west|west|south-west), to the nearest runner/, 15_000);
 await shot(c, 'e-far');
-check((await c.locator('#travel .ban').count()) === 0 && /No trains/.test(await r.innerText('#strip')), 'only the runners lose the trains');
+await has(r, 'strip', 'No trains', 30_000);
+check((await c.locator('#travel .ban').count()) === 0, 'only the runners lose the trains');
 const before = await c.innerText('#needle');
 await walk(c, { lat: mid.lat - 0.0008, lng: mid.lng + 0.0012 });
 await has(c, 'needle', /west/i, 15_000);
@@ -72,7 +73,11 @@ await shot(c, 'e-chaser');
 check(before.length > 0, 'the compass always points at whoever is nearest');
 
 // ---------- A showdown ----------
-await has(r, 'board', 'Showdown', 90_000);
+// One may already have come and gone, so wait for a fresh one.
+const events = async () => (await log(r)).filter((m) => m.body.do === 'event').length;
+const had = await events();
+for (let i = 0; i < 400 && (await events()) === had; i++) { await got(r); await got(s); await r.waitForTimeout(200); }
+await has(r, 'board', 'Showdown', 10_000);
 await shot(r, 'e-showdown');
 await got(r); await got(s);
 await shot(s, 'e-found');

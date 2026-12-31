@@ -30,7 +30,7 @@ It is a web app with no server of its own. Phones talk to each other through pub
 11. The third flag shows everyone the exits. The runner escapes by reaching one, and scores 2 hours plus the time left.
 12. Chasers fill the capture meter by keeping everyone in their pair within the capture distance. With two pairs there is no meter and no dot: each pair has a compass that points at the runner, asks the other pair about theirs in **Messages**, and has to touch the runner. If they touch the runner, the runner taps the white flag twice.
 
-With seven or more, choose **Zombies** as the game. Everyone caught joins the chasers, and the last one caught wins. In practice mode it runs five times faster.
+With seven or more, choose **Zombies** as the game. Everyone caught joins the chasers, and the last one caught wins. It can be played in Zone 1 or in Zones 1 and 2. In practice mode it runs five times faster, and the **Practice** box has a button that skips to 10 seconds before the next zone closes in.
 
 Test flags and exits are placed at random, so one can land somewhere you can't go. Never enter private land or cross a road unsafely to reach it.
 
@@ -60,4 +60,4 @@ Merging to `main` publishes the site. In the repository's Settings → Pages, th
 
 The map is drawn from [OpenFreeMap](https://openfreemap.org) tiles, © [OpenMapTiles](https://www.openmaptiles.org/), with data from [OpenStreetMap](https://www.openstreetmap.org/copyright). Its colours and labels are in `src/map-style.ts`.
 
-Fares use `public/transport.json`, a copy of TfL's stations, timetables and bus routes. Things to find in showdowns are in `public/hunts.json`, from OpenStreetMap (the same action, with `hunts`). To refresh fares, run **Transport data** from the repository's Actions tab, which takes about 20 minutes. Powered by TfL Open Data. Contains OS data © Crown copyright and database rights 2016, and Geomni UK Map data © and database rights 2019.
+Fares use `public/transport.json`, a copy of TfL's stations, timetables and bus routes. Things to find in showdowns are in `public/hunts.json` and `public/hunts-2.json` for the bigger map, from OpenStreetMap (the same action, with `hunts` or `hunts-2`). To refresh fares, run **Transport data** from the repository's Actions tab, which takes about 20 minutes. Powered by TfL Open Data. Contains OS data © Crown copyright and database rights 2016, and Geomni UK Map data © and database rights 2019.
