@@ -22,7 +22,7 @@ import { addBasemap, setNight } from './basemap';
 import { pretendPhoto, takePhoto } from './camera';
 import { BLOCKED, CHIMES, KeepAwake, phoneName, pretendLocation, Sounds, startCompass, watchLocation } from './device';
 import {
-  clockEnd, clockStart, closeness, debtPenaltyMs, endOf, everyone, headStart, pairUp, phaseOf, purse, replay, scoreOf, steadyPosition, stepMeter,
+  clockEnd, clockStart, closeness, debtPenaltyMs, endOf, everyone, headStart, pairUp, phaseOf, purse, replay, scoreOf, steadyPosition, stepMeter, touchOnly,
   teamAdvice, type Closeness, type Ending, type Game, type Person, type Phase, type Setup,
 } from './game';
 import { dissolve } from './kit/dissolve';
@@ -33,9 +33,9 @@ import { reinIn } from './rein';
 import { isNight } from './sun';
 import { CODE_LENGTH, isPartyCode, newPartyCode, showCode, tidyCode } from './net/crypto';
 import { parsePlaces, Room, type Fix, type Message, type Role } from './net/room';
-import { PLACES, STARTS, upTo, type Place } from './places';
+import { placesFor, STARTS, upTo, type Place } from './places';
 import { countFix, duration, newStats, reportText, type Stats } from './report';
-import { APP, LENGTHS, NETWORK, RULES, SPREAD, TRACKING, TRANSPORT, TRAPS, ZONE_EDGE_M } from './settings';
+import { APP, balance, LENGTHS, NETWORK, RULES, SPREAD, TRACKING, TRANSPORT, TRAPS, ZONE_EDGE_M, type Mode } from './settings';
 import { pickExits, pickFlags } from './spawn';
 import { phoneStorage } from './storage';
 import { loadNetwork, type Network } from './transport';
@@ -491,10 +491,22 @@ let strayed = false;
 /** In a pair of runners, the first one's phone keeps the accounts for both. */
 const keepsAccounts = () => !!room && playing() && game!.runners[0] === room.me;
 
-async function getNetwork() {
-  for (let wait = 2_000; !network; wait = Math.min(60_000, wait * 2)) {
+/** Which map this game uses, or the next one would. */
+const wideNow = () => (game && playing() ? game.mode : modeChosen()) === 'wide';
+const networks = new Map<boolean, Network>();
+const fetching = new Set<boolean>();
+/** Makes sure the stations and fares in use are for the right zones. */
+function pickNetwork() {
+  const wide = wideNow();
+  network = networks.get(wide) ?? null;
+  if (!network && session) void getNetwork(wide);
+}
+async function getNetwork(wide = false) {
+  if (fetching.has(wide)) return;
+  fetching.add(wide);
+  for (let wait = 2_000; !networks.has(wide); wait = Math.min(60_000, wait * 2)) {
     try {
-      network = await loadNetwork();
+      networks.set(wide, await loadNetwork(wide));
     } catch (e) {
       console.warn('No fares yet:', e);
       await new Promise((done) => setTimeout(done, wait));
@@ -565,7 +577,7 @@ function charge(t: Trip) {
 
 /** Losing every coin for leaving Zone 1, unless a bus is taking them out and back. */
 function checkStray(now: number) {
-  if (!network || !keepsAccounts() || game!.mode !== 'full' || !myFix || problem || myFix.acc > TRACKING.maxAccuracyM) return;
+  if (!network || !keepsAccounts() || game!.mode === 'quick' || !myFix || problem || myFix.acc > TRACKING.maxAccuracyM) return;
   if (network.insideZone(myFix)) {
     straySince = null;
     strayed = false;
@@ -601,7 +613,7 @@ function world(): World {
     canRide: !!game && purse(game).coins >= 0 && game.penaltyUntil <= now && !handicap('noTransport') && !handicap('noTrains'), noMap: handicap('hidesMap'),
     stations: inLondon ? network!.stations : [],
     streets: inLondon ? [...network!.stops, ...network!.stations] : [],
-    landmarks: inLondon ? [...PLACES, ...STARTS.map((s) => ({ ...s, name: `${s.name} station` }))] : [],
+    landmarks: inLondon ? [...placesFor(game?.mode ?? 'full'), ...STARTS.map((s) => ({ ...s, name: `${s.name} station` }))] : [],
   };
 }
 
@@ -909,7 +921,7 @@ let ghost: L.Marker | null = null;
 function cantPlace(p: { lat: number; lng: number }): string {
   if (!game) return '';
   if (phase() === 'head' && distanceM(p, game.start) < TRAPS.clearOfStartM) return `Not within ${TRAPS.clearOfStartM} m of the start until the head start ends.`;
-  if (game.mode === 'full' && network && !network.insideZone(p)) return 'Traps have to be inside the dashed line.';
+  if (game.mode !== 'quick' && network && !network.insideZone(p)) return 'Traps have to be inside the dashed line.';
   return '';
 }
 
@@ -929,7 +941,7 @@ function startPlacing(held: Held | null) {
         .on('click', () => confirmPlace(s, `at ${s.name}`)).addTo(placeLayer);
     }
     if (open.length) map.fitBounds(L.latLngBounds(open.map((s) => [s.lat, s.lng])), { padding: [15, 15] });
-  } else if (game.mode === 'full' && network) {
+  } else if (game.mode !== 'quick' && network) {
     L.polygon(network.edge, { stroke: false, fillColor: '#ffc21a', fillOpacity: 0.16, interactive: false }).addTo(placeLayer);
   }
   if (phase() === 'head') {
@@ -987,7 +999,7 @@ $('stop-placing').addEventListener('click', () => {
 
 const hasStations = () => world().stations.length > 0;
 /** Whatever comes next off the deck. */
-const drawNow = () => drawCard(game!.cards, hasStations(), Math.random, game!.flags.length >= RULES.flags);
+const drawNow = () => drawCard(game!.cards, hasStations(), Math.random, game!.flags.length >= RULES.flags, touchOnly(game!));
 const handFull = () => inHand(game!.cards).length >= handSize(game!.cards, Date.now());
 /** The card being looked at or played, which can't choose itself. */
 let playingKey = '';
@@ -1289,7 +1301,7 @@ function runCards(now: number) {
   if (amRunner()) {
     // The first runner's phone deals the free card, once it knows whether there are stations.
     const key = `${game.id.slice(0, 12)}-first`;
-    if (game.runners[0] === me() && RULES.startingCards && (network || now - game.startedAt > 20_000) && !game.cards.some((c) => c.key === key)) {
+    if (game.runners[0] === me() && game.freeCards && (network || now - game.startedAt > 20_000) && !game.cards.some((c) => c.key === key)) {
       once(key, () => {
         const id = drawNow();
         if (id) takeCard(id, 0, key);
@@ -1355,7 +1367,7 @@ let zoneLine: L.LayerGroup | null = null;
 /** Stations and bus stops, with what the runner can afford and what a side can't use just now. */
 function drawFares() {
   if (!map) return;
-  const on = playing() && !!game && (amRunner() || amChaser()) && game.mode === 'full' && !!network;
+  const on = playing() && !!game && (amRunner() || amChaser()) && game.mode !== 'quick' && !!network;
   if (on && !zoneLine) {
     const { edge } = network!;
     const world: L.LatLngTuple[] = [[50, -3], [53, -3], [53, 3], [50, 3]];
@@ -1498,7 +1510,7 @@ function drawPurse(g: Game, runner: boolean) {
     const title = !e ? 'Start of the game' : e.kind === 'stray' ? 'Left the map' : e.kind === 'card' ? `Bought ${e.label.replace(/^[^:]*: /, '')}` : e.label;
     const from = e?.kind === 'earn' ? ([...CHALLENGES.values()].some((c) => c.title === e.label) ? 'Challenge won, ' : pictureOf(e.label) ? 'From a card, ' : '') : trip ? (trip.mode === 'bus' ? 'Bus, ' : 'Train, ') : '';
     const at = e ? e.at - clockStart(g) : null;
-    const sum = !e ? RULES.startingCoins : e.kind === 'stray' ? null : e.kind === 'earn' ? e.amount : -(e.cost - (e.kind === 'trip' ? e.off ?? 0 : 0));
+    const sum = !e ? game!.startingCoins ?? RULES.startingCoins : e.kind === 'stray' ? null : e.kind === 'earn' ? e.amount : -(e.cost - (e.kind === 'trip' ? e.off ?? 0 : 0));
     li.className = trip?.undone ? 'undone' : sum !== null && sum > 0 ? 'plus' : '';
     li.dataset.trip = trip?.id ?? '';
     drawJourney(journey as HTMLDetailsElement, trip);
@@ -1555,7 +1567,7 @@ function announceFlags(before: Game | null) {
         ...(game?.exits ?? []).map((e, i): Row => [`Exit ${'ABCD'[i]}`, myFix ? shortDistance(distanceM(e, myFix)) : 'On map', 'good']),
         ...($('game').classList.contains('no-clock') ? [] : [['Time left', timeText(clockEnd(game!) - Date.now()), 'some'] as Row]),
       ],
-      words: () => (amRunner() ? 'Get to either exit without being in debt, or hold out until time runs out. The chasers can see the exits too.' + (game && inHand(game.cards).some((c) => spent(c.id)) ? ` Your curses and traps are over: tap one to turn it into ${RULES.tradeIn.least} to ${RULES.tradeIn.most} coins.` : '') : 'Stop the runner reaching either exit. Both of them are on your map.'),
+      words: () => (amRunner() ? 'Get to any exit without being in debt, or hold out until time runs out. The chasers can see the exits too.' + (game && inHand(game.cards).some((c) => spent(c.id)) ? ` Your curses and traps are over: tap one to turn it into ${RULES.tradeIn.least} to ${RULES.tradeIn.most} coins.` : '') : 'Stop the runner reaching an exit. They are all on your map.'),
       live: () => playing() && !!game?.exits,
       button: 'Show me', press: showEveryone,
     });
@@ -1708,7 +1720,7 @@ function drawBeyond() {
     let had = beyond.get(held.key);
     if (!had) {
       // Only the part inside the play zone, or a big square where there isn't one.
-      const zone = game!.mode === 'full' && network ? network.edge : [-45, 45, 135, 225].map((side) => travel(middle, bearing + side, 2_500));
+      const zone = game!.mode !== 'quick' && network ? network.edge : [-45, 45, 135, 225].map((side) => travel(middle, bearing + side, 2_500));
       const past = pastLine(zone, from, bearing, metres);
       const area = L.polygon(past.area, { stroke: false, fillColor: '#0f6b34', interactive: false });
       const line = L.polyline(past.line, { color: '#0f6b34', weight: 5, dashArray: '1 11', lineCap: 'round', interactive: false });
@@ -1893,7 +1905,7 @@ function drawStanding(now: number) {
     : problem === BLOCKED ? ["Location is off. Others can't see you.", 'trouble', 'gps']
     : offline ? ["No connection. Others can't see you.", 'trouble', 'deadzone']
     : straySince !== null ? ['You are off the map. Head back in.', 'trouble', 'leave']
-    : weak ? [amRunner() ? 'Weak GPS. Flags and exits need a better signal.' : 'Weak GPS. The meter is paused.', 'careful', 'gps'] : null;
+    : weak ? [amRunner() ? 'Weak GPS. Flags and exits need a better signal.' : touchOnly(game!) ? 'Weak GPS. Your dot may be wrong.' : 'Weak GPS. The meter is paused.', 'careful', 'gps'] : null;
   const words = now_?.[0] ?? '';
   if (words !== wrong) {
     // Being told it's fixed only helps if they were told it was broken.
@@ -1983,6 +1995,7 @@ function lineUp() {
   return { runners, chasers, teams, pairs };
 }
 
+const modeChosen = (): Mode => (chosenMode() === 'quick' ? 'quick' : $<HTMLSelectElement>('zones').value === '2' ? 'wide' : 'full');
 const chosenMode = () => $<HTMLSelectElement>('length').value as keyof typeof LENGTHS;
 
 /** Where a new game would start, or null if that isn't possible. */
@@ -1990,7 +2003,7 @@ function startPlace(): Place | null {
   const value = $<HTMLSelectElement>('start-at').value;
   if (value !== 'here') return STARTS[Number(value)];
   if (!myFix) return null;
-  const inZone = PLACES.some((p) => distanceM(p, myFix!) <= ZONE_EDGE_M);
+  const inZone = placesFor(modeChosen()).some((p) => distanceM(p, myFix!) <= ZONE_EDGE_M);
   if (chosenMode() !== 'quick' && !inZone) return null;
   return { name: 'Where you were', lat: myFix.lat, lng: myFix.lng };
 }
@@ -2003,7 +2016,7 @@ function startProblem(): string | null {
       : `${nameOf(other[0])} is in practice mode and you aren't, so you're in different places. Use their invite link, or the debug menu on the join screen.`;
   }
   const place = startPlace();
-  if (!place) return myFix ? 'A full game has to start in Zone 1. The 10-minute test works anywhere.' : 'Waiting for your location before you can start here.';
+  if (!place) return myFix ? `A full game has to start in ${modeChosen() === 'wide' ? 'Zone 1 or 2' : 'Zone 1'}. The 10-minute test works anywhere.` : 'Waiting for your location before you can start here.';
   const away = myFix ? distanceM(place, myFix) : 0;
   return away > 500 ? `You're ${(away / 1000).toFixed(1)} km from ${place.name}. Everyone should be there before you start.` : null;
 }
@@ -2025,7 +2038,10 @@ function drawLobby() {
   wait(chaseWait, !chasers.length ? 'Waiting for chasers' : chasers.length === 1 || chasers.length === 3 ? 'Waiting for another chaser' : '');
   setText($('switch').querySelector('span')!, people.get(me())?.role === 'runner' ? 'Switch to chaser' : 'Switch to runner');
   const chosen = (id: string) => $<HTMLSelectElement>(id).selectedOptions[0]?.dataset.short ?? '';
-  for (const id of ['length', 'start-at', 'distance']) setText($(id).parentElement!.querySelector('strong')!, chosen(id));
+  // Two pairs have to touch the runner, so there is no distance to choose.
+  $('distance').parentElement!.hidden = teams.length > 1;
+  $('zones').parentElement!.hidden = chosenMode() === 'quick';
+  for (const id of ['length', 'start-at', 'zones', 'distance']) setText($(id).parentElement!.querySelector('strong')!, chosen(id));
   const busy = playing();
   const uneven = pairs && teams.some((t) => t.length !== 2) ? 'Each pair needs two chasers. Tap Pair A or B to move someone.' : null;
   setText($('advice'), busy ? 'A game is on. You can join the next one.' : startProblem() ?? teamAdvice(runners.length, chasers.length) ?? uneven ?? '');
@@ -2165,6 +2181,8 @@ const onlyOne = (sights: Sight[]) => sights.length === 1 && !sights[0].areaM;
 
 /** The capture meter: a small square until there's something to say. */
 function drawMeter(value: number, state: Closeness, g: Game, hidden = false, behind?: { name: string; away: string }) {
+  show('meter', !touchOnly(g));
+  if (touchOnly(g)) return;
   const share = hidden ? 0 : Math.round((value / g.captureFillMs) * 100);
   const bar = $('meter');
   if (!bar.querySelector('.icon')) bar.querySelector('b')!.append(icon('capture', 34));
@@ -2338,7 +2356,7 @@ function drawSplash(now: number) {
   if (!$('splash-icon').childElementCount) $('splash-icon').append(icon('dove', 110));
   setText($('splash-who'), runner ? "You're the runner" : `You're chasing ${them}`);
   setText($('splash-title'), runner ? 'Get away' : 'Wait here');
-  setText($('splash-words'), runner ? `You get a head start of ${wait}, when the chasers can't see you. Walk, never run.` : `You'll see where ${them} is when the head start ends.${partners.length ? ` Stay with ${list(partners)}.` : ''}`);
+  setText($('splash-words'), runner ? `You get a head start of ${wait}, when the chasers can't see you. Walk, never run.` : `You'll see where ${them} is when the head start ends.${partners.length ? ` Stay with ${list(partners)}.` : ''}${touchOnly(g) ? ' You have to touch them to catch them.' : ''}`);
   setText($('splash-label'), intro ? 'Starts in' : 'Head start');
   setText($('splash-clock'), timeText((intro ? headStart(g) : clockStart(g)) - now));
   show('splash-acts', !runner);
@@ -2367,6 +2385,7 @@ function render() {
 
 function draw() {
   if (!session) return;
+  pickNetwork();
   const now = Date.now();
   const at = phase();
   if (room && at !== lastPhase) {
@@ -2469,6 +2488,7 @@ for (const [value, l] of Object.entries(LENGTHS)) if (practice || value !== 'pra
 for (const m of [RULES.captureDistanceM, RULES.captureFallbackM]) $<HTMLSelectElement>('distance').add(short(new Option(`${m} m`, String(m)), `${m} m`));
 
 $<HTMLSelectElement>('start-at').add(short(new Option('Where we are now', 'here'), 'Here'));
+for (const [value, label, words] of [['1', 'Zone 1', 'Zone 1'], ['2', 'Zones 1 and 2', 'Zones 1, 2']]) $<HTMLSelectElement>('zones').add(short(new Option(label, value), words));
 STARTS.forEach((p, i) => $<HTMLSelectElement>('start-at').add(short(new Option(p.name, String(i)), p.name)));
 $('collect').addEventListener('click', () => void collect());
 
@@ -2486,7 +2506,7 @@ function drawButtons() {
   put('join-how', 'help', 34); put('share', 'share', 34); put('flags-close', 'cross', 18); put('cover-ring', 'lock', 60); put('tool-move', 'pin', 24); put('tool-ask', 'deck', 24); put('tool-give', 'card', 24); put('tool-top', 'runner', 22);
   const before = (el: Element, name: Icon, size: number) => el.prepend(icon(name, size));
   before($('switch'), 'swap', 28); before($('collect'), 'camera', 28);
-  (['clock', 'pin', 'capture'] as const).forEach((name, i) => document.querySelectorAll('.options label > b')[i].append(icon(name, 30)));
+  (['clock', 'pin', 'map', 'capture'] as const).forEach((name, i) => document.querySelectorAll('.options label > b')[i].append(icon(name, 30)));
   for (const [id, name] of [['spending', 'swap'], ['how', 'help'], ['health', 'gps'], ['alert', 'earlywarning'], ['cancel', 'warn'], ['leave', 'leave']] as const) before($(id), name, 32);
   for (const b of document.querySelectorAll('[data-close]')) b.append(icon('cross', 24));
   for (const [role, name] of [['runner', 'runner'], ['chaser', 'chaser']] as const) before(document.querySelector(`.pick.${role} span`)!, name, 30);
@@ -2548,6 +2568,7 @@ function howToPlay() {
       document.createElement('hr'),
       title('chaser', 'Chasers'),
       row('chaser', 'capture', 'Fill the capture meter', `Both of you need to stay within ${RULES.captureDistanceM} m of the runner. Touching them works too.`),
+      row('chaser', 'white', 'Two pairs? Touch them', 'There is no meter with four chasers.'),
       row('curse', 'deadzone', 'Watch for curses', "Circles on your map show what's stopping you."),
       Object.assign(document.createElement('p'), { className: 'safe', textContent: 'Walk, never run. Look up near roads and platforms.' }),
       fullRules(),
@@ -2573,14 +2594,15 @@ $('start').addEventListener('click', () => {
   const start = startPlace();
   if (!room || playing() || !start || !runners.length || !teams.length) return;
   const length = chosenMode();
-  const mode = length === 'quick' ? 'quick' : 'full';
+  const mode = modeChosen();
+  const { headStartMs: usual, startingCoins, freeCards, touchOnly: touch } = balance(teams.length, mode);
   const { headStartMs, timeLimitMs, captureFillMs } = FAST ?? LENGTHS[length];
   const introMs = FAST?.introMs ?? (import.meta.env.DEV && params.has('brisk') ? 1_500 : RULES.introMs);
   const setup: Setup = {
     mode, start,
     // Cancelling is only timed to the second, so a very quick restart must still come after it.
-    startedAt: Math.max(Date.now(), game?.end?.how === 'cancelled' ? game.end.at + 1_000 : 0), introMs, headStartMs, timeLimitMs, captureFillMs,
-    captureM: Number($<HTMLSelectElement>('distance').value), runners, teams,
+    startedAt: Math.max(Date.now(), game?.end?.how === 'cancelled' ? game.end.at + 1_000 : 0), introMs, headStartMs: !FAST && length === 'full' ? usual : headStartMs, timeLimitMs, captureFillMs, startingCoins, freeCards,
+    captureM: touch ? 0 : Number($<HTMLSelectElement>('distance').value), runners, teams,
   };
   void room.send({ type: 'start', setup });
 });

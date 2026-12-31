@@ -30,7 +30,7 @@ export function recap(g: Game, now: number): Stop[] {
     add(playedAt, file.icon, `${file.title} ${deck === 'trap' ? 'went off' : deck === 'cursed' ? 'accepted' : 'played'}`);
   }
   const challenges = new Set([...CHALLENGES.values()].map((c) => c.title));
-  let purse: number = RULES.startingCoins;
+  let purse: number = g.startingCoins ?? RULES.startingCoins;
   for (const e of [...g.money].sort((a, b) => a.at - b.at)) {
     const before = purse;
     if (e.kind === 'earn') {

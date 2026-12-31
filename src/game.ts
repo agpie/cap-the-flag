@@ -20,6 +20,9 @@ export interface Setup {
   timeLimitMs: number;
   captureM: number;
   captureFillMs: number;
+  /** Left out by older versions, which only had the usual amounts. */
+  startingCoins?: number;
+  freeCards?: number;
   runners: string[];
   /** Each inner list is one group of chasers who stay together. */
   teams: string[][];
@@ -54,8 +57,8 @@ export type Entry = { at: number } & (
 );
 
 /** Coins left, and how many were spent that the runner didn't have. */
-export function purse(g: Pick<Game, 'money'>): { coins: number; overspent: number } {
-  let coins: number = RULES.startingCoins;
+export function purse(g: Pick<Game, 'money' | 'startingCoins'>): { coins: number; overspent: number } {
+  let coins: number = g.startingCoins ?? RULES.startingCoins;
   let overspent = 0;
   for (const e of [...g.money].sort((a, b) => a.at - b.at)) {
     if (e.kind === 'earn') coins += e.amount;
@@ -69,7 +72,7 @@ export function purse(g: Pick<Game, 'money'>): { coins: number; overspent: numbe
   return { coins, overspent };
 }
 
-export const debtPenaltyMs = (g: Pick<Game, 'money'>) => purse(g).overspent * RULES.debtPenaltyMsPerCoin;
+export const debtPenaltyMs = (g: Pick<Game, 'money' | 'startingCoins'>) => purse(g).overspent * RULES.debtPenaltyMsPerCoin;
 export interface Person { name: string; role: Role; phone: string }
 
 export const everyone = (g: Setup) => [...g.runners, ...g.teams.flat()];
@@ -231,6 +234,9 @@ export function steadyPosition(fixes: readonly Fix[], now: number): LatLng | nul
   return { lat: lat / total, lng: lng / total };
 }
 
+/** Games with two pairs of chasers have no capture meter, which is saved as a capture distance of nothing. */
+export const touchOnly = (g: Pick<Setup, 'captureM'>) => g.captureM === 0;
+
 export type Closeness = 'near' | 'far' | 'unknown';
 
 /** Near when every chaser in some group is within the capture distance. */
@@ -239,6 +245,7 @@ export function closeness(
   runner: LatLng | null,
   chaser: (id: string) => LatLng | null,
 ): Closeness {
+  if (touchOnly(g)) return 'far';
   if (!runner) return 'unknown';
   let unsure = false;
   for (const team of g.teams) {
@@ -268,6 +275,6 @@ export function pairUp(chasers: string[]): string[][] {
 /** Null when the players match the rulebook, otherwise what is different. */
 export function teamAdvice(runners: number, chasers: number): string | null {
   if (!runners || !chasers) return 'You need at least one runner and one chaser.';
-  if ((runners === 1 && (chasers === 2 || chasers === 4)) || (runners === 2 && chasers === 2)) return null;
-  return 'Fine for a test. A real game is 1 runner and 2 or 4 chasers, or 2 of each.';
+  if ((runners === 1 && (chasers === 2 || chasers === 4)) || (runners === 2 && (chasers === 2 || chasers === 4))) return null;
+  return 'Fine for a test. A real game is 1 runner and 2 or 4 chasers, or 2 runners and 2 or 4 chasers.';
 }

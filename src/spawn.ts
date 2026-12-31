@@ -1,6 +1,6 @@
 /** Chooses where flags and exits go. */
 import { bearingDeg, distanceM, travel, type LatLng } from './geo';
-import { PLACES, type Place } from './places';
+import { placesFor, type Place } from './places';
 import { RULES, SPREAD, type Mode } from './settings';
 
 export type Random = () => number;
@@ -37,11 +37,11 @@ function spaced(options: readonly Place[], count: number, gap: number): Place[] 
 export function pickFlags(start: LatLng, mode: Mode, random: Random = Math.random): Place[] {
   const s = SPREAD[mode];
   for (let ease = 1; ; ease *= 0.85) {
-    const pool = mode === 'full' ? PLACES : spotsAround(start, s.flagFromStartM, s.flagFromStartM * 1.8, 'Spot', random);
+    const pool = mode !== 'quick' ? placesFor(mode) : spotsAround(start, s.flagFromStartM, s.flagFromStartM * 1.8, 'Spot', random);
     const options = pool.filter((p) => distanceM(p, start) >= s.flagFromStartM * ease);
     for (let i = 0; i < 40; i++) {
       const flags = spaced(shuffled(options, random), RULES.flags, s.flagGapM * ease);
-      if (flags) return mode === 'full' ? flags : relabel(flags, 'Test flag');
+      if (flags) return mode !== 'quick' ? flags : relabel(flags, 'Test flag');
     }
   }
 }
@@ -64,9 +64,9 @@ export function pickExits(
   const count = teams.length + RULES.extraExits;
   const known = teams.filter((t) => t !== null);
   const furthest = Math.max(s.exitGapM, ...known.map((t) => distanceM(runner, t)));
-  const pool = (mode === 'full' ? PLACES : spotsAround(runner, s.exitClearM, furthest + s.exitReachM, 'Spot', random))
+  const pool = (mode !== 'quick' ? placesFor(mode) : spotsAround(runner, s.exitClearM, furthest + s.exitReachM, 'Spot', random))
     .filter((p) => avoid.every((a) => distanceM(a, p) > s.exitClearM / 2));
-  const finish = (exits: Place[]) => (mode === 'full' ? exits : relabel(shuffled(exits, random), 'Test exit'));
+  const finish = (exits: Place[]) => (mode !== 'quick' ? exits : relabel(shuffled(exits, random), 'Test exit'));
 
   const beyond = (p: LatLng, team: LatLng, cone: number) => {
     const out = distanceM(runner, team);

@@ -80,6 +80,9 @@ describe('the deck', () => {
     for (const id of repeats) expect(held.filter((h) => h.id === id)).toHaveLength(2);
     for (const word of words) expect(held.filter((h) => CARDS.get(h.id)!.file.onePerGame === word), `${word} comes up once`).toHaveLength(1);
   });
+  it('leaves out cards about the capture meter when there is none', () => {
+    for (let i = 0; i < 300; i++) expect(CARDS.get(drawCard([], true, Math.random, false, true)!)!.file.meterSpeed).toBeUndefined();
+  });
   it('leaves out cards that need stations when there are none, and all but power-ups at the end', () => {
     for (let i = 0; i < 200; i++) {
       const file = CARDS.get(drawCard([], false, Math.random)!)!.file;
@@ -139,7 +142,7 @@ describe('cards in a game', () => {
     const ride = [step(R, 'k', 'free-ride', 'bought', 1000), step(R, 'k', 'free-ride', 'played', 5000)];
     expect(purse(play(...ride, trip('early', 4000, 300))).coins).toBe(700);
     expect(working(play(...ride).cards, 60 * MIN)).toHaveLength(1);
-    expect(purse(play(...ride, trip('t1', 6000, 900), trip('t2', 7000, 200))).coins).toBe(400);
+    expect(purse(play(...ride, trip('t1', 6000, 900), trip('t2', 7000, 200))).coins).toBe(600);
     expect(purse(play(...ride, trip('t1', 6000, 500, true), trip('t2', 7000, 200))).coins).toBe(1000);
     expect(working(play(...ride, trip('t1', 6000, 500)).cards, 8000)).toHaveLength(0);
   });

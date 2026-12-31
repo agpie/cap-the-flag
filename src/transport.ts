@@ -265,8 +265,9 @@ export function loopAround(points: readonly LatLng[], margin: number): LatLng[] 
   return [...half(ring), ...half([...ring].reverse())];
 }
 
-export async function loadNetwork(): Promise<Network> {
-  const r = await fetch(new URL('transport.json', document.baseURI));
+/** Loads Zone 1, or with `wide`, Zones 1 and 2. */
+export async function loadNetwork(wide = false): Promise<Network> {
+  const r = await fetch(new URL(wide ? 'transport-2.json' : 'transport.json', document.baseURI));
   if (!r.ok) throw new Error(`transport data: ${r.status}`);
   return new Network((await r.json()) as TransportData);
 }

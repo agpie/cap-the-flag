@@ -30,21 +30,21 @@ These are starting values, and playtesting will change them. Numbers for individ
 | Setting | Value |
 | --- | --- |
 | Time to read the start screens | 15 seconds, before the head start |
-| Head start | 10 minutes |
+| Head start | 10 minutes, or 15 with two chasing pairs or on the Zones 1 and 2 map |
 | Time limit | 2 hours, starting after the head start |
 | Flags | 3 |
 | Exits | One more than the number of chasing pairs |
 | Distance between exits | At least 2.5 km, or as close to that as the map allows |
 | Exit safe zone | 100 m radius |
 | Capture distance | 25 m, or 50 m if GPS is unreliable |
-| Time to fill the capture meter | 15 seconds in total |
+| Time to fill the capture meter | 15 seconds in total. There is no meter with two chasing pairs |
 | Capture meter drain | A quarter of the speed it fills |
-| Starting coins | 1,000 |
-| Starting cards | None |
-| Deep Tube and Elizabeth line fare | 80 coins per timetabled minute |
-| Circle, District, Hammersmith & City and Metropolitan line fare | 50 coins per timetabled minute |
-| DLR and Overground fare | 50 coins per timetabled minute |
-| Bus fare | 35 coins per stop |
+| Starting coins | 1,000, or 1,500 with two chasing pairs or on the Zones 1 and 2 map |
+| Starting cards | None, or one random card with two chasing pairs |
+| Deep Tube and Elizabeth line fare | 110 coins per timetabled minute |
+| Circle, District, Hammersmith & City and Metropolitan line fare | 70 coins per timetabled minute |
+| DLR and Overground fare | 70 coins per timetabled minute |
+| Bus fare | 45 coins per stop |
 | Debt penalty | 10 seconds off the score per coin overspent |
 | Challenge reward | 250 to 1,000 coins |
 | Penalty for failing or vetoing a challenge | 5 minutes with no transport and no new challenge |
@@ -61,12 +61,13 @@ These are starting values, and playtesting will change them. Numbers for individ
 | 3 | 1 | One pair |
 | 4 | One pair | One pair |
 | 5 | 1 | Two pairs |
+| 6 | One pair | Two pairs |
 
 Pairs stay together for the whole game. In these rules, “the runner” also means a pair of runners, who share coins, cards and flags.
 
 ### Map and transport
 
-The map is Zone 1. Five players can choose Zones 1 and 2 instead.
+The map is Zone 1, or Zones 1 and 2. Any group can choose the bigger map in the lobby, but it suits two chasing pairs best. Flags and exits are further apart on it.
 
 Everyone can walk or use buses, the Tube, the DLR, the Overground and the Elizabeth line. The adult daily cap for these zones is £8.90 as of December 2026. Travel from further out costs more.
 
@@ -121,7 +122,7 @@ Chasers travel without spending coins.
 
 ### Catching
 
-There are two ways to catch the runner. Catching one of a pair catches both.
+There are two ways to catch the runner. With two chasing pairs, only a touch counts. Catching one of a pair catches both.
 
 - **Touch:** touch the runner or their bag, at walking pace. The catch is instant, and the runner taps the white flag twice to end the game.
 - **Capture meter:** the meter fills while both chasers in a pair are within the capture distance. When it is full, the runner’s phone announces the catch.
@@ -183,7 +184,7 @@ Some draws offer coins in return for a handicap. The runner can accept, and is p
 | Short names | The next station you get off at must have 8 letters or fewer in its name. The others are crossed out on your map | 600 |
 | Dead phone | No map or prices for 15 minutes. You can still see your coins | 700 |
 | Triple penalty | Failing or vetoing costs three times as long for the rest of the game | 800 |
-| Price rise | Trains cost 80 coins a minute and buses 80 a stop for the rest of the game | 1,000 |
+| Price rise | Trains cost 110 coins a minute and buses 100 a stop for the rest of the game | 1,000 |
 
 ## Curses, traps and power-ups
 
@@ -253,7 +254,7 @@ Power-ups can be played at any time, including during the final escape, when the
 | Spyglass | See the chasers live for 3 minutes |
 | Footprints | See the chasers’ route over the last 15 minutes. It stays on the map for 5 minutes |
 | Early warning | Get one alert if chasers come within 250 m in the next 20 minutes |
-| Free ride | The next train trip costs up to 500 coins less |
+| Free ride | The next train trip costs up to 700 coins less |
 | Flag swap | Replace one uncollected flag with a closer one. It leaves the deck after the third flag |
 | Double up | The next challenge pays double, and its penalty is doubled too |
 | Duplicate | Becomes a copy of another card in your hand |

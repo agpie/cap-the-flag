@@ -1,4 +1,5 @@
 import type { LatLng } from './geo';
+import type { Mode } from './settings';
 
 export interface Place extends LatLng { name: string }
 
@@ -105,3 +106,8 @@ const EDGE_M: Record<string, number> = {
 };
 /** How close counts as reaching a place: this far from its outside, not from the middle of the building. */
 export const upTo = (place: Place, metres: number) => metres + (EDGE_M[place.name] ?? 0);
+
+/** SPOILERS: more places, in Zone 2, for games on the bigger map. */
+export const FAR_PLACES: readonly Place[] = [
+];
+export const placesFor = (mode: Mode): readonly Place[] => (mode === 'wide' ? [...PLACES, ...FAR_PLACES] : PLACES);
