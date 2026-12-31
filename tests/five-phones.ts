@@ -21,7 +21,7 @@ await shot(r, '5-lobby');
 await r.selectOption('#start-at', { index: 0 });
 await r.click('#start');
 await a.waitForSelector('#splash:not([hidden])');
-await has(a, 'splash-words', 'touch them');
+await Promise.all([a, b, c, d].map((p) => has(p, 'splash-words', 'touch them')));
 await shot(a, '5-splash');
 const mates = await Promise.all([a, b, c, d].map(async (p) => (await p.innerText('#splash-words')).match(/Stay with (\w+)/)?.[1]));
 check(mates.every((m, i) => m && mates[names.indexOf(m)] === names[i]), `each chaser is told their partner (${mates.join()})`);
