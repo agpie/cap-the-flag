@@ -62,7 +62,7 @@ export class Stops {
       if (shut) el.append(icon('cross', 30));
     }
     if (dot === 'from') {
-      const star = drawing('<path d="M20 3l5.100 11.200 12.200 1.400-9.100 8.300 2.500 12.100L20 30l-10.700 6 2.500-12.100-9.100-8.300 12.200-1.400z"/>', 20);
+      const star = drawing('<path d="M20 3l5.100 11.200 12.200 1.400-9.100 8.300 2.500 12.100L20 30l-10.700 6 2.500-12.100-9.100-8.300 12.200-1.400z"/>', 18);
       star.classList.add('star');
       el.append(star);
     } else if (dot) el.append(Object.assign(document.createElement('i'), { className: dot }));

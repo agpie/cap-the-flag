@@ -175,8 +175,10 @@ describe('cards in a game', () => {
   });
   it('can be traded in once every flag is in, if they are no use by then', () => {
     const flags = [0, 1, 2].map((flag) => msg(R, { type: 'flag', game: G, flag, at: 3000 + flag }));
-    const held = step(R, 'k', TRAP, 'bought', 1000), sold = step(R, 'k', TRAP, 'sold', 5000);
-    expect(purse(play(held, ...flags, sold, step(R, 'k', TRAP, 'sold', 5001))).coins).toBe(1200);
+    const held = step(R, 'k', TRAP, 'bought', 1000), sold = step(R, 'k', TRAP, 'sold', 5000, { data: 290 });
+    const worth = (data: unknown) => purse(play(held, ...flags, step(R, 'k', TRAP, 'sold', 5000, { data }))).coins - 1000;
+    expect(purse(play(held, ...flags, sold, step(R, 'k', TRAP, 'sold', 5001, { data: 400 }))).coins).toBe(1290);
+    expect([200, 400, 9000, 205, -10, null, 'x'].map(worth)).toEqual([200, 400, 200, 200, 200, 200, 200]);
     expect(inHand(play(held, ...flags, sold).cards)).toHaveLength(0);
     expect(purse(play(held, sold)).coins, 'not before the third flag').toBe(1000);
     const useful = [...CARDS].find(([, c]) => c.deck === 'power-up' && !c.file.needsFlags);
