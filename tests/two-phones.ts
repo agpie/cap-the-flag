@@ -272,7 +272,7 @@ await goTo('Waterloo');
 await c.run.page.click('#purse');
 await c.run.page.waitForFunction(() => document.querySelectorAll('#entries > li').length === 2);
 const left = Number((await c.run.page.innerText('#coins')).replace(',', ''));
-check(left < 1000 && left > 300, `a Tube trip is charged by itself (${1000 - left} coins)`);
+check(left < 1000 && left > 50, `a Tube trip is charged by itself (${1000 - left} coins)`);
 check((await c.run.page.innerText('#entries')).includes('Holborn to Waterloo'), 'the trip is listed');
 await c.run.page.locator('#entries summary').first().click();
 const legs = (await c.run.page.locator('.legs li > span').allInnerTexts()).map((t) => Number(t.slice(1)));

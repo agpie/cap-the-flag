@@ -104,9 +104,10 @@ function parseSetup(v: unknown): Setup | null {
   const all = [...s.runners, ...s.teams.flat()];
   if (new Set(all).size !== all.length) return null;
   const start = parsePlaces([s.start])?.[0];
-  if (!start || (s.mode !== 'full' && s.mode !== 'quick')) return null;
-  const { startedAt, introMs = 0, headStartMs, timeLimitMs, captureM, captureFillMs, runners, teams, mode } = s;
-  return { mode, start, startedAt, introMs, headStartMs, timeLimitMs, captureM, captureFillMs, runners, teams };
+  if (!start || !['full', 'wide', 'quick'].includes(s.mode)) return null;
+  const { startedAt, introMs = 0, headStartMs, timeLimitMs, captureM, captureFillMs, startingCoins, freeCards, runners, teams, mode } = s;
+  if (![startingCoins, freeCards].every((n) => n === undefined || (num(n) && n >= 0 && n <= 10_000))) return null;
+  return { mode, start, startedAt, introMs, headStartMs, timeLimitMs, captureM, captureFillMs, startingCoins, freeCards, runners, teams };
 }
 
 /** Checks a decrypted message really has the shape we expect. */

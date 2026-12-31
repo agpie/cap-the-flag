@@ -9,6 +9,8 @@ export const RULES = {
   /** To read the start screens, before the head start. */
   introMs: 15_000,
   headStartMs: 10 * MIN,
+  /** With two pairs of chasers, or on the bigger map. */
+  longHeadStartMs: 15 * MIN,
   timeLimitMs: 120 * MIN,
   flags: 3,
   extraExits: 1,
@@ -18,8 +20,9 @@ export const RULES = {
   /** The meter empties at this fraction of the speed it fills. */
   captureDrainRate: 0.25,
   startingCoins: 1000,
-  startingCards: 0,
-  fares: { deepPerMin: 80, subsurfacePerMin: 50, otherRailPerMin: 50, busPerStop: 35, /** What a bus stop costs when a card makes everything cost the most. */ topPerStop: 80 },
+  /** With two pairs of chasers, or on the bigger map. */
+  moreStartingCoins: 1500,
+  fares: { deepPerMin: 110, subsurfacePerMin: 70, otherRailPerMin: 70, busPerStop: 45, /** What a bus stop costs when a card makes everything cost the most. */ topPerStop: 100 },
   debtPenaltyMsPerCoin: 10_000,
   challenge: { penaltyMs: 5 * MIN },
   /** Every card costs the same, and they are all in one deck. */
@@ -30,8 +33,21 @@ export const RULES = {
   maxTrapsSet: 2,
 } as const;
 
-/** A full game uses real places in Zone 1. A test uses spots near the players. */
-export type Mode = 'full' | 'quick';
+/** A full game uses real places in Zone 1, and a wide one Zones 1 and 2. A test uses spots near the players. */
+export type Mode = 'full' | 'wide' | 'quick';
+
+/** What changes with two pairs of chasers, or on the bigger map. */
+export function balance(pairs: number, mode: Mode) {
+  const two = pairs > 1, more = two || mode === 'wide';
+  return {
+    headStartMs: more ? RULES.longHeadStartMs : RULES.headStartMs,
+    startingCoins: more ? RULES.moreStartingCoins : RULES.startingCoins,
+    /** Random cards the runner begins with. */
+    freeCards: two ? 1 : 0,
+    /** Two pairs have to touch the runner. There is no capture meter. */
+    touchOnly: two,
+  };
+}
 
 /** How flags and exits are spread out, in metres. */
 export const SPREAD: Record<Mode, {
@@ -52,6 +68,10 @@ export const SPREAD: Record<Mode, {
   full: {
     flagRadiusM: 25, flagFromStartM: 1_500, flagGapM: 1_500,
     exitRadiusM: 100, exitGapM: 2_500, exitClearM: 1_000, exitBeyondM: 500, exitReachM: 4_000,
+  },
+  wide: {
+    flagRadiusM: 25, flagFromStartM: 2_500, flagGapM: 2_500,
+    exitRadiusM: 100, exitGapM: 4_000, exitClearM: 1_000, exitBeyondM: 700, exitReachM: 6_000,
   },
   quick: {
     flagRadiusM: 40, flagFromStartM: 120, flagGapM: 120,

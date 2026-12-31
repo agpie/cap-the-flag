@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { clockStart, closeness, endOf, headStart, pairUp, phaseOf, replay, scoreOf, steadyPosition, stepMeter, teamAdvice, type Setup } from '../src/game';
+import { clockStart, closeness, endOf, headStart, pairUp, phaseOf, purse, replay, scoreOf, steadyPosition, stepMeter, teamAdvice, type Setup } from '../src/game';
 import { travel } from '../src/geo';
 import { parseBody, type Body, type Message } from '../src/net/room';
 import { STARTS } from '../src/places';
-import { LENGTHS, RULES } from '../src/settings';
+import { balance, LENGTHS, RULES } from '../src/settings';
 
 const id = (c: string) => c.repeat(64);
 const [R, A, B, C, D] = ['1', 'a', 'b', 'c', 'd'].map(id);
@@ -175,8 +175,20 @@ describe('teams', () => {
     expect(pairUp([A, B, C, D])).toEqual([[A, B], [C, D]]);
   });
   it('knows which line-ups match the rulebook', () => {
-    for (const [r, c] of [[1, 2], [2, 2], [1, 4]]) expect(teamAdvice(r, c)).toBeNull();
+    for (const [r, c] of [[1, 2], [2, 2], [1, 4], [2, 4]]) expect(teamAdvice(r, c)).toBeNull();
     for (const [r, c] of [[1, 1], [0, 2], [2, 3], [1, 3]]) expect(teamAdvice(r, c)).toBeTruthy();
+  });
+  it('changes the balance for two pairs, and for the bigger map', () => {
+    expect(balance(1, 'full')).toEqual({ headStartMs: 10 * MIN, startingCoins: 1000, freeCards: 0, touchOnly: false });
+    expect(balance(2, 'full')).toEqual({ headStartMs: 15 * MIN, startingCoins: 1500, freeCards: 1, touchOnly: true });
+    expect(balance(1, 'wide')).toEqual({ headStartMs: 15 * MIN, startingCoins: 1500, freeCards: 0, touchOnly: false });
+  });
+  it('with nothing for a capture distance, can only be ended by a touch', () => {
+    expect(closeness({ ...setup, captureM: 0 }, STARTS[0], () => STARTS[0])).toBe('far');
+    const { game } = replay([start({ ...setup, captureM: 0, startingCoins: 1500 })]);
+    expect(purse(game!).coins).toBe(1500);
+    expect(parseBody({ type: 'start', setup: { ...setup, startingCoins: 1500, freeCards: 1 } })).toMatchObject({ setup: { startingCoins: 1500, freeCards: 1 } });
+    expect(parseBody({ type: 'start', setup: { ...setup, startingCoins: -1 } })).toBeNull();
   });
   it('refuses a broken game', () => {
     expect(parseBody({ type: 'start', setup })).toBeTruthy();

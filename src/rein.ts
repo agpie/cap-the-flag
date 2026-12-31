@@ -17,6 +17,8 @@ export function reinIn(map: L.Map, points: readonly LatLng[]) {
   const key = `${zone.toBBoxString().replace(/(\.\d\d)\d*/g, '$1')}|${size.x}|${size.y}`;
   if (done.get(map) === key) return;
   done.set(map, key);
+  // Leaflet never suggests a zoom below the current limit, so lift that first.
+  map.options.minZoom = 0;
   map.setMinZoom(map.getBoundsZoom(zone));
   map.setMaxBounds(zone);
 }

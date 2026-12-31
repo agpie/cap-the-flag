@@ -39,7 +39,7 @@ describe('the transport data', () => {
     }
     // One stop on the Circle and District lines, at the cheaper rate.
     const f = fare('Temple', 'Embankment');
-    expect(f.cost).toBe(Math.round(f.minutes * 50));
+    expect(f.cost).toBe(Math.round(f.minutes * RULES.fares.subsurfacePerMin));
   });
   it('can reach nearly every station from every start', () => {
     const lonely = net.faresFrom(find('Oxford Circus')).flatMap((f, i) => (f ? [] : [net.stations[i].name]));
@@ -197,10 +197,10 @@ describe('coins', () => {
 });
 
 describe('the highest rate', () => {
-  it('charges 80 a minute on every line, and names the lines at a station', () => {
+  it('charges the deep rate on every line, and names the lines at a station', () => {
     const net = new Network(JSON.parse(readFileSync('public/transport.json', 'utf8')));
     const [normal, top] = [net.faresFrom(0), net.faresFrom(0, true)];
-    normal.forEach((f, i) => { if (f && top[i]) { expect(top[i]!.cost).toBeGreaterThanOrEqual(f.cost); expect(top[i]!.cost).toBe(Math.round(top[i]!.minutes * 80)); } });
+    normal.forEach((f, i) => { if (f && top[i]) { expect(top[i]!.cost).toBeGreaterThanOrEqual(f.cost); expect(top[i]!.cost).toBe(Math.round(top[i]!.minutes * RULES.fares.deepPerMin)); } });
     expect(net.linesAt('Nowhere')).toEqual([]);
   });
 });

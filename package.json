@@ -9,7 +9,8 @@
     "preview": "vite preview",
     "test": "vitest run",
     "test:phones": "tsx tests/two-phones.ts",
-    "test:cards": "tsx tests/card-phones.ts"
+    "test:cards": "tsx tests/card-phones.ts",
+    "test:five": "tsx tests/five-phones.ts"
   },
   "dependencies": {
     "@fontsource/doto": "^6.0.0",
