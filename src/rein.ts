@@ -14,7 +14,7 @@ export function reinIn(map: L.Map, points: readonly LatLng[]) {
   if (!points.length || !size.x || !size.y) return;
   const zone = L.latLngBounds(points.map((p) => [p.lat, p.lng])).pad(SPARE);
   // Players outside the zone move the limits, but not for every step they take.
-  const key = `${zone.toBBoxString().replace(/(\.\d\d)\d*/g, '$1')}|${size.x}|${size.y}`;
+  const key = `${zone.toBBoxString().replace(/(\.\d{3})\d*/g, '$1')}|${size.x}|${size.y}`;
   if (done.get(map) === key) return;
   done.set(map, key);
   // Leaflet never suggests a zoom below the current limit, so lift that first.

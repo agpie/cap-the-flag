@@ -308,16 +308,24 @@ Unless this section says otherwise, the rest of the rules still apply.
 
 Every 5 minutes, starting when the head start ends, a sweep shows the chasers a dot for every runner. The dots have no names, stay where the runner was, and fade until the next sweep. Everyone sees a countdown.
 
-At each sweep after the first, the runner closest to a chaser gets 200 coins, and 100 more for each time the zone has finished closing in. Runners can always see what the next prize is, and a gold coin shows on their dot and at the top of the screen whenever they’re the closest. It never says how close.
+At each sweep after the first, the runner closest to a chaser gets 100 coins, and 30 more for each time the zone has finished closing in, up to 250. Runners can always see what the next prize is, and a gold coin shows on their dot and at the top of the screen whenever they’re the closest. It never says how close.
 
 ### The zone
 
-The game begins in the whole of Zone 1, and closes in five times to a circle inside the last one: 5 km across, then 3.2 km, 2 km, 1.1 km and finally 500 m. It always ends somewhere busy.
+The game begins in the whole of Zone 1, and closes in five times to a circle inside the last one. Times are counted from the end of the head start.
 
-- The edge moves in at 5 metres a second.
-- If nobody is ever caught, the last circle is in place 3 hours after the game starts.
-- Every catch brings the rest forward. With three runners left, they all come one after another, so the last two are nearly always in the smallest circle.
-- Each circle is shown 10 minutes early. A catch can cut that to 3 minutes, but never less.
+| Circle | Width | Starts closing in, if nobody is caught |
+| --- | --- | --- |
+| 1 | 5 km | 33 minutes |
+| 2 | 3.2 km | 67 minutes |
+| 3 | 2 km | 100 minutes |
+| 4 | 1.1 km | 134 minutes |
+| 5 | 500 m | 167 minutes, about 3 hours after the game starts |
+
+- **Catches:** every catch brings the rest forward by an equal share. Once 3 runners are left, or 4 if 7 or more started, they come one after another.
+- **Warning:** each circle is shown 10 minutes early. A catch can cut that to 3 minutes, but never less.
+- **Where:** each circle is chosen just before it’s shown. It’s near the middle of the runners who are left, with a little chance added.
+- **Speed:** the edge moves in at 2 metres a second, a little faster than walking.
 
 A runner who is outside for more than a minute is seen live by the chasers and loses 50 coins a minute until they’re back in or have none left. This never puts them in debt.
 
@@ -325,10 +333,20 @@ A runner who is outside for more than a minute is seen live by the chasers and l
 
 It begins when the zone starts closing in for the last time.
 
-- Nobody can use trains. Anyone on one gets off at the next stop.
-- Buses cost runners 120 coins a stop.
-- New curses and traps can’t be used, as after the third flag. Tap one to turn it into 200 to 400 coins. Traps already set still work.
-- Every 10 minutes there’s a showdown.
+**Runners:**
+
+- see where every chaser is, every 15 seconds
+- can’t use trains. Anyone on one gets off at the next stop
+- pay 120 coins a stop for buses
+- can’t use new curses or traps, or cards about sweeps. Tap one to turn it into 200 to 400 coins. Traps already set still work
+
+**Chasers:**
+
+- have no more sweeps
+- have a compass that’s always on and points at whichever runner is nearest to them, from anywhere. It changes as soon as someone else is nearer
+- can still use all transport
+
+There are also showdowns every 10 minutes.
 
 ### Compasses
 
@@ -357,7 +375,7 @@ Now and then, a runner who asks for a challenge gets one with other runners inst
 | Race | You and a random runner | The first to a spot about as far from both gets 600 coins |
 | Hot potato | Every runner | A random runner has it, and can see where all the others are. Getting within 100 m passes it on, after holding it for 30 seconds. It can’t go back to whoever gave it to you for 2 minutes. Whoever has it shows up gold in sweeps, and loses 400 coins if they still have it after 12 minutes |
 
-**Showdowns** begin by themselves, 5 minutes into the endgame and then every 10 minutes while there are at least two runners. Everyone has 5 minutes to get to a spot. Whoever is furthest from it is then seen live by the chasers for 2 minutes.
+**Showdowns** begin by themselves, 5 minutes into the endgame and then every 10 minutes while there are at least two runners. Every runner has 5 minutes to find something nearby, such as a post box, a plaque or a phone box. Any one inside the zone will do, and nobody is told where they are. Stand next to it and tap the button, and the app checks it against OpenStreetMap. The last one still looking, or everyone who hasn’t found one in time, is seen live by the chasers for 2 minutes.
 
 Nobody has to go to a rendezvous or a race. Runners can still do ordinary challenges at any time, except Hideout.
 

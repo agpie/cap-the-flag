@@ -48,6 +48,7 @@ npm run test:phones  # plays whole games with simulated phones (needs Chrome)
 npm run test:cards   # plays every card the same way
 npm run test:five    # one runner and two pairs
 npm run test:zombies # two phones and seven bots play Zombies, twenty times faster
+npm run test:endgame # the last circle, with a showdown
 npm run test:bots    # two phones and three bots, with messages and the cards for two pairs
 ```
 
@@ -59,4 +60,4 @@ Merging to `main` publishes the site. In the repository's Settings → Pages, th
 
 The map is drawn from [OpenFreeMap](https://openfreemap.org) tiles, © [OpenMapTiles](https://www.openmaptiles.org/), with data from [OpenStreetMap](https://www.openstreetmap.org/copyright). Its colours and labels are in `src/map-style.ts`.
 
-Fares use `public/transport.json`, a copy of TfL's stations, timetables and bus routes. To refresh it, run **Transport data** from the repository's Actions tab, which takes about 20 minutes. Powered by TfL Open Data. Contains OS data © Crown copyright and database rights 2016, and Geomni UK Map data © and database rights 2019.
+Fares use `public/transport.json`, a copy of TfL's stations, timetables and bus routes. Things to find in showdowns are in `public/hunts.json`, from OpenStreetMap (the same action, with `hunts`). To refresh fares, run **Transport data** from the repository's Actions tab, which takes about 20 minutes. Powered by TfL Open Data. Contains OS data © Crown copyright and database rights 2016, and Geomni UK Map data © and database rights 2019.

@@ -36,6 +36,7 @@ export default card({
 | `lastsMs` | How long it works for. Leave it out if it happens at once, or lasts until something is done |
 | `needsStations` | Leaves the card out of games away from Zone 1. Not needed for traps |
 | `zombies` | `'only'` for a card that's just for Zombies, or `false` for one that makes no sense there |
+| `needsSweeps` | For Zombies power-ups about sweeps, which stop in the endgame. They leave the deck then |
 | `needsPairs` | Set this if it only makes sense with two pairs of chasers. It stays out of other games |
 | `effectCompass` | What it does in games with two pairs, who have a compass instead of a dot. Leave it out if `effect` still makes sense |
 | `needsFlags` | For power-ups that do nothing once the runner has every flag. It leaves the deck then |

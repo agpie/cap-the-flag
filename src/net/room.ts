@@ -104,9 +104,7 @@ const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/;
 const isSpot = (v: unknown): v is { lat: number; lng: number } => { const p = v as Place | null; return !!p && num(p.lat) && num(p.lng) && Math.abs(p.lat) <= 90 && Math.abs(p.lng) <= 180; };
 const EVENTS: readonly EventKind[] = ['rendezvous', 'race', 'potato', 'showdown'];
 function parseZombies(v: ZombieSetup): ZombieSetup | null {
-  if (!num(v.pace) || v.pace <= 0 || v.pace > 1 || !Array.isArray(v.zones) || !v.zones.length || v.zones.length > 10) return null;
-  if (!v.zones.every((q) => isSpot(q) && num(q.radiusM) && q.radiusM > 0) || !num(v.fromM)) return null;
-  return { pace: v.pace, fromM: v.fromM, zones: v.zones.map(({ lat, lng, radiusM }) => ({ lat, lng, radiusM })) };
+  return num(v.pace) && v.pace > 0 && v.pace <= 1 && num(v.fromM) && v.fromM > 0 ? { pace: v.pace, fromM: v.fromM } : null;
 }
 function parseZombie(b: Record<string, unknown>): ZombieBody | null {
   if (!isId(b.game) || !num(b.at) || !Number.isInteger(b.n) || (b.n as number) < 0) return null;
@@ -114,13 +112,15 @@ function parseZombie(b: Record<string, unknown>): ZombieBody | null {
   switch (b.do) {
     case 'ping': return Array.isArray(b.spots) && b.spots.length <= 3 && b.spots.every(isSpot) && (b.near === null || num(b.near)) ? { ...base, do: 'ping', spots: b.spots.map(({ lat, lng }) => ({ lat, lng })), near: b.near, gold: b.gold === true } : null;
     case 'bonus': case 'pass': return isId(b.to) ? { ...base, do: b.do, to: b.to } : null;
-    case 'over': return b.to === null || isId(b.to) ? { ...base, do: 'over', to: b.to } : null;
+    case 'zone': {
+      const { lat, lng, fromM } = b;
+      return isSpot({ lat, lng }) && num(fromM) && fromM > 0 ? { ...base, do: 'zone', lat: lat as number, lng: lng as number, fromM } : null;
+    }
     case 'outside': return typeof b.on === 'boolean' ? { ...base, do: 'outside', on: b.on } : null;
-    case 'sap': case 'reach': return { ...base, do: b.do };
-    case 'mark': return num(b.value) ? { ...base, do: 'mark', value: b.value } : null;
+    case 'sap': case 'reach': case 'over': return { ...base, do: b.do };
     case 'event': {
       const place = b.place === null ? null : parsePlaces([b.place])?.[0];
-      return place !== undefined && isIds(b.who) && EVENTS.includes(b.kind as EventKind) ? { ...base, do: 'event', kind: b.kind as EventKind, who: b.who, place } : null;
+      return place !== undefined && (b.thing === null || str(b.thing, 20)) && isIds(b.who) && EVENTS.includes(b.kind as EventKind) ? { ...base, do: 'event', kind: b.kind as EventKind, who: b.who, place, thing: b.thing } : null;
     }
     default: return null;
   }

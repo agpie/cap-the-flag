@@ -69,7 +69,7 @@ await shot(r, 'z-event');
 await r.click('#board button');
 const inPotato = async () => (await log(r)).filter((m) => m.body.do === 'event').at(-1)!.body;
 check((await inPotato()).kind === 'potato', 'a runner can draw a challenge for everyone');
-check((await r.locator('#z-prize').isVisible()) && (await text(r, 'z-coins')) === '200' && !(await c.isVisible('#z-prize')), 'runners see what being the closest is worth');
+check((await r.locator('#z-prize').isVisible()) && (await text(r, 'z-coins')) === '100' && !(await c.isVisible('#z-prize')), 'runners see what being the closest is worth');
 
 // ---------- Zone and bonus ----------
 await r.waitForFunction(() => document.querySelectorAll('.leaflet-overlay-pane path[stroke="#00706b"]').length === 1, null, { timeout: 60_000 });
@@ -132,6 +132,7 @@ for (const p of [r, c]) await has(p, 'result', /win|They got away/, 760_000);
 await shot(r, 'z-over');
 const boards = (await log(c)).filter((m) => m.body.type === 'caught').length;
 console.log('caught', boards);
+check((await log(c)).filter((m) => m.body.do === 'zone').length === 5, 'all five zones were chosen along the way');
 check((await r.locator('#recap li').count()) === 7, 'the end lists every runner and how long they lasted');
 check((await text(r, 'recap')) === (await text(c, 'recap')).replace('Rae', 'Rae'), 'and both phones agree');
 const kinds = new Set((await log(c)).filter((m) => m.body.type === 'zombie').map((m) => m.body.do));
