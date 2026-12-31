@@ -13,7 +13,7 @@ It is a web app with no server of its own. Phones talk to each other through pub
 - [x] **5. Challenges:** fourteen kinds, plus six handicaps that pay coins
 - [x] **6. Cards:** fifteen curses, ten traps and thirteen power-ups, in one deck
 - [x] **7. Five players:** two pairs of chasers with compasses, private messages, touch only, and a choice of Zone 1 or Zones 1 and 2
-- [x] **8. Zombies:** for seven or more, with sweeps, a shrinking zone, and events between runners
+- [x] **8. Zombies:** for seven or more, with sweeps, a shrinking zone, and challenges between runners
 
 ## Playing
 
@@ -30,7 +30,7 @@ It is a web app with no server of its own. Phones talk to each other through pub
 11. The third flag shows everyone the exits. The runner escapes by reaching one, and scores 2 hours plus the time left.
 12. Chasers fill the capture meter by keeping everyone in their pair within the capture distance. With two pairs there is no meter and no dot: each pair has a compass that points at the runner, asks the other pair about theirs in **Messages**, and has to touch the runner. If they touch the runner, the runner taps the white flag twice.
 
-With seven or more, choose **Zombies** as the game. Everyone caught joins the chasers, and the last runner left wins. In practice mode it runs five times faster.
+With seven or more, choose **Zombies** as the game. Everyone caught joins the chasers, and the last one caught wins. In practice mode it runs five times faster.
 
 Test flags and exits are placed at random, so one can land somewhere you can't go. Never enter private land or cross a road unsafely to reach it.
 

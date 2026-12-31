@@ -46,7 +46,7 @@ export function recap(g: Game, now: number): Stop[] {
   }
   const last: Record<Ending, [string, string]> = {
     touch: [ICONS.capture, 'Caught by touch'], meter: [ICONS.capture, 'Caught by the capture meter'], escaped: [ICONS.exit, 'Escaped'],
-    survived: [ICONS.clock, 'Time ran out'], cancelled: [ICONS.warn, 'Game cancelled'], last: [ICONS.flag, 'One runner left'],
+    survived: [ICONS.clock, 'Time ran out'], cancelled: [ICONS.warn, 'Game cancelled'], last: [ICONS.white, 'Everyone was caught'],
   };
   stops.sort((a, b) => a.at - b.at);
   if (end) add(end.at, ...last[end.how]);

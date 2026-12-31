@@ -4,7 +4,7 @@ import { distanceM, type LatLng } from './geo';
 import type { Place } from './places';
 import type { Body, RoomStorage } from './net/room';
 import { ZOMBIES as Z } from './settings';
-import { dueEvent, fairSpot, fakeSpot, paced, sweepAt, sweepNow, type EventKind, type Spotted, type ZEvent, type ZombieBody } from './zombies';
+import { dueShowdown, fairSpot, fakeSpot, mayPass, paced, sweepAt, sweepNow, type Spotted, type ZEvent, type ZombieBody } from './zombies';
 
 export interface Player {
   id: string;
@@ -77,7 +77,7 @@ export class Duties {
     if (e.kind === 'rendezvous' && there(p.at) && now <= e.until && others.some((o) => e.who.includes(o.id) && there(o))) this.once(g, `reach${e.n}${p.id}`, () => say({ do: 'reach', n: e.n }));
     // Everyone standing together can't throw it round in circles.
     if (e.kind === 'potato' && e.holder === p.id && now < e.until && now - e.heldAt >= paced(g, Z.potato.holdMs)) {
-      const to = others.filter((o) => o.id !== e.gave && distanceM(o, p.at) <= Z.potato.passM)[0];
+      const to = others.filter((o) => mayPass(g, e, o.id, now) && distanceM(o, p.at) <= Z.potato.passM).sort((a, b) => distanceM(a, p.at) - distanceM(b, p.at))[0];
       if (to) this.once(g, `pass${e.n}${p.id}${e.heldAt}`, () => say({ do: 'pass', n: e.n, to: to.id }));
     }
     if (e.kind === 'showdown' && e.place && now >= e.until) this.once(g, `mark${e.n}${p.id}`, () => say({ do: 'mark', n: e.n, value: Math.round(distanceM(p.at, e.place!)) }));
@@ -87,20 +87,14 @@ export class Duties {
     const z = g.z!;
     const n = sweepNow(g, now);
     // Give everyone's phones a few seconds to report. The first sweep is at the start line, so it pays nothing.
-    if (n >= 1 && !z.bonus[n] && now - sweepAt(g, n) > 6_000) {
+    if (n >= 1 && g.runners.length >= 2 && !z.bonus[n] && now - sweepAt(g, n) > 6_000) {
       const best = z.pings.filter((p) => p.n === n && p.near !== null && g.runners.includes(p.by)).sort((a, b) => a.near! - b.near!)[0];
       if (best) this.once(g, `bonus${n}`, () => say({ do: 'bonus', n, to: best.by }));
     }
-    const due = dueEvent(g, now);
-    if (due && g.runners.length >= 2 && !z.events.some((e) => e.n === due.n) && !z.events.some((e) => !e.over)) {
-      const who = [...g.runners].sort(() => Math.random() - 0.5);
-      const last = z.events.at(-1)?.kind;
-      const kinds = (['rendezvous', 'race', ...(who.length > 2 ? ['potato'] : [])] as EventKind[]).filter((k) => k !== last);
-      const kind: EventKind = due.showdown ? 'showdown' : kinds[Math.floor(Math.random() * kinds.length)];
-      const taking = kind === 'potato' || kind === 'showdown' ? who : who.slice(0, 2);
-      const at = env.runners.filter((r) => taking.includes(r.id));
-      const place = kind === 'potato' ? null : fairSpot(at.length ? at : env.runners, env.streets, env.inside);
-      if (kind === 'potato' || place) this.once(g, `event${due.n}`, () => say({ do: 'event', n: due.n, kind, who: taking, place }));
+    const due = dueShowdown(g, now);
+    if (due !== null && g.runners.length >= 2 && !z.events.some((e) => e.n === due || !e.over)) {
+      const place = fairSpot(env.runners, env.streets, env.inside);
+      if (place) this.once(g, `event${due}`, () => say({ do: 'event', n: due, kind: 'showdown', who: [...g.runners], place }));
     }
     for (const e of z.events) {
       if (e.over || now < e.until + 4_000) continue;

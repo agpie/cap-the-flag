@@ -35,31 +35,35 @@ export const RULES = {
 
 /** Zombies, for seven or more players. Practice games run through all of this faster. */
 export const ZOMBIES = {
-  timeLimitMs: 120 * MIN,
+  /** It only stops here if someone is still running. It normally ends when the last runner is caught. */
+  timeLimitMs: 240 * MIN,
   headStartMs: 10 * MIN,
   practicePace: 0.2,
   /** How often every runner shows up on the chasers' maps. */
   sweepMs: 5 * MIN,
-  /** Coins for the runner closest to a chaser at each sweep. */
-  bonus: 150,
-  /** When each circle closes in after the chase begins, how big it is, and how early it's shown. */
-  shrinkAt: [15 * MIN, 30 * MIN, 45 * MIN, 60 * MIN, 75 * MIN],
-  radiiM: [2_500, 1_800, 1_250, 850, 500],
+  /** Coins for the runner closest to a chaser at each sweep, and how much that grows each time the zone has closed in. */
+  bonus: { first: 200, more: 100 },
+  /** Each circle in turn. If nobody were ever caught, the last would start closing in this long after the chase begins. */
+  radiiM: [2_500, 1_600, 1_000, 550, 250],
+  lastShrinkMs: 168 * MIN,
+  /** How fast the edge moves in, in metres a second. */
+  shrinkMps: 5,
+  /** How early a circle is shown, and the least warning there can be when a catch speeds things up. */
   warnMs: 10 * MIN,
+  leastWarnMs: 3 * MIN,
   /** Outside it, chasers see a runner live and this many coins go this often, after a moment to get back in. */
   border: { coins: 50, everyMs: MIN, graceMs: MIN },
   /** How far a chaser's compass reaches alone, how much each other chaser within reach adds, and the most it can be. */
   compass: { aloneM: 250, eachM: 50, mostM: 500, togetherM: 80, /** How much further away a runner must get before it lets go. */ holdM: 150 },
-  /** Before someone who's been caught can catch anyone. */
-  turnMs: 2 * MIN,
-  /** The runners' own events. Two take part in a rendezvous or a race, and everyone in a hot potato. */
-  eventsAt: [8 * MIN, 23 * MIN, 38 * MIN, 53 * MIN, 68 * MIN],
+  /** Challenges between runners: how likely one is when a runner asks for a challenge, and the least time between them. */
+  events: { chance: 1 / 6, gapMs: 15 * MIN },
+  /** Two runners take part in a rendezvous or a race, and everyone in a hot potato. */
   pairs: { forMs: 12 * MIN, reachM: 40 },
   rendezvous: { coins: 500 },
   race: { coins: 600 },
-  potato: { coins: 400, forMs: 12 * MIN, passM: 50, /** You have to hold on to it this long first. */ holdMs: 30_000 },
-  /** Near the end, the runner furthest from a spot after a few minutes is shown to the chasers. */
-  showdown: { fromMs: 90 * MIN, everyMs: 10 * MIN, forMs: 5 * MIN, revealMs: 2 * MIN },
+  potato: { coins: 400, forMs: 12 * MIN, passM: 100, /** You have to hold on to it this long first. */ holdMs: 30_000, /** How long before it can go back to whoever gave it to you. */ backMs: 2 * MIN },
+  /** Once the last circle starts closing in, the runner furthest from a spot after a few minutes is shown to the chasers. */
+  showdown: { afterMs: 5 * MIN, everyMs: 10 * MIN, forMs: 5 * MIN, revealMs: 2 * MIN },
   handSize: 2,
   mostPlayers: 14,
 } as const;

@@ -293,7 +293,7 @@ Power-ups can be played at any time, including during the final escape, when the
 
 ## Zombies
 
-A different game for 7 to 14 people. A few start as chasers and everyone else runs alone. Whoever is caught joins the chasers, and **the last runner left wins**. There are no flags, exits or capture meter.
+A different game for 7 to 14 people. A few start as chasers and everyone else runs alone. Whoever is caught joins the chasers, and **the last one to be caught wins**. There are no flags, exits or capture meter.
 
 Unless this section says otherwise, the rest of the rules still apply.
 
@@ -301,20 +301,34 @@ Unless this section says otherwise, the rest of the rules still apply.
 | --- | --- |
 | Chasers at the start | 2, or 3 with ten or more players |
 | Head start | 10 minutes |
-| Time limit | 2 hours. Anyone still running then shares the win |
+| End of the game | When every runner has been caught. The last one plays on to see how long they can survive. It stops after 4 hours at the most |
 | Coins and cards | Every runner has their own: 1,000 coins, one random card, and room for two cards |
 
 ### The sweep
 
 Every 5 minutes, starting when the head start ends, a sweep shows the chasers a dot for every runner. The dots have no names, stay where the runner was, and fade until the next sweep. Everyone sees a countdown.
 
-At each sweep after the first, the runner closest to a chaser gets 150 coins. They’re told they were the closest, but not how close.
+At each sweep after the first, the runner closest to a chaser gets 200 coins, and 100 more for each time the zone has finished closing in. Runners can always see what the next prize is, and a gold coin shows on their dot and at the top of the screen whenever they’re the closest. It never says how close.
 
 ### The zone
 
-The game begins in the whole of Zone 1. Every 15 minutes it closes in to a circle inside the last one: 5 km across, then 3.6 km, 2.5 km, 1.7 km and finally 1 km after 75 minutes. Each circle is shown 10 minutes early, and it always ends somewhere busy.
+The game begins in the whole of Zone 1, and closes in five times to a circle inside the last one: 5 km across, then 3.2 km, 2 km, 1.1 km and finally 500 m. It always ends somewhere busy.
+
+- The edge moves in at 5 metres a second.
+- If nobody is ever caught, the last circle is in place 3 hours after the game starts.
+- Every catch brings the rest forward. With three runners left, they all come one after another, so the last two are nearly always in the smallest circle.
+- Each circle is shown 10 minutes early. A catch can cut that to 3 minutes, but never less.
 
 A runner who is outside for more than a minute is seen live by the chasers and loses 50 coins a minute until they’re back in or have none left. This never puts them in debt.
+
+### The endgame
+
+It begins when the zone starts closing in for the last time.
+
+- Nobody can use trains. Anyone on one gets off at the next stop.
+- Buses cost runners 120 coins a stop.
+- New curses and traps can’t be used, as after the third flag. Tap one to turn it into 200 to 400 coins. Traps already set still work.
+- Every 10 minutes there’s a showdown.
 
 ### Compasses
 
@@ -331,18 +345,19 @@ Chasers count as together when each is within 80 m of another in the group.
 
 ### Being caught
 
-Only a touch counts. A caught runner taps the white flag twice, loses their cards, and becomes a chaser. They can’t catch anyone for the first 2 minutes. Chasers can message each other, as in games with two pairs.
+Only a touch counts. A caught runner taps the white flag twice, loses their cards, and becomes a chaser. They can start catching people straight away. Chasers can message each other, as in games with two pairs.
 
-### Events for the runners
+### Challenges between runners
 
-These begin by themselves, after 8 minutes and then every 15.
+Now and then, a runner who asks for a challenge gets one with other runners instead. There’s only ever one at a time, with at least 15 minutes between them, and none in the endgame.
 
-| Event | Who | What happens |
+| Challenge | Who | What happens |
 | --- | --- | --- |
-| Rendezvous | Two random runners | If both are within 40 m of a spot together in 12 minutes, they get 500 coins each |
-| Race | Two random runners | The first to a spot about as far from both gets 600 coins |
-| Hot potato | Every runner | One runner has it, and their arrowhead points at the nearest other runner. Getting within 50 m passes it on, after holding it for 30 seconds. It can’t go straight back. Whoever has it shows up gold in sweeps, and loses 400 coins if they still have it after 12 minutes |
-| Showdown | Every runner | From 90 minutes, every 10 minutes. After 5 minutes, whoever is furthest from a spot is seen live by the chasers for 2 minutes |
+| Rendezvous | You and a random runner | If both are within 40 m of a spot together in 12 minutes, they get 500 coins each |
+| Race | You and a random runner | The first to a spot about as far from both gets 600 coins |
+| Hot potato | Every runner | A random runner has it, and can see where all the others are. Getting within 100 m passes it on, after holding it for 30 seconds. It can’t go back to whoever gave it to you for 2 minutes. Whoever has it shows up gold in sweeps, and loses 400 coins if they still have it after 12 minutes |
+
+**Showdowns** begin by themselves, 5 minutes into the endgame and then every 10 minutes while there are at least two runners. Everyone has 5 minutes to get to a spot. Whoever is furthest from it is then seen live by the chasers for 2 minutes.
 
 Nobody has to go to a rendezvous or a race. Runners can still do ordinary challenges at any time, except Hideout.
 

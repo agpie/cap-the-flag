@@ -8,15 +8,15 @@ import { STARTS } from '../src/places';
 import { ZOMBIES } from '../src/settings';
 import { Network } from '../src/transport';
 import { Duties } from '../src/zombie-phone';
-import { dueEvent, fairSpot, groupsOf, isHunted, makeZones, pickTarget, rangeOf, readyAt, sweepNow, viewAs, zoneNext, zoneNow } from '../src/zombies';
+import { bonusNow, dueShowdown, fairSpot, groupsOf, isEndgame, isHunted, makeZones, pickTarget, rangeOf, reachOf, ringOf, stagesOf, sweepNow, viewAs, zoneNext, zoneNow } from '../src/zombies';
 
 const net = new Network(JSON.parse(readFileSync('public/transport.json', 'utf8')));
 const MIN = 60_000, start = STARTS[4], G = 'f'.repeat(64);
 const id = (c: string) => c.repeat(64);
 const [A, B, C, D, X] = ['a', 'b', 'c', 'd', 'e'].map(id);
 const inside = (p: { lat: number; lng: number }) => net.insideZone(p);
-const zones = makeZones(net.edge, [...net.stops, ...net.stations], inside, 1);
-const setup: Setup = { mode: 'full', start, startedAt: 0, introMs: 0, headStartMs: 0, timeLimitMs: ZOMBIES.timeLimitMs, captureM: 0, captureFillMs: 1, runners: [A, B, C, D], teams: [[X]], zombies: { pace: 1, zones } };
+const zones = makeZones(net.edge, [...net.stops, ...net.stations], inside);
+const setup: Setup = { mode: 'full', start, startedAt: 0, introMs: 0, headStartMs: 0, timeLimitMs: ZOMBIES.timeLimitMs, captureM: 0, captureFillMs: 1, runners: [A, B, C, D], teams: [[X]], zombies: { pace: 1, zones, fromM: reachOf(net.edge, zones[0]) } };
 let n = 0;
 const msg = (from: string, body: any): Message => ({ id: String(n++).padStart(4, '0'), from, at: Math.floor((body.at ?? body.sent ?? 0) / 1000) * 1000, body });
 const z = (from: string, what: string, num: number, at: number, more = {}) => msg(from, { type: 'zombie', game: G, do: what, n: num, at, ...more });
@@ -24,16 +24,15 @@ const caught = (who: string, at: number) => msg(who, { type: 'caught', game: G, 
 const play = (...m: Message[]) => replay([{ id: G, from: X, at: 0, body: { type: 'start', setup } as Body }, ...m]).game!;
 
 describe('zombies', () => {
-  it('turns whoever is caught into a chaser, and ends with one runner left', () => {
+  it('turns whoever is caught into a chaser, and ends once everyone has been', () => {
     const g = play(caught(B, 10 * MIN), caught(X, 11 * MIN), caught(A, 20 * MIN));
     expect(g.runners).toEqual([C, D]);
     expect(g.teams).toEqual([[X, B, A]]);
     expect(everyone(g)).toHaveLength(5);
     expect(g.end).toBeNull();
-    expect(readyAt(g, B)).toBe(12 * MIN);
-    expect(readyAt(g, X)).toBe(-Infinity);
     const done = play(caught(B, 1 * MIN), caught(A, 2 * MIN), caught(D, 3 * MIN));
-    expect(done.end).toEqual({ how: 'last', at: 3 * MIN });
+    expect(done.end, 'the last one carries on').toBeNull();
+    expect(play(caught(B, 1 * MIN), caught(A, 2 * MIN), caught(D, 3 * MIN), caught(C, 9 * MIN)).end).toEqual({ how: 'last', at: 9 * MIN });
     expect(done.z!.caught.map((c) => c.id)).toEqual([B, A, D]);
     // Someone going home doesn't leave the rest stuck.
     const gone = play(msg(A, { type: 'leave', at: 5 * MIN }));
@@ -52,7 +51,7 @@ describe('zombies', () => {
   it('pays whoever was closest at a sweep once, and takes coins outside but never into debt', () => {
     const g = play(z(A, 'ping', 1, 5 * MIN, { spots: [start], near: 300, gold: false }), z(X, 'bonus', 1, 5 * MIN + 6000, { to: A }), z(C, 'bonus', 1, 5 * MIN + 6001, { to: B }),
       ...Array.from({ length: 30 }, (_, i) => z(B, 'sap', i, 6 * MIN + i * 1000)), z(B, 'sap', 3, 9 * MIN));
-    expect(purse(viewAs(g, A)).coins).toBe(1000 + ZOMBIES.bonus);
+    expect(purse(viewAs(g, A)).coins).toBe(1000 + ZOMBIES.bonus.first);
     expect(purse(viewAs(g, B))).toEqual({ coins: 0, overspent: 0 });
   });
   it('runs races, meetings, hot potatoes and showdowns', () => {
@@ -62,8 +61,8 @@ describe('zombies', () => {
     expect(purse(viewAs(race, B)).coins).toBe(1600);
     const meet = play(z(X, 'event', 0, 8 * MIN, { kind: 'rendezvous', who: [A, B], place }), z(B, 'reach', 0, 10 * MIN));
     expect([A, B, C].map((w) => purse(viewAs(meet, w)).coins)).toEqual([1500, 1500, 1000]);
-    const potato = play(z(X, 'event', 0, 8 * MIN, { kind: 'potato', who: [A, B, C], place: null }), z(B, 'pass', 0, 9 * MIN, { to: C }), z(A, 'pass', 0, 10 * MIN, { to: B }), z(B, 'pass', 0, 11 * MIN, { to: A }), z(X, 'over', 0, 12 * MIN, { to: null }), z(X, 'over', 0, 20 * MIN, { to: null }));
-    expect(potato.z!.events[0], 'not straight back, and not before time is up').toMatchObject({ holder: B, loser: B, over: true });
+    const potato = play(z(X, 'event', 0, 8 * MIN, { kind: 'potato', who: [A, B, C], place: null }), z(B, 'pass', 0, 9 * MIN, { to: C }), z(A, 'pass', 0, 10 * MIN, { to: B }), z(B, 'pass', 0, 11 * MIN, { to: A }), z(B, 'pass', 0, 13 * MIN, { to: C }), z(C, 'pass', 0, 14 * MIN, { to: B }), z(C, 'pass', 0, 15 * MIN, { to: B }), z(X, 'over', 0, 12 * MIN, { to: null }), z(X, 'over', 0, 20 * MIN, { to: null }));
+    expect(potato.z!.events[0], 'not back within two minutes, and not before time is up').toMatchObject({ holder: B, gave: C, heldAt: 15 * MIN, loser: B, over: true });
     expect(purse(viewAs(potato, B)).coins).toBe(600);
     const fight = play(z(X, 'event', 100, 90 * MIN, { kind: 'showdown', who: [A, B], place }), z(A, 'mark', 100, 95 * MIN, { value: 20 }), z(B, 'mark', 100, 95 * MIN, { value: 200 }), z(X, 'over', 100, 95 * MIN + 4000, { to: B }));
     expect(fight.z!.revealed).toEqual({ [B]: 97 * MIN + 4000 });
@@ -72,13 +71,53 @@ describe('zombies', () => {
   it('knows the time: sweeps, zones and events', () => {
     const g = play();
     expect([sweepNow(g, clockStart(g) - 1), sweepNow(g, 0), sweepNow(g, 11 * MIN)]).toEqual([-1, 0, 2]);
-    expect([zoneNow(g, 14 * MIN), zoneNow(g, 16 * MIN)?.radiusM, zoneNow(g, 119 * MIN)?.radiusM]).toEqual([null, 2500, 500]);
-    expect([zoneNext(g, 1 * MIN)!.shown, zoneNext(g, 6 * MIN)!.shown, zoneNext(g, 80 * MIN)]).toEqual([false, true, null]);
-    expect([dueEvent(g, 1), dueEvent(g, 24 * MIN), dueEvent(g, 101 * MIN)]).toEqual([null, { n: 1, showdown: false }, { n: 101, showdown: true }]);
+    expect(stagesOf(g).at(-1)!.startAt).toBe(168 * MIN);
+    expect([zoneNow(g, 30 * MIN), dueShowdown(g, 172 * MIN), dueShowdown(g, 184 * MIN)]).toEqual([null, null, 101]);
+    expect([isEndgame(g, 167 * MIN), isEndgame(g, 169 * MIN)]).toEqual([false, true]);
+    expect([bonusNow(g, 5 * MIN), bonusNow(g, 60 * MIN), bonusNow(g, 175 * MIN)]).toEqual([200, 300, 700]);
+    expect([zoneNext(g, 20 * MIN)!.shown, zoneNext(g, 24 * MIN)!.shown, zoneNext(g, 175 * MIN)]).toEqual([false, true, null]);
+  });
+  it('closes in smoothly, and only counts the edge of the map until the first circle', () => {
+    const g = play(), [first] = stagesOf(g);
+    const half = zoneNow(g, (first.startAt + first.endAt) / 2)!;
+    expect(half).toMatchObject({ moving: true, first: true });
+    expect(half.radiusM).toBeCloseTo((first.from.radiusM + 2500) / 2, -1);
+    for (const p of ringOf(half, inside)) expect(inside(p) || distanceM(p, half) < half.radiusM).toBe(true);
+    expect(zoneNow(g, first.endAt + 1)).toMatchObject({ moving: false, first: false, radiusM: 2500 });
+    const secs = (first.endAt - first.startAt) / 1000;
+    expect((first.from.radiusM - 2500) / secs).toBeCloseTo(ZOMBIES.shrinkMps);
+  });
+  it('speeds up as people are caught, so the last two are always in the endgame, with warning', () => {
+    const plain = stagesOf(play());
+    const one = stagesOf(play(caught(A, 10 * MIN))), two = stagesOf(play(caught(A, 10 * MIN), caught(B, 20 * MIN)));
+    for (let k = 0; k < 5; k++) expect(one[k].startAt).toBeLessThan(plain[k].startAt);
+    expect(two.at(-1)!.endAt).toBeLessThan(70 * MIN);
+    // A real spread of catches: nothing jumps, overlaps, or changes after it has begun.
+    const big = (cs: number[]) => {
+      const ids = Array.from({ length: 10 }, (_, i) => id((i + 1).toString(16)));
+      const s = { ...setup, runners: ids };
+      return replay([{ id: G, from: X, at: 0, body: { type: 'start', setup: s } as Body }, ...cs.map((at, i) => caught(ids[i], at * MIN))]).game!;
+    };
+    const cs = [12, 25, 31, 31.5, 50, 70, 90, 91];
+    for (let i = 1; i <= cs.length; i++) {
+      const before = stagesOf(big(cs.slice(0, i - 1))), after = stagesOf(big(cs.slice(0, i)));
+      after.forEach((st, k) => {
+        if (before[k].startAt <= cs[i - 1] * MIN) expect(st.startAt, 'already under way').toBe(before[k].startAt);
+        else expect(st.startAt, 'three minutes of warning, unless it was closer than that already').toBeGreaterThanOrEqual(Math.min(before[k].startAt, (cs[i - 1] + 3) * MIN));
+        expect(st.startAt).toBeLessThanOrEqual(before[k].startAt);
+        if (k) expect(st.startAt).toBeGreaterThanOrEqual(after[k - 1].endAt);
+      });
+    }
+  });
+  it('makes the last circle an endgame: spare curses and traps can only be traded in', () => {
+    const card = (step: string, at: number, more = {}) => msg(A, { type: 'card', game: G, key: 'k', step, deck: 'curse', card: 'blackout', cost: 0, place: null, data: null, locked: null, at, ...more });
+    expect(play(card('bought', 1000), card('sold', 100 * MIN, { data: 300 })).cards[0].state).toBe('held');
+    const g = play(card('bought', 1000), card('sold', 170 * MIN, { data: 300 }));
+    expect(purse(viewAs(g, A)).coins).toBe(1300);
   });
   it('puts every circle inside the one before, ending somewhere with stops', () => {
     for (let i = 0; i < 15; i++) {
-      const qs = makeZones(net.edge, [...net.stops, ...net.stations], inside, 0.2);
+      const qs = makeZones(net.edge, [...net.stops, ...net.stations], inside);
       expect(qs.map((q) => q.radiusM)).toEqual([...ZOMBIES.radiiM]);
       for (let k = 1; k < qs.length; k++) expect(distanceM(qs[k], qs[k - 1]) + qs[k].radiusM).toBeLessThanOrEqual(qs[k - 1].radiusM + 1);
       expect(inside(qs.at(-1)!)).toBe(true);
@@ -136,7 +175,7 @@ describe('zombies', () => {
     expect(kinds(A, 'bonus').map((s) => s.body.to)).toEqual([A]);
     expect(kinds(A, 'outside').map((s) => s.body.on)).toEqual([true]);
     expect(kinds(A, 'sap').length).toBeGreaterThanOrEqual(1);
-    expect(kinds(A, 'event')).toHaveLength(1);
+    expect(kinds(A, 'event'), 'only showdowns begin by themselves').toHaveLength(0);
   });
   it('checks what other phones send, and advises on numbers', () => {
     expect(parseBody({ type: 'start', setup })).toMatchObject({ setup: { zombies: { pace: 1 } } });
