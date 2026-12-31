@@ -1,4 +1,4 @@
-# London tag game: rulebook
+# Cap the Flag: full rules
 
 
 ## The game in short
@@ -327,7 +327,7 @@ The app works out the widths for each game, from the size of the map and the num
 
 - **Catches:** every catch brings the rest forward by an equal share. Once 3 runners are left, or 4 if 7 or more started, they come one after another.
 - **Warning:** each circle is shown 10 minutes early. A catch can cut that to 3 minutes, but never less.
-- **Where:** each circle is chosen just before it’s shown. It’s near the middle of the runners who are left, with a little chance added.
+- **Where:** each circle is chosen just before it’s shown. It’s near the middle of the runners who are left, with a little chance added. The last one also has to have plenty of streets that join up all round it, so it’s never half in the river.
 - **Speed:** the edge moves in at 2 metres a second, a little faster than walking. It goes faster on a big circle, so that closing in never takes more than 15 minutes.
 
 A runner who is outside for more than a minute is seen live by the chasers and loses 50 coins a minute until they’re back in or have none left. This never puts them in debt.
