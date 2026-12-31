@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { bearingDeg, distanceM, travel, type LatLng } from '../src/geo';
-import { PLACES, STARTS } from '../src/places';
+import { readFileSync } from 'node:fs';
+import { Network } from '../src/transport';
+import { FAR_PLACES, PLACES, placesFor, STARTS } from '../src/places';
 import { SPREAD } from '../src/settings';
 import { pickExits, pickFlags } from '../src/spawn';
 
@@ -109,5 +111,37 @@ describe('exits', () => {
       expect(exits).toHaveLength(2);
       for (const e of exits) expect(distanceM(home, e)).toBeLessThan(600);
     }
+  });
+});
+
+describe('the bigger map', () => {
+  const wide = new Network(JSON.parse(readFileSync('public/transport-2.json', 'utf8')));
+  it('has every flag place inside its edge, and none twice', () => {
+    const all = placesFor('wide');
+    expect(all.filter((p) => !wide.insideZone(p)).map((p) => p.name)).toEqual([]);
+    expect(new Set(all.map((p) => p.name)).size).toBe(all.length);
+    all.forEach((p, i) => all.slice(i + 1).forEach((q) => expect(distanceM(p, q), `${p.name} and ${q.name}`).toBeGreaterThan(40)));
+  });
+  it('spreads flags and exits further apart', () => {
+    let far = 0;
+    for (let s = 0; s < 60; s++) {
+      const random = dice(s), start = STARTS[s % STARTS.length];
+      const flags = pickFlags(start, 'wide', random);
+      for (const f of flags) expect(distanceM(f, start)).toBeGreaterThan(2_000);
+      expect(distanceM(flags[0], flags[1])).toBeGreaterThan(2_000);
+      if (flags.some((f) => FAR_PLACES.includes(f))) far++;
+      const exits = pickExits(flags[2], [travel(flags[2], random() * 360, 1_500), travel(flags[2], random() * 360, 2_500)], flags, 'wide', random);
+      expect(exits).toHaveLength(3);
+    }
+    expect(far).toBeGreaterThan(40);
+  });
+  it('has fares between the zones, and stops with letters', () => {
+    const at = (name: string) => wide.stations.findIndex((s) => s.name === name);
+    for (const name of ['Brixton', 'Stratford', 'Canary Wharf', 'Hammersmith', 'London Fields', 'Camden Town', 'Bank']) expect(at(name), name).toBeGreaterThanOrEqual(0);
+    expect(new Set(wide.stations.map((s) => s.name)).size).toBe(wide.stations.length);
+    const f = wide.faresFrom(at('Bank'))[at('Brixton')]!;
+    expect(f.minutes).toBeGreaterThan(9);
+    expect(f.minutes).toBeLessThan(35);
+    expect(wide.stops.filter((s) => s.letter).length).toBeGreaterThan(1_500);
   });
 });

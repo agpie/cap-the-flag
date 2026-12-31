@@ -43,7 +43,8 @@ async function get(path: string, tries = 4): Promise<any | null> {
 }
 
 const tidy = (s: string) =>
-  s.replace(/ \(H&C Line\)-Underground$/, '').replace(/ (Underground|Rail|DLR|Overground|ELL Rail|\(Berks\) Rail)? ?Station$/i, '').replace(/ \(London\)/, '').replace(/^London (?!Bridge)/, '').trim();
+  s.replace(/ \(H&C Line\)-Underground$/, '').replace(/ (Underground|Rail|DLR|Overground|ELL Rail|\(Berks\) Rail)? ?Station$/i, '').replace(/ \(London\)/, '').replace(/^London (?!Bridge|Fields)/, '')
+    .replace(/^(Hammersmith|Cutty Sark) \(.*\)$/, '$1').trim();
 const inZone = (zone: unknown) => String(zone ?? '').split(/\D+/).some((z) => z === '1' || (wide && z === '2'));
 const round = (n: number) => Math.round(n * 1e5) / 1e5;
 
@@ -124,6 +125,8 @@ for (const t of times.values()) {
   else { t.samples = [distanceM(stations.get(t.a)!, stations.get(t.b)!) / 550 + 0.5]; t.from = 'estimate'; }
 }
 
+// Bethnal Green has two stations, half a kilometre apart.
+for (const [hub, s] of stations) if (s.name === 'Bethnal Green' && [...times.values()].some((x) => x.line === 'weaver' && (x.a === hub || x.b === hub))) s.name = 'Bethnal Green (Overground)';
 const hubs = [...stations.keys()].sort((a, b) => stations.get(a)!.name.localeCompare(stations.get(b)!.name));
 const average = (n: number[]) => n.reduce((x, y) => x + y, 0) / n.length;
 const edges = [...times.values()].map((t) => [hubs.indexOf(t.a), hubs.indexOf(t.b), Math.max(1, Math.round(average(t.samples) * 2) / 2), t.line] as const);
