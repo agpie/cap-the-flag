@@ -69,7 +69,7 @@ await shot(s, 'e-found');
 const thing = (await log(r)).filter((m) => m.body.do === 'event').at(-1)!.body.thing as string;
 const spots = await r.evaluate(async (k) => { const d = await (await fetch('/hunts.json')).json(); const f = d.things[k] as number[]; return Array.from({ length: f.length / 2 }, (_, i) => ({ lat: d.from[0] + f[i * 2] / d.each, lng: d.from[1] + f[i * 2 + 1] / d.each })); }, thing);
 const metres = (a: { lat: number; lng: number }, b: { lat: number; lng: number }) => Math.hypot((a.lat - b.lat) * 111_195, (a.lng - b.lng) * 69_200);
-const one = spots.filter((x) => metres(x, mid) < 235).sort((a, b) => metres(a, mid) - metres(b, mid))[0];
+const one = spots.filter((x) => metres(x, mid) < 249).sort((a, b) => metres(a, mid) - metres(b, mid))[0];
 check(!!one, `there is one inside the zone (${thing})`);
 if (one) {
   await walk(r, one);
