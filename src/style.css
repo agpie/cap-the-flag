@@ -665,3 +665,53 @@ button.big { min-height: 56px; font-size: 21px; padding: 5px 14px 0; }
   @keyframes turn { from { clip-path: circle(0 at 70% 100%); } to { clip-path: circle(150% at 70% 100%); } }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } .track i { animation: none; } }
+
+/* Bots, in practice games. */
+.bots { display: flex; gap: 8px; }
+.bots button { flex: 1; min-height: 50px; border: 2px dashed var(--ink); background: none; font-size: 17px; font-weight: 900; }
+.side .bot-off { width: 40px; min-height: 40px; padding: 0; border: 0; background: none; color: #fff; display: grid; place-items: center; }
+.side .bot-off[hidden] { display: none; }
+.practice #bots-still { width: 100%; }
+
+/* The compass two pairs of chasers get instead of a dot. */
+.tile.needle { flex: 1 1 200px; height: 64px; padding: 0 12px 0 4px; }
+.needle:has(~ .travel .wide) { flex-basis: 100%; }
+.needle[hidden] { display: none; }
+.needle > .icon { flex: none; }
+.needle.ban > .icon, .needle > .icon:not([viewBox='0 0 100 100']) { margin-left: 8px; }
+.needle strong { font-size: 25px; }
+.sent-line b { width: 16px; height: 16px; border-radius: 50%; background: #fff; border: 4px solid var(--runner); }
+.waypoint { color: var(--chaser); }
+.waypoint .icon { filter: drop-shadow(0 0 2px #fff) drop-shadow(0 0 2px #fff); }
+
+/* Messages between chasers. */
+#chat { position: relative; }
+.chat-new { position: absolute; right: -6px; top: -6px; min-width: 24px; height: 24px; padding: 3px 6px 0; border-radius: 12px; background: var(--bad); color: #fff; font-size: 15px; line-height: 1.25; font-weight: 900; }
+.chat-new[hidden] { display: none; }
+.chat-page:not([hidden]) { display: flex; flex-direction: column; overflow: hidden; }
+.chat-body { flex: 1; min-height: 0; display: flex; flex-direction: column; width: 100%; max-width: 560px; margin: 0 auto; }
+.chat-log { flex: 1; min-height: 0; overflow: auto; list-style: none; margin: 0; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+.chat-log > :first-child { margin-top: auto; }
+.chat-log li { align-self: flex-start; max-width: 84%; display: grid; justify-items: start; gap: 2px; }
+.chat-log li > b { font-size: 16px; font-weight: 900; color: var(--chaser); padding-top: 4px; }
+.chat-log .mine { align-self: flex-end; justify-items: end; }
+.chat-log .chat-empty { align-self: center; font-size: 17px; font-weight: 700; margin-bottom: auto; }
+.said { min-height: 0; padding: 9px 14px 6px; border: 0; border-radius: 8px; background: #e2e7ed; color: var(--ink); font-size: 18px; font-weight: 700; line-height: 1.25; text-align: left; overflow-wrap: anywhere; overflow: hidden; }
+.mine .said { background: var(--chaser); color: #fff; }
+.said:has(img) { width: 288px; max-width: 100%; }
+.said img { display: block; width: calc(100% + 28px); max-width: none; aspect-ratio: 26 / 15; margin: -9px -14px 8px; }
+.said-place, .said-line { display: flex; align-items: center; gap: 8px; }
+.said-line strong { display: block; font-size: 21px; font-weight: 900; line-height: 1.1; padding-top: 3px; } .said-line small { font-size: 15px; font-weight: 700; }
+.said-at { font-size: 14px; font-weight: 600; color: #55607a; }
+.chat-foot { padding: 10px 12px calc(12px + env(safe-area-inset-bottom)); border-top: 2px solid #e2e7ed; display: grid; gap: 8px; }
+.chat-note { margin: 0; padding: 8px 12px 5px; border-radius: 6px; background: var(--curse); color: #fff; font-size: 16px; font-weight: 800; line-height: 1.2; }
+.chat-note[hidden] { display: none; }
+.chat-quick { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; margin: 0 -12px; padding: 0 12px; }
+.chat-quick button { flex: none; min-height: 42px; padding: 3px 12px 0; border: 2px solid var(--line); background: none; font-size: 16px; font-weight: 800; }
+.chat-tools { display: flex; gap: 8px; }
+.chat-tools button { flex: 1; min-height: 50px; padding: 0 8px; border: 0; background: var(--ink); color: #fff; font-size: 18px; font-weight: 900; display: flex; align-items: center; justify-content: center; gap: 8px; }
+.chat-tools button[hidden] { display: none; } .chat-tools button:disabled { opacity: 0.35; }
+.chat-form { display: flex; gap: 8px; }
+.chat-form input { flex: 1; min-width: 0; min-height: 52px; }
+.chat-form button { flex: none; width: 60px; min-height: 52px; padding: 0; display: grid; place-items: center; }
+.night .chat-log li:not(.mine) .said { background: #c9d1de; }

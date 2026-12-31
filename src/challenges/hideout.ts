@@ -39,6 +39,7 @@ export default challenge<State>({
 
   chasers: {
     told: 'The runner is hiding somewhere in this circle, and has to stay inside it. Find them!',
+    toldCompass: 'The runner is hiding, and has to stay in one place. Your compass points to the middle of a circle 200 m in radius. Find them!',
     hides: ['meter'],
     replacesDot: true,
     sees: (_, { data, now }) => [{ ...data.centre, acc: RADIUS_M, at: now, areaM: RADIUS_M }],

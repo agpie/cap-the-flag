@@ -26,13 +26,14 @@ await shot(a, '5-splash');
 const mates = await Promise.all([a, b, c, d].map(async (p) => (await p.innerText('#splash-words')).match(/Stay with (\w+)/)?.[1]));
 check(mates.every((m, i) => m && mates[names.indexOf(m)] === names[i]), `each chaser is told their partner (${mates.join()})`);
 await has(r, 'clock-label', 'Time played', 15_000);
-await has(r, 'coins', '1,500');
+await has(r, 'coins', '1,000');
 await r.waitForSelector('#tiles .tile-card, #hand .accept');
-check(true, 'the runner starts with 1,500 coins and a free card');
+check(true, 'the runner starts with 1,000 coins and a free card');
 if (await r.isVisible('#hand .accept')) await r.click('#hand .accept');
 // Everyone is standing together, for far longer than a meter would take to fill.
 await r.waitForTimeout(7_000);
 check((await r.innerText('#clock-label')) === 'Time played' && !(await a.isVisible('#meter')), 'standing next to the runner is not enough, and there is no meter');
+check((await a.locator('.pin.runner').count()) === 0 && await a.isVisible('#needle'), 'chasers have a compass instead of a dot');
 await shot(a, '5-chaser');
 
 const plan = await r.evaluate(() => JSON.parse(localStorage.getItem('ctf:plan')!).flags as { lat: number; lng: number }[]);

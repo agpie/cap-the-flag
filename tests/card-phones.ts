@@ -120,7 +120,19 @@ if (await play('Flag swap')) {
   check(!JSON.stringify(await d.evaluate(() => ({ ...sessionStorage }))).includes('"flag":'), 'the new flag is locked away from chasers');
   check((await r.locator('#spots li').count()) === 3, 'flag swap keeps three flags');
 }
-if (await play('Free ride')) await has(r, 'working', 'next train trip');
+if (await play('Free ride')) {
+  await has(r, 'working', 'another 800 coins');
+  // Every stop within 16 stops is free with 800 coins to spend, at 50 each.
+  await r.click('#show-buses');
+  await r.evaluate(() => (window as unknown as { gameMap: { setZoom(z: number, o: object): void } }).gameMap.setZoom(14, { animate: false }));
+  await r.waitForSelector('.stop.bus .yes');
+  await r.waitForTimeout(500);
+  await r.evaluate(() => (document.querySelector('.stop.bus .yes')!.closest('.leaflet-marker-icon') as HTMLElement).click());
+  check(/Free/.test(await r.innerText('.price-tag')), 'free ride makes buses free');
+  await shot(r, 'free-ride');
+  await r.click('#show-buses');
+  await r.evaluate(() => (window as unknown as { gameMap: { setZoom(z: number, o: object): void } }).gameMap.setZoom(16, { animate: false }));
+}
 await shot(r, 'working');
 
 // ---------- Traps ----------

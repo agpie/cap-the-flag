@@ -63,6 +63,7 @@
           <label class="tool"><i id="tool-move"></i><select id="speed" aria-label="How to move"></select></label>
           <label class="tool"><i id="tool-ask"></i><select id="ask-kind" aria-label="Which challenge" hidden></select></label>
           <label class="tool"><i id="tool-give"></i><select id="give" aria-label="Take a card" hidden></select></label>
+          <button id="bots-still" type="button" hidden>Stop the bots</button>
           <button id="gift" type="button" hidden>+500<i class="coin"></i></button>
           <div id="walk-pad" class="walk-pad" hidden>
             <button id="walk-north" type="button" aria-label="Walk north">N</button><button id="walk-west" type="button" aria-label="Walk west">W</button>
@@ -80,6 +81,7 @@
           </span>
           <button id="pocket" type="button" aria-label="Pocket mode"></button>
           <button id="menu" type="button" aria-label="Menu" aria-expanded="false"></button>
+          <button id="chat" type="button" aria-label="Messages" hidden><b id="chat-new" class="chat-new" hidden></b></button>
         </div>
         <div id="pad" class="pad" hidden></div>
         <div id="sign" class="shout" role="status" hidden></div>
@@ -116,6 +118,7 @@
         <p id="strip" class="strip" role="status" hidden><span></span><strong></strong></p>
         <p id="ask-note" class="ask-note" hidden></p>
         <div id="chase" class="chase" hidden>
+          <div id="needle" class="tile wide needle" role="img" aria-label="Compass" hidden></div>
           <div id="travel" class="travel"></div>
           <div id="meter" class="meter tile" role="progressbar" aria-label="Capture meter" aria-valuemin="0" aria-valuemax="100"><i></i><b></b><span id="meter-state"></span><strong id="meter-share"></strong></div>
         </div>
@@ -139,6 +142,7 @@
           </header>
           <div class="body">
             <div id="players" class="sides"></div>
+            <div id="bots" class="bots" hidden><button id="bot-chaser" type="button">Add a bot chaser</button><button id="bot-runner" type="button">Add a bot runner</button></div>
             <button id="switch" type="button" class="wide big"><span></span></button>
             <div class="options">
               <label><b></b><strong></strong><small>Game</small><select id="length" aria-label="Length of the game"></select></label>
@@ -183,6 +187,10 @@
         <ol><li>Open your phone's settings.</li><li>Find your browser, then Location.</li><li>Choose "While using", with precise location on.</li></ol>
         <button id="unblock" class="main wide big" type="button">Try again</button>
       </div>
+    </section>
+    <section id="chat-page" class="page chat-page" hidden>
+      <header class="bar"><h2>Messages</h2><button type="button" data-close aria-label="Close"></button></header>
+      <div id="chat-body" class="chat-body"></div>
     </section>
     <section id="coins-page" class="page" hidden>
       <header class="bar runner"><h2>Coins</h2><span class="worth"><strong id="coins-now"></strong><i class="coin"></i></span><button type="button" data-close aria-label="Close"></button></header>

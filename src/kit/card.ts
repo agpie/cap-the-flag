@@ -36,6 +36,10 @@ export interface Table {
   hand: { key: string; id: string; title: string; /** It only comes up once a game, so it can't be copied. */ once?: boolean; /** The runner has every flag, so it can only be traded in. */ spent?: boolean }[];
   /** Draws a random card, and returns its id. */
   draw: () => string | null;
+  /** The names in each group of chasers. */
+  pairs: string[];
+  /** For a trap, which group set it off, counting from 0. */
+  team: number;
   /** What the runner picked from the card's `choices`, in order. */
   chosen: string[];
 }
@@ -56,6 +60,10 @@ export interface Active<Data> {
   rides: Ride[];
   /** Which group of chasers this phone is in, counting from 0. */
   team: number;
+  /** Whether the other group of chasers is right beside this one. */
+  together: boolean;
+  /** Coins it can still take off the runner's fares, if it does that. */
+  left: number;
   /** This phone's own notes about the card, saved for you. Use it for plain data. */
   notes: Record<string, unknown>;
   /** The same numbers from 0 to 1 every time, on every phone, for this one card. */
@@ -67,7 +75,7 @@ export interface Ride { mode: 'bus' | 'train'; from: LatLng; to: LatLng; stops: 
 
 type Words<Data> = string | ((card: Active<Data>) => string);
 
-type Hides = ('map' | 'meter')[];
+type Hides = ('map' | 'meter' | 'compass')[];
 
 /** A couple of words each, such as "No" and "trains". `no` means it's banned outright. */
 export interface Limit<Data = unknown> {
@@ -95,6 +103,10 @@ export interface CardFile<Data> {
   tower?: string;
   /** What it does, for the runner to read before playing it. */
   effect: string;
+  /** The same, for games where the chasers have compasses and no dot. */
+  effectCompass?: string;
+  /** Set this if it only makes sense with two pairs of chasers. */
+  needsPairs?: boolean;
   /** How long it works for. Leave out if it happens at once, or lasts until something is done. */
   lastsMs?: number;
   /** Set this if it makes no sense away from Zone 1. For traps, use `trap` instead. */
@@ -118,10 +130,17 @@ export interface CardFile<Data> {
   /** Keeps what `setUp` returned from the chasers' phones. */
   secret?: boolean;
 
-  /** What it does to every chaser. */
+  /** What it does to the chasers. */
   chasers?: {
     /** What they are told while it works. */
     told: Words<Data>;
+    /** The same, for games where they have compasses and no dot. */
+    toldCompass?: Words<Data>;
+    /** Which chasers it's for, if not all of them. The rest are told `others` once. */
+    only?: (card: Active<Data>) => boolean;
+    others?: string;
+    /** Stops the two pairs sending each other messages. */
+    silent?: boolean;
     hides?: Hides | ((card: Active<Data>) => Hides);
     turnsMapOver?: boolean;
     /** Set this if `sees` ignores the real dot, so it goes before cards that change it. */
@@ -133,7 +152,7 @@ export interface CardFile<Data> {
     /** Places to mark on their map. */
     marks?: (card: Active<Data>) => Place[];
     /** Limits on their transport, shown in the bar at the bottom of their screen. */
-    travel?: Travel<Data>;
+    travel?: Travel<Data> | ((card: Active<Data>) => Travel<Data>);
     /** Somewhere to send them while their map is hidden. It's shown with an arrow. */
     guide?: (card: Active<Data>) => Place | null;
     /** Something each chaser must do to be free of it. */
@@ -161,8 +180,8 @@ export interface CardFile<Data> {
     extraCards?: number;
     /** Coins gained at once. */
     coins?: number;
-    /** Taken off the next train trip. */
-    trainDiscount?: number;
+    /** Pays for the next bus rides, until this many coins have been used. */
+    busCredit?: number;
     emptiesMeter?: boolean;
     /** Handicaps: longer penalties, no map, every fare at the highest rate, no transport, or just no trains. */
     penaltyTimes?: number;

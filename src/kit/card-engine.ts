@@ -2,7 +2,7 @@
 import { RULES, TRAPS } from '../settings';
 import type { Place } from '../places';
 import { CHALLENGES, type AnyChallenge } from './challenge-engine';
-import type { Active, CardFile, Deck } from './card';
+import type { Active, CardFile, Deck, Travel } from './card';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type AnyCard = CardFile<any>;
@@ -19,6 +19,7 @@ function eventOf({ title, icon, rules: effect, limitMs, chasers, hiddenAfterMs }
     title, icon, effect, lastsMs: limitMs + hiddenAfterMs,
     chasers: {
       ...chasers, replacesDot: true,
+      toldCompass: (card) => (card.elapsed >= limitMs ? 'The runner lasted the whole time, so your compass stays off for a few more seconds.' : wordsOf(chasers.toldCompass ?? chasers.told, card, title)),
       told: (card) => (card.elapsed >= limitMs ? 'The runner lasted the whole time, so they get a few more seconds to slip away.' : typeof chasers.told === 'string' ? chasers.told : chasers.told(card)),
       sees: (real, card) => (card.elapsed >= limitMs ? [] : chasers.sees?.(real, card) ?? (real ? [real] : [])),
     },
@@ -65,6 +66,8 @@ export interface Held {
   /** When a trap was set, and when the runner set it off by hand. */
   setAt: number;
   firedAt: number | null;
+  /** Coins it can still take off fares. */
+  left?: number;
   /** Payments made by a trap that pays while chasers are inside it. */
   paid: string[];
   /** When it last changed. The next change must be later, even if phones' clocks disagree. */
@@ -81,8 +84,8 @@ const onlyMeter = ({ meterSpeed, runner }: AnyCard) => meterSpeed !== undefined 
  * Draws at random. No card repeats until the deck runs out. Once the runner has
  * every flag, only power-ups can still be used, so only those are drawn.
  */
-export function drawCard(cards: readonly Held[], stations: boolean, random: () => number, escaping = false, noMeter = false): string | null {
-  const ids = [...CARDS].filter(([id, c]) => isDrawn(c.deck) && !(escaping && spent(id)) && !(noMeter && onlyMeter(c.file)) && worksHere(id, stations) && !hadIts(id, cards)).map(([id]) => id);
+export function drawCard(cards: readonly Held[], stations: boolean, random: () => number, escaping = false, noMeter = false, pairs = false): string | null {
+  const ids = [...CARDS].filter(([id, c]) => isDrawn(c.deck) && !(escaping && spent(id)) && !(noMeter && onlyMeter(c.file)) && (pairs || !c.file.needsPairs) && worksHere(id, stations) && !hadIts(id, cards)).map(([id]) => id);
   if (!ids.length) return null;
   const times = (id: string) => cards.filter((c) => c.id === id).length;
   const least = Math.min(...ids.map(times));
@@ -113,7 +116,7 @@ export function working(cards: readonly Held[], now: number): { held: Held; file
     const until = file.lastsMs === undefined ? null : held.playedAt + file.lastsMs;
     const { runner } = file;
     const lasting = until !== null ? now < until
-      : file.forever || !!file.chasers?.until || !!runner?.until || runner?.trainDiscount !== undefined || !!runner?.doublesNext || !!runner?.paysInside;
+      : file.forever || !!file.chasers?.until || !!runner?.until || runner?.busCredit !== undefined || !!runner?.doublesNext || !!runner?.paysInside;
     return lasting ? [{ held, file, until }] : [];
   });
 }
@@ -157,19 +160,32 @@ export function safely<T>(id: string, fallback: T, f: () => T): T {
 export const wordsOf = (words: string | ((c: Active<unknown>) => string) | undefined, active: Active<unknown>, id: string) =>
   typeof words === 'function' ? safely(id, '', () => words(active)) : words ?? '';
 
-/** Takes card discounts off train trips: each covers the first one after it was played. */
-export function takeDiscounts(cards: readonly Held[], trips: { at: number; cost: number; off: number }[]) {
-  const inOrder = [...trips].sort((a, b) => a.at - b.at);
-  const used = new Set<object>();
-  const left: Held[] = [];
+/** Takes card credit off bus trips, from when each card was played until it has all been used. */
+export function takeCredit(cards: readonly Held[], trips: { at: number; mode: string; cost: number; off: number }[]) {
+  const buses = trips.filter((t) => t.mode === 'bus').sort((a, b) => a.at - b.at);
   for (const held of [...cards].sort((a, b) => a.playedAt - b.playedAt)) {
-    const amount = held.state === 'played' || held.state === 'done' ? CARDS.get(held.id)?.file.runner?.trainDiscount : undefined;
-    if (!amount) continue;
-    const trip = inOrder.find((t) => t.at >= held.playedAt && !used.has(t));
-    if (!trip) { left.push(held); continue; }
-    used.add(trip);
-    trip.off = Math.min(trip.cost, amount);
-    held.state = 'done';
+    const credit = held.state === 'played' || held.state === 'done' ? CARDS.get(held.id)?.file.runner?.busCredit : undefined;
+    if (!credit) continue;
+    held.left = credit;
+    for (const t of buses) {
+      if (t.at < held.playedAt || !held.left) continue;
+      const share = Math.min(t.cost - (t.off ?? 0), held.left);
+      t.off = (t.off ?? 0) + share;
+      held.left -= share;
+    }
+    if (!held.left) held.state = 'done';
   }
-  return left;
 }
+
+/** Whether the chasers in this game have compasses instead of a dot, which some cards word differently. */
+let compasses = false;
+export const setCompasses = (on: boolean) => { compasses = on; };
+export const effectOf = (file: AnyCard) => (compasses && file.effectCompass) || file.effect;
+export const toldOf = (file: AnyCard) => (compasses && file.chasers?.toldCompass) || file.chasers?.told;
+/** What a card does to this chaser's transport right now. */
+export const travelOf = (file: AnyCard, active: Active<unknown>): Travel => {
+  const t = file.chasers?.travel;
+  return typeof t === 'function' ? safely(file.title, {}, () => t(active)) : t ?? {};
+};
+/** Whether a card is for this chaser. */
+export const isFor = (file: AnyCard, active: Active<unknown>) => !file.chasers?.only || safely(file.title, true, () => file.chasers!.only!(active));

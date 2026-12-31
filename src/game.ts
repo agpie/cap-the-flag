@@ -4,7 +4,7 @@
  * answer, so a phone that reopens after a lock is straight back in the game.
  */
 import { distanceM, type LatLng } from './geo';
-import { CARDS, deckName, takeDiscounts, type Held, spent } from './kit/card-engine';
+import { CARDS, deckName, takeCredit, type Held, spent } from './kit/card-engine';
 import type { Fix, Message, Role } from './net/room';
 import type { Place } from './places';
 import { RULES, TRACKING, type Mode } from './settings';
@@ -164,8 +164,8 @@ export function replay(messages: readonly Message[]): { people: Map<string, Pers
     }
   }
   if (game) {
-    const trips = game.money.filter((e) => e.kind === 'trip' && !e.undone) as { at: number; cost: number; off: number }[];
-    takeDiscounts(game.cards, trips);
+    const trips = game.money.filter((e) => e.kind === 'trip' && !e.undone) as { at: number; mode: string; cost: number; off: number }[];
+    takeCredit(game.cards, trips);
   }
   return { people, game };
 }
@@ -234,7 +234,7 @@ export function steadyPosition(fixes: readonly Fix[], now: number): LatLng | nul
   return { lat: lat / total, lng: lng / total };
 }
 
-/** Games with two pairs of chasers have no capture meter, which is saved as a capture distance of nothing. */
+/** Games with two pairs of chasers have compasses and no capture meter, which is saved as a capture distance of nothing. */
 export const touchOnly = (g: Pick<Setup, 'captureM'>) => g.captureM === 0;
 
 export type Closeness = 'near' | 'far' | 'unknown';
@@ -276,5 +276,6 @@ export function pairUp(chasers: string[]): string[][] {
 export function teamAdvice(runners: number, chasers: number): string | null {
   if (!runners || !chasers) return 'You need at least one runner and one chaser.';
   if ((runners === 1 && (chasers === 2 || chasers === 4)) || (runners === 2 && (chasers === 2 || chasers === 4))) return null;
+  if (chasers > 4 || runners > 2) return 'Up to 2 runners and 4 chasers can play. A game for seven or more is still to come.';
   return 'Fine for a test. A real game is 1 runner and 2 or 4 chasers, or 2 runners and 2 or 4 chasers.';
 }
