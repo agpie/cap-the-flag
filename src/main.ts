@@ -1784,7 +1784,7 @@ function drawMap() {
   drawTrails();
   drawTraps();
   drawBeyond();
-  drawBearings();
+  drawArrow();
   drawWaypoints();
   $('map').classList.toggle('turned', playing() && amChaser() && seenByMe().turned);
   const items = pinItems();
@@ -2183,7 +2183,7 @@ function drawGame(now: number) {
   setText($('orders'), runner
     ? g.exits ? 'Get to an exit without being caught.'
       : head ? "Get away. The chasers can't see you yet." : touchOnly(g) ? 'Each pair has a compass that points at you. Collect flags, and keep your distance.' : 'The chasers can see you. Collect flags, and keep your distance.'
-    : head ? touchOnly(g) ? 'Stay at the start. Your compass comes on when this reaches zero.' : "Stay at the start. You'll see the runner when this reaches zero." : g.exits ? 'Stop the runner reaching an exit.' : touchOnly(g) ? 'Your compass points at the runner. Compare it with the other pair to work out where they are.' : 'Find the runner, and stay with your partner.');
+    : head ? touchOnly(g) ? 'Stay at the start. Your compass comes on when this reaches zero.' : "Stay at the start. You'll see the runner when this reaches zero." : g.exits ? 'Stop the runner reaching an exit.' : touchOnly(g) ? 'Your compass points at the runner. Ask the other pair where theirs points to work out where they are.' : 'Find the runner, and stay with your partner.');
   if (runner && purse(g).coins < 0) {
     setText($('orders'), "You're in debt. No buses, trains, flags or exits until you've earned it back with challenges.");
   }
@@ -2512,22 +2512,26 @@ function draw() {
 
 // ---------- Compasses, for two pairs of chasers ----------
 
-const RIGHT_HERE_M = 30;
+/** Within this, the compass changes: it could be about to end. */
+const NEARBY_M = 500;
+let nearby = false;
 /** Which ways this chaser's compass points. More than one means a card has added false ones. */
-function bearings(): { ways: number[]; old: string; here: boolean } | null {
+function bearings(): { ways: number[]; old: string; near: boolean } | null {
   if (!game || !touchOnly(game) || !amChaser() || phase() !== 'run' || !myFix || problem) return null;
   const v = seenByMe(), id = shownRunner();
   if (v.noCompass || !id || !v.sights.length) return null;
   const age = sightText(id, v.sights[0]);
+  // A little further to leave than to arrive, so it doesn't flicker at the edge.
+  nearby = v.sights.length === 1 && !v.sights[0].areaM && !age.old && distanceM(v.sights[0], myFix) <= NEARBY_M * (nearby ? 1.1 : 1);
   return {
     ways: v.sights.map((s) => Math.round(bearingDeg(myFix!, s))),
-    old: age.old ? age.ago : '', here: v.sights.length === 1 && !v.sights[0].areaM && distanceM(v.sights[0], myFix) <= RIGHT_HERE_M,
+    old: age.old ? age.ago : '', near: nearby,
   };
 }
 function needleWords() {
   const b = bearings();
   if (!b) return seenByMe().noCompass ? 'no compass' : 'out of sight';
-  return b.here ? 'right here' : b.ways.map(compassPoint).join(' or ') + (b.old ? `, ${b.old}` : '');
+  return (b.near ? 'nearby, ' : '') + b.ways.map(compassPoint).join(' or ') + (b.old ? `, ${b.old}` : '');
 }
 /** The compass itself, at the bottom of the screen. */
 function drawNeedle(head: boolean) {
@@ -2542,10 +2546,11 @@ function drawNeedle(head: boolean) {
     box.replaceChildren(...(b ? b.ways.map((way) => dial(way, 56)) : [drawing(off ? CARDS.get('cut-off')?.file.icon ?? ICONS.compass : ICONS.compass, 38)]), words);
   }
   box.classList.toggle('ban', !!off);
+  box.classList.toggle('near', !!b?.near);
   const [big, small] = box.lastElementChild!.children;
   const name = nameOf(game!.runners[0]);
-  setText(big, b ? (b.here ? 'Right here!' : b.ways.length > 1 ? `${b.ways.length} ways` : capital(compassPoint(b.ways[0]))) : off ? 'No compass' : 'Compass');
-  setText(small, b ? (b.old ? `where ${name} was ${b.old}` : b.here ? `${name} is within ${RIGHT_HERE_M} m` : b.ways.length > 1 ? 'only one is real' : `to ${name}`)
+  setText(big, b ? (b.near ? 'Nearby' : b.ways.length > 1 ? `${b.ways.length} ways` : capital(compassPoint(b.ways[0]))) : off ? 'No compass' : 'Compass');
+  setText(small, b ? (b.old ? `where ${name} was ${b.old}` : b.near ? `${name} is ${compassPoint(b.ways[0])}` : b.ways.length > 1 ? 'only one is real' : `to ${name}`)
     : off ? (myCards().some((w) => w.file.chasers?.silent) ? 'for now' : 'ask the other pair') : head ? 'after the head start' : !myFix || problem ? 'waiting for GPS' : `waiting for ${name}`);
   turnNeedle();
 }
@@ -2560,30 +2565,24 @@ function turnNeedle() {
   });
 }
 
-/** Lines on the map: this phone's compass, and any that other chasers have sent. */
-const bearingLines = L.layerGroup();
-const LINE_M = 16_000;
-let linesKey = '';
-function drawBearings() {
+/** An arrowhead beside this chaser's own dot. Nobody else sees it. */
+let arrow: { marker: L.Marker; look: string } | null = null;
+function drawArrow() {
   const b = bearings();
-  const now = Date.now();
-  const sent = chatOn() ? saidNow().filter((m) => m.line && m.from !== me() && now - m.at < CHAT.lineMs) : [];
-  // Only the newest from each person.
-  const last = sent.filter((m, i) => !sent.slice(i + 1).some((n) => n.from === m.from));
-  const key = JSON.stringify([b && [b, myFix!.lat, myFix!.lng], last.map((m) => `${m.id}${Math.floor((now - m.at) / 60_000)}`)]);
-  if (key === linesKey || !map) return;
-  linesKey = key;
-  bearingLines.clearLayers().addTo(map);
-  const ray = (from: LatLng, way: number, color: string, dash?: string) => L.polyline([from, travel(from, way, LINE_M)], { color, weight: 4, opacity: 0.85, dashArray: dash, interactive: false }).addTo(bearingLines);
-  for (const way of b?.ways ?? []) ray(myFix!, way, '#c2410c', b!.old ? '3 10' : undefined);
-  for (const m of last) {
-    const from = m.line!.from;
-    ray(from, m.line!.bearing, '#c2410c', '12 10');
-    const el = Object.assign(document.createElement('div'), { className: 'pin sent-line' });
-    const mins = Math.floor((now - m.at) / 60_000);
-    el.append(document.createElement('b'), Object.assign(document.createElement('span'), { textContent: `${nameOf(m.from)}, ${mins ? `${mins} min ago` : 'just now'}` }));
-    L.marker(from, { interactive: false, keyboard: false, zIndexOffset: 50, icon: L.divIcon({ html: el, className: '', iconSize: [150, 40], iconAnchor: [75, 9] }) }).addTo(bearingLines);
+  if (!b || !map) { arrow?.marker.remove(); arrow = null; return; }
+  const look = `${b.ways.length}|${b.near}|${!!b.old}`;
+  if (arrow?.look !== look) {
+    arrow?.marker.remove();
+    const head = b.near
+      ? '<path class="tip" d="M80 3l17 25-17-8-17 8z"/><path d="M80 25l20 29-20-9-20 9z"/>'
+      : '<path d="M80 30l13 21-13-6-13 6z"/>';
+    const el = drawing(b.ways.map(() => `<g>${head}</g>`).join(''), 160, '0 0 160 160');
+    el.setAttribute('class', `to-runner${b.near ? ' near' : ''}${b.old ? ' old' : ''}`);
+    arrow = { look, marker: L.marker(myFix!, { interactive: false, keyboard: false, zIndexOffset: 350, icon: L.divIcon({ html: el as unknown as HTMLElement, className: '', iconSize: [160, 160], iconAnchor: [80, 80] }) }).addTo(map) };
   }
+  arrow.marker.setLatLng(myFix!);
+  const flip = $('map').classList.contains('turned') ? 180 : 0;
+  arrow.marker.getElement()?.querySelectorAll('g').forEach((g, i) => g.setAttribute('transform', `rotate(${b.ways[i] + flip} 80 80)`));
 }
 
 // ---------- Messages between chasers ----------
@@ -2591,7 +2590,9 @@ function drawBearings() {
 const chatOn = () => !!game && playing() && amChaser() && game.teams.length > 1;
 /** Opened messages, so each is only unlocked once. */
 const openedChats = new Map<string, Chat | null>();
-function saidNow(): Said[] {
+/** Everything said, and separately, waypoints being locked or let go. */
+const saidNow = () => heardAll().filter((m) => !m.keep);
+function heardAll(): Said[] {
   if (!room || !game) return [];
   return room.messages.flatMap((m): Said[] => {
     if (m.body.type !== 'chat' || m.body.game !== game!.id) return [];
@@ -2630,11 +2631,15 @@ const chatPage = new ChatPage($('chat-body'), {
   nameOf,
   when: (at) => (game && at >= clockStart(game) ? timeText(Math.floor((at - clockStart(game)) / 1000) * 1000) : 'Head start'),
   waypoint: startPicking,
-  line() { const b = bearings(); return b && b.ways.length === 1 ? { from: { lat: myFix!.lat, lng: myFix!.lng }, bearing: b.ways[0] } : null; },
+  photo: () => void sendPhoto(),
+  look(jpeg) {
+    $('viewer').querySelector('img')!.src = `data:image/jpeg;base64,${jpeg}`;
+    $('viewer').hidden = false;
+  },
   show(m) {
     closePages();
-    if (m.place) map?.setView(m.place, 16);
-    else if (m.line) map?.fitBounds(L.latLngBounds([m.line.from, travel(m.line.from, m.line.bearing, 2_000), ...(myFix ? [myFix] : [])]), { padding: [60, 60] });
+    map?.setView(m.place!, 16);
+    aboutWaypoint(m);
   },
 });
 function drawChat(g: Game, now: number) {
@@ -2650,7 +2655,19 @@ function drawChat(g: Game, now: number) {
   setText(badge, fresh > 9 ? '9+' : String(fresh));
   $('chat').setAttribute('aria-label', fresh ? `Messages, ${fresh} new` : 'Messages');
   const hush = working(g.cards, now).find((w) => w.file.chasers?.silent);
-  chatPage.update(touchOnly(g), hush ? `${hush.file.title}: only your partner gets these${hush.until ? ` for ${shortTime(hush.until - now)}` : ''}.` : '');
+  chatPage.update(hush ? `${hush.file.title}: only your partner gets these${hush.until ? ` for ${shortTime(hush.until - now)}` : ''}.` : '');
+}
+
+async function sendPhoto() {
+  let jpeg: string | null;
+  try {
+    jpeg = practice ? pretendPhoto('Practice photo') : await takePhoto($('camera'), 'The other chasers', 'Photo for', CHAT.maxJpeg);
+  } catch (e) {
+    console.error(e);
+    return banner("That photo didn't work. Try again.");
+  }
+  if (jpeg) say({ text: '', jpeg });
+  render();
 }
 
 /** True while choosing where a waypoint goes. */
@@ -2675,15 +2692,21 @@ function pickSpot(at: LatLng) {
   const near = world().streets.length ? streetName(at) : 'here';
   const box = document.createElement('div');
   box.className = 'ask-place';
-  const yes = Object.assign(document.createElement('button'), { type: 'button', className: 'main', textContent: 'Send it' });
-  yes.addEventListener('click', async () => {
-    yes.disabled = true;
+  const send = (words: string, cls: string, locked: boolean) => {
+    const b = Object.assign(document.createElement('button'), { type: 'button', className: cls, textContent: words });
+    b.addEventListener('click', () => void go(locked));
+    return b;
+  };
+  let sent = false;
+  const go = async (locked: boolean) => {
+    if (sent) return;
+    sent = true;
     const place = { name: near.slice(0, 60), lat: at.lat, lng: at.lng };
     const jpeg = await spotPicture(place);
     stopPicking(true);
-    say({ text: '', place, ...(jpeg && jpeg.length <= CHAT.maxJpeg ? { jpeg } : {}) });
-  });
-  box.append(Object.assign(document.createElement('strong'), { textContent: `Near ${near}` }), yes);
+    say({ text: '', place, ...(jpeg && jpeg.length <= CHAT.maxJpeg ? { jpeg } : {}), ...(locked ? { locked } : {}) });
+  };
+  box.append(Object.assign(document.createElement('strong'), { textContent: `Near ${near}` }), send('Send it', 'main', false), send('Send and lock', '', true));
   L.popup({ closeButton: false, autoPanPaddingTopLeft: [12, 90], autoPanPaddingBottomRight: [72, 60] }).setLatLng(at).setContent(box).openOn(map!);
 }
 /** The map around a spot with a pin in it, or a sketch of the stations nearby if the real one can't be copied. */
@@ -2718,24 +2741,48 @@ async function spotPicture(at: Place): Promise<string | null> {
   pin(ctx);
   return canvas.toDataURL('image/jpeg', 0.7).split(',')[1] ?? null;
 }
-const waypointPins = new Map<string, L.Marker>();
+/** Whether a waypoint is locked, and how much of its time is left, from 1 to 0. */
+function waypointState(m: Said, now: number): { locked: boolean; left: number } {
+  const last = heardAll().filter((k) => k.keep?.id === m.id).at(-1);
+  const locked = last ? last.keep!.on : !!m.locked;
+  return { locked, left: locked ? 1 : Math.max(0, 1 - (now - (last?.at ?? m.at)) / CHAT.waypointMs) };
+}
+const waypointPins = new Map<string, { pin: L.Marker; locked: boolean }>();
 function drawWaypoints() {
   const now = Date.now();
-  const wanted = new Map(chatOn() ? saidNow().filter((m) => m.place && now - m.at < CHAT.waypointMs).map((m) => [m.id, m]) : []);
-  for (const [id, pin] of waypointPins) if (!wanted.has(id)) { pin.remove(); waypointPins.delete(id); }
-  for (const [id, m] of wanted) {
-    if (waypointPins.has(id) || !map) continue;
-    const el = Object.assign(document.createElement('div'), { className: 'pin waypoint' });
-    el.append(icon('pin', 38), Object.assign(document.createElement('span'), { textContent: nameOf(m.from) }));
-    waypointPins.set(id, L.marker(m.place!, { keyboard: false, interactive: false, zIndexOffset: 200, icon: L.divIcon({ html: el, className: '', iconSize: [120, 60], iconAnchor: [60, 35] }) }).addTo(map));
+  const wanted = new Map((chatOn() ? saidNow() : []).filter((m) => m.place).map((m) => [m.id, { m, ...waypointState(m, now) }] as const).filter(([, w]) => w.left > 0));
+  for (const [id, had] of waypointPins) if (wanted.get(id)?.locked !== had.locked) { had.pin.remove(); waypointPins.delete(id); }
+  for (const [id, { m, locked, left }] of wanted) {
+    let had = waypointPins.get(id);
+    if (!had) {
+      const el = Object.assign(document.createElement('div'), { className: `pin waypoint${locked ? ' locked' : ''}` });
+      const label = document.createElement('span');
+      if (locked) label.append(icon('lock', 14));
+      label.append(nameOf(m.from));
+      el.append(icon('pin', 38), label);
+      had = { locked, pin: L.marker(m.place!, { keyboard: false, zIndexOffset: 200, icon: L.divIcon({ html: el, className: '', iconSize: [120, 60], iconAnchor: [60, 35] }) }).on('click', () => aboutWaypoint(m)).addTo(map!) };
+      waypointPins.set(id, had);
+    }
+    // Still easy to see until it goes.
+    had.pin.setOpacity(0.3 + 0.7 * left);
   }
+}
+/** Tapping a waypoint says where it is, and can lock it or let it fade. */
+function aboutWaypoint(m: Said) {
+  const { locked, left } = waypointState(m, Date.now());
+  const box = Object.assign(document.createElement('div'), { className: 'ask-place' });
+  const b = Object.assign(document.createElement('button'), { type: 'button', className: 'main', textContent: locked ? 'Let it fade' : left ? 'Lock it' : 'Put it back' });
+  b.addEventListener('click', () => { say({ text: '', keep: { id: m.id, on: !locked } }); map?.closePopup(); render(); });
+  const note = locked ? 'Locked' : left ? `Gone in ${shortTime(left * CHAT.waypointMs)}` : 'It has faded away';
+  box.append(Object.assign(document.createElement('strong'), { textContent: `Near ${m.place!.name}` }), Object.assign(document.createElement('span'), { textContent: note }), b);
+  L.popup({ closeButton: false, offset: [0, left ? -26 : 0], autoPanPaddingTopLeft: [12, 90], autoPanPaddingBottomRight: [72, 60] }).setLatLng(m.place!).setContent(box).openOn(map!);
 }
 $('chat').addEventListener('click', openChat);
 
 // ---------- Bots ----------
 
 const botView = (): BotView => ({
-  game: playing() ? game : null, phase: phase(), here: problem ? null : myFix, placeOf: (id) => lastFix(id),
+  game: playing() ? game : null, phase: phase(), here: problem ? null : myFix, placeOf: (id) => lastFix(id), near: streetName,
   compass: (team) => touchOnly(game!) && !working(game!.cards, Date.now()).some(({ held, file }) => {
     const active = activeOf(held, Date.now(), team);
     const hides = isFor(file, active) && file.chasers?.hides;
@@ -2874,7 +2921,7 @@ function howToPlay() {
       document.createElement('hr'),
       title('chaser', 'Chasers'),
       row('chaser', 'capture', 'Fill the capture meter', `Both of you need to stay within ${RULES.captureDistanceM} m of the runner. Touching them works too.`),
-      row('chaser', 'compass', 'Two pairs? Use your compass', "It points at the runner. Compare it with the other pair's in the chat to find them, then touch them."),
+      row('chaser', 'compass', 'Two pairs? Use your compass', "It points at the runner. Ask the other pair which way theirs points to work out where they are, then touch them."),
       row('curse', 'deadzone', 'Watch for curses', "Circles on your map show what's stopping you."),
       Object.assign(document.createElement('p'), { className: 'safe', textContent: 'Walk, never run. Look up near roads and platforms.' }),
       fullRules(),

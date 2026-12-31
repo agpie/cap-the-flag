@@ -17,7 +17,7 @@ function party() {
 const where = (sent: { from: string; body: Body }[], id: string) => sent.flatMap((s) => (s.from === id && s.body.type === 'location' ? [s.body.fix as LatLng] : [])).at(-1)!;
 
 describe('bots', () => {
-  it('join, stay by their partner, chase the runner, and say where their compass points', () => {
+  it('join, stay by their partner, chase the runner, and say where the runner is', () => {
     const { sent, bots, store, room } = party();
     for (let i = 0; i < 3; i++) bots.add('chaser');
     expect(sent.map((s) => s.body.type)).toEqual(['join', 'join', 'join']);
@@ -26,7 +26,7 @@ describe('bots', () => {
     let me: LatLng = here;
     const chats: Chat[] = [];
     let phase: BotView['phase'] = 'lobby', game: Game | null = null;
-    const view = (): BotView => ({ game, phase, here: me, placeOf: (id) => (id === 'r' ? runner : null), compass: () => true });
+    const view = (): BotView => ({ game, phase, here: me, placeOf: (id) => (id === 'r' ? runner : null), compass: () => true, near: () => 'Holborn' });
     let now = 1_000_000;
     const run = (secs: number) => { for (let i = 0; i < secs; i++) bots.tick((now += 1000), view(), (_, c) => chats.push(c)); };
     run(6);
@@ -39,7 +39,7 @@ describe('bots', () => {
     expect(distanceM(where(sent, 'bot1'), runner)).toBeLessThan(2_700);
     expect(distanceM(where(sent, 'bot1'), where(sent, 'bot2'))).toBeLessThan(80);
     expect(chats).toHaveLength(1);
-    expect(parseChat(chats[0])!.line!.bearing).toBeCloseTo(45, -1);
+    expect(parseChat(chats[0])).toEqual({ text: "We're near Holborn. The runner is north-east of us." });
     bots.still = true;
     const { lat, lng } = where(sent, 'bot1');
     run(20);
@@ -51,6 +51,8 @@ describe('chat', () => {
   it('only accepts what the app itself would send', () => {
     expect(parseChat({ text: 'Hi' })).toEqual({ text: 'Hi' });
     expect(parseChat({ text: '', place: { name: 'Bank', lat: 51.5, lng: 0 }, extra: 1 })).toEqual({ text: '', place: { name: 'Bank', lat: 51.5, lng: 0 } });
-    for (const bad of [null, { text: 5 }, { text: '' }, { text: 'x'.repeat(200) }, { text: 'a', jpeg: '<script>' }, { text: 'a', place: { name: 'X', lat: 900, lng: 0 } }]) expect(parseChat(bad)).toBeNull();
+    expect(parseChat({ text: '', jpeg: 'AAAA' })).toEqual({ text: '', jpeg: 'AAAA' });
+    expect(parseChat({ text: '', keep: { id: 'x', on: false } })).toEqual({ text: '', keep: { id: 'x', on: false } });
+    for (const bad of [{ text: '', line: { from: { lat: 51, lng: 0 }, bearing: 9 } }, { text: '', keep: { id: 5, on: true } }, null, { text: 5 }, { text: '' }, { text: 'x'.repeat(200) }, { text: 'a', jpeg: '<script>' }, { text: 'a', place: { name: 'X', lat: 900, lng: 0 } }]) expect(parseChat(bad)).toBeNull();
   });
 });

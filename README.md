@@ -27,7 +27,7 @@ It is a web app with no server of its own. Phones talk to each other through pub
 9. The runner can buy random cards for 400 coins each, all from one deck. Curses hit the chasers straight away, traps wait for them wherever the runner places them on the map, and power-ups help the runner. Chasers are only told that a card was bought.
 10. In a full game, leaving the dashed line around Zone 1 loses all the runner's coins.
 11. The third flag shows everyone the exits. The runner escapes by reaching one, and scores 2 hours plus the time left.
-12. Chasers fill the capture meter by keeping everyone in their pair within the capture distance. With two pairs there is no meter and no dot: each pair has a compass that points at the runner, compares it with the other pair's in **Messages**, and has to touch the runner. If they touch the runner, the runner taps the white flag twice.
+12. Chasers fill the capture meter by keeping everyone in their pair within the capture distance. With two pairs there is no meter and no dot: each pair has a compass that points at the runner, asks the other pair about theirs in **Messages**, and has to touch the runner. If they touch the runner, the runner taps the white flag twice.
 
 Test flags and exits are placed at random, so one can land somewhere you can't go. Never enter private land or cross a road unsafely to reach it.
 
@@ -47,7 +47,7 @@ npm run test:five    # one runner and two pairs
 npm run test:bots    # two phones and three bots, with messages and the cards for two pairs
 ```
 
-To try a game without going outside, turn on **Practice mode** in the debug menu on the join screen. It gives each device fake GPS in central London, and you tap the map to move. Invite links from practice mode turn it on for others too. **Add a bot** in the lobby fills the other places: bots stay beside their partner, a pair of bots goes after the runner, sends its compass and walks into traps. While developing, `?fast` shortens a game to under a minute, and `?sky=day` or `?sky=night` fixes the light. Otherwise the map goes dark at sunset by itself.
+To try a game without going outside, turn on **Practice mode** in the debug menu on the join screen. It gives each device fake GPS in central London, and you tap the map to move. Invite links from practice mode turn it on for others too. **Add a bot** in the lobby fills the other places: bots stay beside their partner, a pair of bots goes after the runner, says which way the runner is and walks into traps. While developing, `?fast` shortens a game to under a minute, and `?sky=day` or `?sky=night` fixes the light. Otherwise the map goes dark at sunset by itself.
 
 Each challenge is one file in `src/challenges`. Delete a file to remove a challenge, or add one to create it: [the guide](src/challenges/README.md) shows how. Cards work the same way, in `src/cards`, with [their own guide](src/cards/README.md). Every other number that affects the game is in `src/settings.ts`. **Spoilers:** `src/places.ts` lists where flags and exits can appear.
 

@@ -5,7 +5,7 @@
 import { PHOTO } from './settings';
 
 /** Shrinks a picture until it is small enough for relays to carry. */
-function shrink(source: CanvasImageSource, width: number, height: number): string {
+function shrink(source: CanvasImageSource, width: number, height: number, most: number): string {
   for (const size of PHOTO.sizes) {
     const scale = Math.min(1, size / Math.max(width, height));
     const canvas = document.createElement('canvas');
@@ -14,13 +14,13 @@ function shrink(source: CanvasImageSource, width: number, height: number): strin
     canvas.getContext('2d')!.drawImage(source, 0, 0, canvas.width, canvas.height);
     for (const quality of [0.6, 0.45, 0.3]) {
       const text = canvas.toDataURL('image/jpeg', quality).split(',')[1];
-      if (text.length <= PHOTO.maxChars) return text;
+      if (text.length <= most) return text;
     }
   }
   throw new Error('photo too large');
 }
 
-function fromFile(): Promise<string | null> {
+function fromFile(most: number): Promise<string | null> {
   return new Promise((resolve, reject) => {
     const input = document.createElement('input');
     input.type = 'file';
@@ -32,7 +32,7 @@ function fromFile(): Promise<string | null> {
       if (!file) return resolve(null);
       try {
         const picture = await createImageBitmap(file);
-        resolve(shrink(picture, picture.width, picture.height));
+        resolve(shrink(picture, picture.width, picture.height, most));
       } catch (e) {
         reject(e);
       }
@@ -41,11 +41,12 @@ function fromFile(): Promise<string | null> {
   });
 }
 
-/** Resolves to a base64 JPEG, or null if the player changed their mind. */
-export async function takePhoto(box: HTMLElement, name: string): Promise<string | null> {
+/** Resolves to a base64 JPEG of at most `most` letters, or null if the player changed their mind. */
+export async function takePhoto(box: HTMLElement, name: string, title = 'Get this in your photo', most: number = PHOTO.maxChars): Promise<string | null> {
   const video = box.querySelector('video')!;
   const snap = box.querySelector<HTMLButtonElement>('[data-snap]')!;
   const back = box.querySelector<HTMLButtonElement>('[data-back]')!;
+  box.querySelector('[data-title]')!.textContent = title;
   box.querySelector('[data-name]')!.textContent = name;
   let stream: MediaStream;
   try {
@@ -54,7 +55,7 @@ export async function takePhoto(box: HTMLElement, name: string): Promise<string 
       audio: false,
     });
   } catch {
-    return fromFile();
+    return fromFile(most);
   }
   try {
     video.srcObject = stream;
@@ -64,7 +65,7 @@ export async function takePhoto(box: HTMLElement, name: string): Promise<string 
       snap.onclick = () => resolve(true);
       back.onclick = () => resolve(false);
     });
-    return agreed && video.videoWidth ? shrink(video, video.videoWidth, video.videoHeight) : null;
+    return agreed && video.videoWidth ? shrink(video, video.videoWidth, video.videoHeight, most) : null;
   } finally {
     box.hidden = true;
     video.srcObject = null;
