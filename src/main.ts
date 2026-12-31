@@ -2488,7 +2488,7 @@ for (const [value, l] of Object.entries(LENGTHS)) if (practice || value !== 'pra
 for (const m of [RULES.captureDistanceM, RULES.captureFallbackM]) $<HTMLSelectElement>('distance').add(short(new Option(`${m} m`, String(m)), `${m} m`));
 
 $<HTMLSelectElement>('start-at').add(short(new Option('Where we are now', 'here'), 'Here'));
-for (const [value, label, words] of [['1', 'Zone 1', 'Zone 1'], ['2', 'Zones 1 and 2', 'Zones 1, 2']]) $<HTMLSelectElement>('zones').add(short(new Option(label, value), words));
+for (const [value, label, words] of [['1', 'Zone 1', 'Zone 1'], ['2', 'Zones 1 and 2', '1 and 2']]) $<HTMLSelectElement>('zones').add(short(new Option(label, value), words));
 STARTS.forEach((p, i) => $<HTMLSelectElement>('start-at').add(short(new Option(p.name, String(i)), p.name)));
 $('collect').addEventListener('click', () => void collect());
 
