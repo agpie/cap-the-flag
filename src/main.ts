@@ -7,7 +7,7 @@ import '@fontsource/overpass/latin-900.css';
 import '@fontsource/doto/latin-900.css';
 import './style.css';
 import { CHALLENGES, CURSED, type Live as LiveChallenge } from './kit/challenge-engine';
-import { CARDS, clash, cursedLeft, deckName, drawCard, duringId, handSize, inHand, isDrawn, safely, seeded, sprungTraps, trapsSet, wordsOf, working, type Held } from './kit/card-engine';
+import { CARDS, clash, cursedLeft, deckName, drawCard, duringId, handSize, inHand, isDrawn, safely, seeded, spent, sprungTraps, trapsSet, wordsOf, working, type Held } from './kit/card-engine';
 import { CardPanel, sure, trapKind, twice } from './kit/card-panel';
 import { Board, moves, type Row } from './kit/board';
 import { Effects, shortTime, type AtWork } from './kit/effects';
@@ -25,7 +25,7 @@ import {
   clockEnd, clockStart, closeness, debtPenaltyMs, endOf, everyone, headStart, pairUp, phaseOf, purse, replay, scoreOf, steadyPosition, stepMeter,
   teamAdvice, type Closeness, type Ending, type Game, type Person, type Phase, type Setup,
 } from './game';
-import { bearingDeg, distanceM, travel, type LatLng } from './geo';
+import { bearingDeg, distanceM, pastLine, travel, type LatLng } from './geo';
 import { pictureOf, recap } from './recap';
 import { reinIn } from './rein';
 import { isNight } from './sun';
@@ -995,7 +995,7 @@ function tableNow(chosen: string[]): Table {
   const runner = shown ? lastFix(shown) : null;
   return {
     chaserTeams: amRunner() ? game!.teams.map((t) => middleOf(t.filter((id) => (lastFix(id)?.at ?? 0) >= game!.startedAt))) : [],
-    hand: inHand(game!.cards).filter((c) => c.key !== playingKey).map((c) => ({ key: c.key, id: c.id, title: CARDS.get(c.id)!.file.title, once: !!CARDS.get(c.id)!.file.onePerGame })),
+    hand: inHand(game!.cards).filter((c) => c.key !== playingKey).map((c) => ({ key: c.key, id: c.id, title: CARDS.get(c.id)!.file.title, once: !!CARDS.get(c.id)!.file.onePerGame, spent: game!.flags.length >= RULES.flags && spent(c.id) })),
     draw: drawNow,
     world: world(), runner: runner && { lat: runner.lat, lng: runner.lng }, runnerHeading: runnerHeading(), chosen,
     flags: flags.map((place, index) => ({ place, index })).filter((f) => !game!.flags.includes(f.index)),
@@ -1076,6 +1076,10 @@ const cardPanel = new CardPanel($('tiles'), $('hand'), $('cards-title'), {
     if (id) takeCard(id, RULES.cardPrice);
   },
   place: startPlacing,
+  sell(held) {
+    if (!room || !game || !playing() || game.cards.find((c) => c.key === held.key)?.state !== 'held') return;
+    sendCard(held, 'sold');
+  },
   use(held, chosen) {
     if (!room || !game || !playing() || game.cards.find((c) => c.key === held.key)?.state !== 'held' || clash(held.id, game.cards, Date.now())) return null;
     playingKey = held.key;
@@ -1544,7 +1548,7 @@ function announceFlags(before: Game | null) {
         ...(game?.exits ?? []).map((e, i): Row => [`Exit ${'ABCD'[i]}`, myFix ? shortDistance(distanceM(e, myFix)) : 'On map', 'good']),
         ...($('game').classList.contains('no-clock') ? [] : [['Time left', timeText(clockEnd(game!) - Date.now()), 'some'] as Row]),
       ],
-      words: () => (amRunner() ? 'Get to either exit without being in debt, or hold out until time runs out. The chasers can see the exits too.' : 'Stop the runner reaching either exit. Both of them are on your map.'),
+      words: () => (amRunner() ? 'Get to either exit without being in debt, or hold out until time runs out. The chasers can see the exits too.' + (game && inHand(game.cards).some((c) => spent(c.id)) ? ` Your curses and traps are over: tap one to trade it in for ${RULES.tradeIn} coins.` : '') : 'Stop the runner reaching either exit. Both of them are on your map.'),
       live: () => playing() && !!game?.exits,
       button: 'Show me', press: showEveryone,
     });
@@ -1685,7 +1689,7 @@ function drawSpots() {
 
 /** A line the runner has to get past. It fades in over the last stretch. */
 const LINE_SHOWS_M = 250;
-const beyond = new Map<string, { layer: L.LayerGroup; area: L.Polygon; line: L.Polyline; mark: L.Marker }>();
+const beyond = new Map<string, { layer: L.LayerGroup; area: L.Polygon; line: L.Polyline; mark: L.Marker; ends: [number, number][] }>();
 function drawBeyond() {
   const rows = amRunner() && playing() && myFix ? myCards().filter((w) => w.file.runner?.beyond) : [];
   for (const [key, { layer }] of beyond) if (!rows.some((w) => w.held.key === key)) { layer.remove(); beyond.delete(key); }
@@ -1696,20 +1700,25 @@ function drawBeyond() {
     const middle = travel(from, bearing, metres);
     let had = beyond.get(held.key);
     if (!had) {
-      const [a, b] = [-90, 90].map((side) => travel(middle, bearing + side, 1_500));
-      const [c, d] = [b, a].map((p) => travel(p, bearing, 1_500));
-      const area = L.polygon([a, b, c, d], { stroke: false, fillColor: '#0f6b34', interactive: false });
-      const line = L.polyline([a, b], { color: '#0f6b34', weight: 5, dashArray: '1 11', lineCap: 'round', interactive: false });
+      // Only the part inside the play zone, or a big square where there isn't one.
+      const zone = game!.mode === 'full' && network ? network.edge : [-45, 45, 135, 225].map((side) => travel(middle, bearing + side, 2_500));
+      const past = pastLine(zone, from, bearing, metres);
+      const area = L.polygon(past.area, { stroke: false, fillColor: '#0f6b34', interactive: false });
+      const line = L.polyline(past.line, { color: '#0f6b34', weight: 5, dashArray: '1 11', lineCap: 'round', interactive: false });
+      const right = (p: LatLng) => distanceM(from, p) * Math.sin(((bearingDeg(from, p) - bearing) * Math.PI) / 180);
+      const ends = past.line.map(([a, b]): [number, number] => [right(a), right(b)]);
       const mark = L.marker(middle, { interactive: false, keyboard: false, zIndexOffset: -600, icon: L.divIcon({ html: drawing(file.icon ?? ICONS.flag, 40), className: 'beyond-mark', iconSize: [58, 58], iconAnchor: [29, 29] }) });
-      beyond.set(held.key, (had = { area, line, mark, layer: L.layerGroup([area, line, mark]).addTo(map!) }));
+      beyond.set(held.key, (had = { area, line, mark, ends, layer: L.layerGroup([area, line, mark]).addTo(map!) }));
     }
     const gone = distanceM(from, myFix!), off = ((bearingDeg(from, myFix!) - bearing) * Math.PI) / 180;
     const share = Math.min(1, Math.max(0, 1 - (metres - gone * Math.cos(off)) / LINE_SHOWS_M));
     had.area.setStyle({ fillOpacity: share * 0.28 });
     had.line.setStyle({ opacity: share });
     had.mark.setOpacity(share);
-    // Straight ahead of them, just past the line.
-    const aside = Math.max(-1_400, Math.min(1_400, gone * Math.sin(off)));
+    // Straight ahead of them, just past the line, or the nearest part of it that's in the zone.
+    const ahead = gone * Math.sin(off);
+    const aside = had.ends.map(([a, b]) => (b - a < 160 ? (a + b) / 2 : Math.max(a + 80, Math.min(b - 80, ahead))))
+      .reduce((a, b) => (Math.abs(b - ahead) < Math.abs(a - ahead) ? b : a), had.ends.length ? Infinity : ahead);
     had.mark.setLatLng(travel(travel(middle, bearing + 90, aside), bearing, 70));
   }
 }

@@ -84,7 +84,8 @@ describe('the deck', () => {
     for (let i = 0; i < 200; i++) {
       const file = CARDS.get(drawCard([], false, Math.random)!)!.file;
       expect(!!file.needsStations || file.trap?.at === 'station').toBe(false);
-      expect(CARDS.get(drawCard([], true, Math.random, true)!)!.deck).toBe('power-up');
+      const last = CARDS.get(drawCard([], true, Math.random, true)!)!;
+      expect([last.deck, !!last.file.needsFlags]).toEqual(['power-up', false]);
     }
   });
 });
@@ -138,7 +139,7 @@ describe('cards in a game', () => {
     const ride = [step(R, 'k', 'free-ride', 'bought', 1000), step(R, 'k', 'free-ride', 'played', 5000)];
     expect(purse(play(...ride, trip('early', 4000, 300))).coins).toBe(700);
     expect(working(play(...ride).cards, 60 * MIN)).toHaveLength(1);
-    expect(purse(play(...ride, trip('t1', 6000, 900), trip('t2', 7000, 200))).coins).toBe(650);
+    expect(purse(play(...ride, trip('t1', 6000, 900), trip('t2', 7000, 200))).coins).toBe(400);
     expect(purse(play(...ride, trip('t1', 6000, 500, true), trip('t2', 7000, 200))).coins).toBe(1000);
     expect(working(play(...ride, trip('t1', 6000, 500)).cards, 8000)).toHaveLength(0);
   });
@@ -171,6 +172,15 @@ describe('cards in a game', () => {
     expect(inHand(play(step(R, 'k', 'blur', 'bought', 1000), step(R, 'k', 'blur', 'dropped', 2000)).cards)).toHaveLength(0);
     const g = play(step(R, 'k', TRAP, 'bought', 1000), step(R, 'k', TRAP, 'set', 2000), step(R, 'k', TRAP, 'fired', 3000), step(R, 'k', TRAP, 'done', 4000));
     expect(g.cards[0]).toMatchObject({ state: 'done', firedAt: 3000, setAt: 2000 });
+  });
+  it('can be traded in once every flag is in, if they are no use by then', () => {
+    const flags = [0, 1, 2].map((flag) => msg(R, { type: 'flag', game: G, flag, at: 3000 + flag }));
+    const held = step(R, 'k', TRAP, 'bought', 1000), sold = step(R, 'k', TRAP, 'sold', 5000);
+    expect(purse(play(held, ...flags, sold, step(R, 'k', TRAP, 'sold', 5001))).coins).toBe(1200);
+    expect(inHand(play(held, ...flags, sold).cards)).toHaveLength(0);
+    expect(purse(play(held, sold)).coins, 'not before the third flag').toBe(1000);
+    const useful = [...CARDS].find(([, c]) => c.deck === 'power-up' && !c.file.needsFlags);
+    if (useful) expect(purse(play(step(R, 'k', useful[0], 'bought', 1000), ...flags, step(R, 'k', useful[0], 'sold', 5000))).coins).toBe(1000);
   });
   it('from a newer or broken version are ignored', () => {
     const g = play(step(R, 'k', 'not-a-card', 'bought', 1000), step(R, 'k', 'not-a-card', 'played', 2000));

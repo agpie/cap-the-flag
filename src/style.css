@@ -215,8 +215,8 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--soft); p
 .stop > .icon { position: absolute; inset: 0; stroke-width: 6; color: var(--bad); filter: drop-shadow(0 0 1px #fff) drop-shadow(0 0 1px #fff); }
 .stop i { width: 14px; height: 14px; border-radius: 50%; border: 2px solid #fff; background: #0f8a3f; box-shadow: 0 0 2px #10162b99; }
 .stop i.no { background: var(--bad); }
-.stop > .icon.star { inset: auto; color: var(--gold); fill: var(--gold); filter: drop-shadow(0 0 1.5px #10162b) drop-shadow(0 0 1.5px #10162b); stroke-width: 2; }
-.stop.sign > .icon.star { top: -27px; }
+.stop > .icon.star { inset: auto; color: var(--gold); fill: var(--gold); filter: drop-shadow(0 0 1px #10162b) drop-shadow(0 0 1px #10162b); stroke-width: 2; }
+.stop.sign > .icon.star { top: -20px; }
 .stop.sign i { position: absolute; top: -17px; }
 .price-tag .leaflet-popup-content { margin: 10px 14px 7px; width: auto !important; }
 .price-tag .leaflet-popup-content > div { display: flex; align-items: center; gap: 14px; white-space: nowrap; font-size: 19px; font-weight: 900; }

@@ -191,6 +191,8 @@ The runner can buy a card at any time unless they are in debt or already hold th
 
 Chasers are told that a card was bought, but not which kind.
 
+After the third flag, any curse, trap or Flag swap still in the runner’s hand is greyed out. Each one can be traded in for 200 coins, which also frees its place in the hand.
+
 ### Curses
 
 Curses affect every chaser. They can be played back to back or at the same time. They can’t be played during the head start or after the third flag.
@@ -251,8 +253,8 @@ Power-ups can be played at any time, including during the final escape, when the
 | Spyglass | See the chasers live for 3 minutes |
 | Footprints | See the chasers’ route over the last 15 minutes. It stays on the map for 5 minutes |
 | Early warning | Get one alert if chasers come within 250 m in the next 20 minutes |
-| Free ride | The next train trip costs up to 750 coins less |
-| Flag swap | Replace one uncollected flag with a closer one |
+| Free ride | The next train trip costs up to 500 coins less |
+| Flag swap | Replace one uncollected flag with a closer one. It leaves the deck after the third flag |
 | Double up | The next challenge pays double, and its penalty is doubled too |
 | Duplicate | Becomes a copy of another card in your hand |
 | Swap | Throw away another card and get two random ones |

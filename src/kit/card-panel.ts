@@ -3,7 +3,7 @@ import { drawing, icon, ICONS } from '../icons';
 import { moves } from './board';
 import { RULES } from '../settings';
 import type { CardFile, Table } from './card';
-import { CARDS, clash, deckName, handSize, inHand, safely, trapsSet, type Held } from './card-engine';
+import { CARDS, clash, deckName, handSize, inHand, safely, spent, trapsSet, type Held } from './card-engine';
 
 export interface Hand {
   cards: Held[];
@@ -24,6 +24,8 @@ export interface CardHost {
   opened(key: string | null): void;
   /** Starts placing a trap on the map, or stops. */
   place(held: Held | null): void;
+  /** Trades in a card that can't be used any more. */
+  sell(held: Held): void;
   /** Plays a card. Returns a message if it couldn't. */
   use(held: Held, chosen: string[]): string | null;
   table(chosen: string[], held: Held): Table;
@@ -113,10 +115,10 @@ export class CardPanel {
 
   private tile(c: Held, h: Hand, blocked: boolean) {
     const { file } = CARDS.get(c.id)!;
-    const over = c.deck !== 'power-up' && h.escaping;
+    const over = h.escaping && spent(c.id);
     const b = make('button', '', `tile-card ${c.deck}${over ? ' over' : blocked ? ' wait' : ''}${this.open === c.key ? ' open' : ''}`) as HTMLButtonElement;
     b.type = 'button';
-    b.setAttribute('aria-label', `${file.title}, ${deckName(c.deck).toLowerCase()}${over ? ", can't be used any more" : ''}`);
+    b.setAttribute('aria-label', `${file.title}, ${deckName(c.deck).toLowerCase()}${over ? ", can only be traded in" : ''}`);
     b.append(drawing(file.icon ?? ICONS.card, 38), make('span', file.title));
     if (c.deck === 'curse' && h.head) b.append(make('span', h.headLeft, 'when'));
     b.addEventListener('click', () => { this.show(this.open === c.key ? null : c.key); this.update(h); });
@@ -137,7 +139,7 @@ export class CardPanel {
   }
   /** Why a card can't be used right now, or ''. */
   private blocked(c: Held, h: Hand, set: Held[]): string {
-    if (c.deck !== 'power-up' && h.escaping) return "You have every flag, so this can't be used any more.";
+    if (h.escaping && spent(c.id)) return "You have every flag, so this can't be used any more.";
     if (c.deck === 'curse' && h.head) return 'Curses can be played once the head start ends.';
     const other = clash(c.id, h.cards, Date.now());
     if (other) return `You can play this once ${other} ends.`;
@@ -180,6 +182,11 @@ export class CardPanel {
     shut.type = 'button';
     shut.addEventListener('click', () => this.show(null));
     if (big) row.append(shut);
+    if (h.escaping && spent(c.id)) {
+      row.append(twice(`Trade in for ${RULES.tradeIn} coins`, 'Tap again to trade it in', () => this.host.sell(c), 'act wide main'));
+      box.append(make('p', reason, 'small'), row);
+      return box;
+    }
     if (reason) { box.append(make('p', reason, 'small'), row); return box; }
     const picks = choices.map(({ label, options }) => {
       const pick = { value: options[0]?.value ?? '' };
