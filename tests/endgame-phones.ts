@@ -1,4 +1,4 @@
-/** The endgame of Zombies: three phones and two bots, twenty times faster. */
+/** The endgame of Zombies: three phones and two bots, on the bigger map, skipping ahead. */
 import type { Page } from 'playwright-core';
 import { base, browser, check, errors, has, join, phone, relay, shots, site } from './phones';
 
@@ -13,6 +13,7 @@ await join(s, r.url(), 'Sue', 'Runner');
 await join(c, r.url(), 'Zed', 'Chaser');
 await r.waitForFunction(() => document.querySelectorAll('#players li').length === 3);
 await r.selectOption('#length', 'practiceZombies');
+await r.selectOption('#zones', '2');
 await r.click('#bot-runner');
 await r.click('#bot-runner');
 await r.waitForFunction(() => document.querySelectorAll('#players li').length === 5 && !(document.getElementById('start') as HTMLButtonElement).disabled);
@@ -31,7 +32,15 @@ await has(c, 'z-left', '3 left', 20_000);
 await walk(c, { lat: 51.5000, lng: -0.1500 });
 const widest = await r.evaluate(() => (window as unknown as { gameMap: Map_ }).gameMap.getMinZoom());
 for (const p of [r, s, c]) await got(p);
-await has(r, 'board', 'Endgame', 300_000).catch(async () => { await got(r); await has(r, 'board', 'Endgame', 60_000); });
+for (let k = 1; k <= 5; k++) {
+  await has(r, 'z-zone', /^(?!closing)/, 30_000);
+  await r.waitForFunction((n) => { const b = document.getElementById('skip') as HTMLButtonElement; return !b.disabled && b.textContent!.includes(String(n)); }, k, { timeout: 30_000 }).catch(() => {});
+  await r.locator('#skip').evaluate((b: HTMLElement) => b.click());
+  await has(r, 'z-zone', 'closing', 30_000);
+  if (k === 2) await shot(r, 'e-skip');
+}
+check(true, 'practice games can jump to each zone in turn');
+await has(r, 'board', 'Endgame', 60_000);
 await shot(r, 'e-board');
 check(/Chasers[\s\S]*On your map/.test(await r.innerText('#board')), 'runners are told what changes');
 await has(c, 'board', 'Always on');
@@ -48,9 +57,11 @@ await r.click('#fit');
 await r.waitForTimeout(700);
 await shot(r, 'e-runner');
 check((await s.locator('.pin.blip.hunter').count()) === 2, 'runners see where both chasers were');
-check(!(await r.isVisible('#z-prize')) && !(await c.evaluate(() => (document.getElementById('z-sweep')!.parentElement as HTMLElement).offsetParent)), 'sweeps and their prize are over');
-await has(c, 'needle', /North-west|West|South-west/, 15_000);
-check((await c.locator('#travel .ban').count()) === 0 && /No trains/.test(await r.innerText('#strip')), 'only the runners lose the trains');
+check((await r.locator('.pin.me.closest').count()) === 0 && !(await c.evaluate(() => (document.getElementById('z-sweep')!.parentElement as HTMLElement).offsetParent)), 'sweeps and their prize are over');
+await has(c, 'needle', /\d+ m[\s\S]*(north-west|west|south-west), to the nearest runner/, 15_000);
+await shot(c, 'e-far');
+await has(r, 'strip', 'No trains', 30_000);
+check((await c.locator('#travel .ban').count()) === 0, 'only the runners lose the trains');
 const before = await c.innerText('#needle');
 await walk(c, { lat: mid.lat - 0.0008, lng: mid.lng + 0.0012 });
 await has(c, 'needle', /west/i, 15_000);
@@ -62,12 +73,16 @@ await shot(c, 'e-chaser');
 check(before.length > 0, 'the compass always points at whoever is nearest');
 
 // ---------- A showdown ----------
-await has(r, 'board', 'Showdown', 90_000);
+// One may already have come and gone, so wait for a fresh one.
+const events = async () => (await log(r)).filter((m) => m.body.do === 'event').length;
+const had = await events();
+for (let i = 0; i < 400 && (await events()) === had; i++) { await got(r); await got(s); await r.waitForTimeout(200); }
+await has(r, 'board', 'Showdown', 10_000);
 await shot(r, 'e-showdown');
 await got(r); await got(s);
 await shot(s, 'e-found');
 const thing = (await log(r)).filter((m) => m.body.do === 'event').at(-1)!.body.thing as string;
-const spots = await r.evaluate(async (k) => { const d = await (await fetch('/hunts.json')).json(); const f = d.things[k] as number[]; return Array.from({ length: f.length / 2 }, (_, i) => ({ lat: d.from[0] + f[i * 2] / d.each, lng: d.from[1] + f[i * 2 + 1] / d.each })); }, thing);
+const spots = await r.evaluate(async (k) => { const d = await (await fetch('/hunts-2.json')).json(); const f = d.things[k] as number[]; return Array.from({ length: f.length / 2 }, (_, i) => ({ lat: d.from[0] + f[i * 2] / d.each, lng: d.from[1] + f[i * 2 + 1] / d.each })); }, thing);
 const metres = (a: { lat: number; lng: number }, b: { lat: number; lng: number }) => Math.hypot((a.lat - b.lat) * 111_195, (a.lng - b.lng) * 69_200);
 const one = spots.filter((x) => metres(x, mid) < 249).sort((a, b) => metres(a, mid) - metres(b, mid))[0];
 check(!!one, `there is one inside the zone (${thing})`);

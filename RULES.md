@@ -300,32 +300,35 @@ Unless this section says otherwise, the rest of the rules still apply.
 | Setting | Value |
 | --- | --- |
 | Chasers at the start | 2, or 3 with ten or more players |
-| Head start | 10 minutes |
+| Map | Zone 1, or Zones 1 and 2 |
+| Head start | 10 minutes, or 15 on the Zones 1 and 2 map |
 | End of the game | When every runner has been caught. The last one plays on to see how long they can survive. It stops after 4 hours at the most |
-| Coins and cards | Every runner has their own: 1,000 coins, one random card, and room for two cards |
+| Coins and cards | Every runner has their own: 1,000 coins, or 1,500 on the Zones 1 and 2 map, one random card, and room for two cards |
 
 ### The sweep
 
 Every 5 minutes, starting when the head start ends, a sweep shows the chasers a dot for every runner. The dots have no names, stay where the runner was, and fade until the next sweep. Everyone sees a countdown.
 
-At each sweep after the first, the runner closest to a chaser gets 100 coins, and 30 more for each time the zone has finished closing in, up to 250. Runners can always see what the next prize is, and a gold coin shows on their dot and at the top of the screen whenever they’re the closest. It never says how close.
+At each sweep after the first, the runner closest to a chaser gets 100 coins, and 30 more for each time the zone has finished closing in, up to 250. A runner’s own dot glows gold whenever they’re the closest. It never says how close.
 
 ### The zone
 
-The game begins in the whole of Zone 1, and closes in five times to a circle inside the last one. Times are counted from the end of the head start.
+The game begins in the whole of the map, and closes in five times to a circle inside the last one. Times are counted from the end of the head start.
 
-| Circle | Width | Starts closing in, if nobody is caught |
-| --- | --- | --- |
-| 1 | 5 km | 33 minutes |
-| 2 | 3.2 km | 67 minutes |
-| 3 | 2 km | 100 minutes |
-| 4 | 1.1 km | 134 minutes |
-| 5 | 500 m | 167 minutes, about 3 hours after the game starts |
+The app works out the widths for each game, from the size of the map and the number of players at the start. More players get slightly bigger circles.
+
+| Circle | Zone 1, 7 players | Zone 1, 14 players | Zones 1 and 2, 7 players | Zones 1 and 2, 14 players | Starts closing in, if nobody is caught |
+| --- | --- | --- | --- | --- | --- |
+| 1 | 7.5 km | 7.9 km | 12.7 km | 13.2 km | 33 minutes |
+| 2 | 4.3 km | 4.8 km | 6.5 km | 7.3 km | 67 minutes |
+| 3 | 2.2 km | 2.7 km | 3 km | 3.6 km | 100 minutes |
+| 4 | 1.1 km | 1.4 km | 1.3 km | 1.6 km | 134 minutes |
+| 5 | 500 m | 710 m | 500 m | 710 m | 167 minutes, about 3 hours after the game starts |
 
 - **Catches:** every catch brings the rest forward by an equal share. Once 3 runners are left, or 4 if 7 or more started, they come one after another.
 - **Warning:** each circle is shown 10 minutes early. A catch can cut that to 3 minutes, but never less.
 - **Where:** each circle is chosen just before it’s shown. It’s near the middle of the runners who are left, with a little chance added.
-- **Speed:** the edge moves in at 2 metres a second, a little faster than walking.
+- **Speed:** the edge moves in at 2 metres a second, a little faster than walking. It goes faster on a big circle, so that closing in never takes more than 15 minutes.
 
 A runner who is outside for more than a minute is seen live by the chasers and loses 50 coins a minute until they’re back in or have none left. This never puts them in debt.
 
@@ -344,6 +347,7 @@ It begins when the zone starts closing in for the last time.
 
 - have no more sweeps
 - have a compass that’s always on and points at whichever runner is nearest to them, from anywhere. It changes as soon as someone else is nearer
+- see how far away that runner is, until they’re within 100 m. Then it only says “nearby”
 - can still use all transport
 
 There are also showdowns every 10 minutes.

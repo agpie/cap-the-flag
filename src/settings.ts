@@ -43,13 +43,18 @@ export const ZOMBIES = {
   sweepMs: 5 * MIN,
   /** Coins for the runner closest to a chaser at each sweep, and how much that grows each time the zone has closed in. */
   bonus: { first: 100, more: 30 },
-  /** Each circle in turn. If nobody were ever caught, the last would start closing in this long after the chase begins. */
-  radiiM: [2_500, 1_600, 1_000, 550, 250],
+  /**
+   * The circles are worked out for each game: `count` of them, from the size of the map down to the last one.
+   * That's `lastM` from middle to edge, plus `eachM` for every player over `players`. A higher `ease` keeps the early ones bigger.
+   */
+  circles: { count: 5, lastM: 250, players: 7, eachM: 15, ease: 1.3 },
+  /** If nobody were ever caught, the last would start closing in this long after the chase begins. */
   lastShrinkMs: 167 * MIN,
   /** Once this few runners are left, the rest come one after another. It's more with a lot of runners. */
   rushAt: { usual: 3, many: 4, manyFrom: 7 },
-  /** How fast the edge moves in, in metres a second. A little faster than walking. */
+  /** How fast the edge moves in, in metres a second. A little faster than walking. It speeds up if a big circle would take longer than the most. */
   shrinkMps: 2,
+  mostShrinkMs: 15 * MIN,
   /** How far a circle's middle can be from the middle of the runners, as a share of its size. */
   drift: 0.35,
   /** How early a circle is shown, and the least warning there can be when a catch speeds things up. */
@@ -70,6 +75,10 @@ export const ZOMBIES = {
   showdown: { afterMs: 5 * MIN, everyMs: 10 * MIN, forMs: 5 * MIN, revealMs: 2 * MIN, /** After saying you've found one when you haven't. */ wrongMs: 15_000 },
   /** In the endgame, how often runners see where the chasers are. The same in practice games. */
   endgamePingMs: 15_000,
+  /** Then chasers see how far the nearest runner is, until they're this close. */
+  endgameNearM: 100,
+  /** Practice games can jump ahead to this long before the next circle closes in. */
+  skipToMs: 10_000,
   handSize: 2,
   mostPlayers: 14,
 } as const;

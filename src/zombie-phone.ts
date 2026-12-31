@@ -98,7 +98,7 @@ export class Duties {
     }
     const zone = zoneDue(g, now);
     if (zone !== null) {
-      const centre = nextCentre(zone, zone ? stagesOf(g)[zone - 1].to : null, env.runners, env.streets, env.onMap);
+      const centre = nextCentre(g.zombies!.radiiM[zone], zone ? stagesOf(g)[zone - 1].to : null, env.runners, env.streets, env.onMap);
       if (centre) this.once(g, `zone${zone}`, () => say({ do: 'zone', n: zone, ...centre, fromM: zone ? g.z!.zones[zone - 1].radiusM : Math.ceil(reachOf(env.edge, centre)) }));
     }
     const due = dueShowdown(g, now);

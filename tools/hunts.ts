@@ -1,8 +1,9 @@
-/** Downloads things to look for in a treasure hunt from OpenStreetMap, for Zone 1. Run it from the Actions tab: Transport data, hunts. */
+/** Downloads things to look for in a treasure hunt from OpenStreetMap, for Zone 1, or for Zones 1 and 2 with ZONES=2. Run it from the Actions tab: Transport data, hunts. */
 import { readFileSync, writeFileSync } from 'node:fs';
 import { inLoop, Network } from '../src/transport';
 
-const { edge } = new Network(JSON.parse(readFileSync('public/transport.json', 'utf8')));
+const more = process.env.ZONES === '2' ? '-2' : '';
+const { edge } = new Network(JSON.parse(readFileSync(`public/transport${more}.json`, 'utf8')));
 const lats = edge.map((p) => p.lat), lngs = edge.map((p) => p.lng);
 const box = [Math.min(...lats), Math.min(...lngs), Math.max(...lats), Math.max(...lngs)].map((n) => n.toFixed(4)).join(',');
 
@@ -68,5 +69,5 @@ for (const [key, filters] of Object.entries(WANTED)) {
   console.log(report.at(-1));
   await pause(4_000);
 }
-writeFileSync('public/hunts.json', `${JSON.stringify({ from: [51.4, -0.3], each: 1e5, things: out })}\n`);
-writeFileSync('tools/hunts-report.txt', `${report.join('\n')}\n`);
+writeFileSync(`public/hunts${more}.json`, `${JSON.stringify({ from: [51.4, -0.3], each: 1e5, things: out })}\n`);
+writeFileSync(`tools/hunts${more}-report.txt`, `${report.join('\n')}\n`);

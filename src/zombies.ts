@@ -10,7 +10,7 @@ import { CARDS } from './kit/card-engine';
 import { ZOMBIES as Z } from './settings';
 
 export interface Zone extends LatLng { radiusM: number }
-export interface ZombieSetup { /** Roughly how far the first circle's edge has to come. */ fromM: number; /** 1 for a real game. Practice games go faster. */ pace: number }
+export interface ZombieSetup { /** How big each circle is, from its middle to its edge. */ radiiM: number[]; /** Roughly how far the first circle's edge has to come. */ fromM: number; /** 1 for a real game. Practice games go faster. */ pace: number }
 
 export type EventKind = 'rendezvous' | 'race' | 'potato' | 'showdown';
 export interface ZEvent {
@@ -40,6 +40,8 @@ export interface ZState {
   events: ZEvent[];
   penalty: Record<string, number>;
   saps: string[];
+  /** Whether a practice game has jumped ahead. */
+  skipped: boolean;
   /** Every runner still in, whoever is looking. */
   alive: string[];
   /** Curses at work on some of the chasers, whoever played them. */
@@ -57,9 +59,10 @@ export type ZombieBody = { type: 'zombie'; game: string; n: number; at: number }
   | { do: 'reach' }
   | { do: 'pass'; to: string }
   | { do: 'over' }
+  | { do: 'skip'; ms: number }
 );
 
-export const newState = (all: string[], began: number): ZState => ({ all, began, caught: [], zones: [], pings: [], bonus: {}, outside: {}, revealed: {}, events: [], penalty: {}, saps: [], alive: [], curses: [] });
+export const newState = (all: string[], began: number): ZState => ({ all, began, caught: [], zones: [], pings: [], bonus: {}, outside: {}, revealed: {}, events: [], penalty: {}, saps: [], skipped: false, alive: [], curses: [] });
 type Raw = Game & { z: ZState; zombies: ZombieSetup };
 const pay = (g: Game, by: string, entry: Entry) => g.money.push({ ...entry, by });
 const LASTS: Record<EventKind, number> = { rendezvous: Z.pairs.forMs, race: Z.pairs.forMs, potato: Z.potato.forMs, showdown: Z.showdown.forMs };
@@ -85,10 +88,11 @@ export function zombieStep(g: Raw, from: string, b: ZombieBody) {
       return void pay(g, from, { kind: 'sap', at: b.at, label: 'Outside the zone', amount: Z.border.coins });
     }
     case 'zone': {
-      const radiusM = Z.radiiM[b.n];
+      const radiusM = g.zombies.radiiM[b.n];
       if (b.n === z.zones.length && radiusM) z.zones.push({ lat: b.lat, lng: b.lng, radiusM, fromM: b.fromM, at: b.at });
       return;
     }
+    case 'skip': if (g.zombies.pace < 1) skipAhead(g, b.ms); return;
     case 'event': {
       const who = b.who.filter((id) => g.runners.includes(id));
       // One at a time, and only if nobody else's phone got there first.
@@ -112,6 +116,25 @@ export function zombieStep(g: Raw, from: string, b: ZombieBody) {
       on.over = true;
       if (on.kind === 'potato' && on.holder) { on.losers = [on.holder]; pay(g, on.holder, { kind: 'sap', at: b.at, label: 'Hot potato', amount: Z.potato.coins }); }
   }
+}
+
+/** Practice only. Jumping ahead is the same as everything so far having happened that much earlier. */
+function skipAhead(g: Raw, ms: number) {
+  const { z } = g;
+  g.startedAt -= ms;
+  for (const list of [z.caught, z.zones, z.pings, g.money]) for (const x of list) x.at -= ms;
+  for (const e of z.events) { e.at -= ms; e.until -= ms; e.heldAt -= ms; }
+  for (const c of g.cards) { c.playedAt -= ms; c.setAt -= ms; c.changedAt -= ms; if (c.firedAt) c.firedAt -= ms; }
+  for (const times of [z.outside, z.revealed, z.penalty]) for (const id of Object.keys(times)) if (times[id]) times[id] -= ms;
+  z.skipped = true;
+}
+/** How far a practice game can jump to be just before the next circle closes in, or null if it can't. `n` is which circle. */
+export function skipTo(g: Game, now: number): { n: number; ms: number } | null {
+  const t = since(g, now), stages = stagesOf(g);
+  const n = stages.findIndex((s) => !s.to || s.startAt > t);
+  if (t < 0 || n < 0) return null;
+  const ms = Math.floor(stages[n].startAt - t - Z.skipToMs);
+  return ms > 1_000 ? { n, ms } : null;
 }
 
 /** Ends a showdown once only one runner is still looking, or when time is up. They're shown to the chasers. */
@@ -166,10 +189,10 @@ export interface Stage { /** Null until it's been chosen. */ to: Zone | null; fr
  * all come one after another, and the last two are in the smallest one.
  */
 export function stagesOf(g: Game): Stage[] {
-  const { caught, began, zones } = g.z!, count = Z.radiiM.length;
+  const { caught, began, zones, skipped } = g.z!, { radiiM, fromM } = g.zombies!, count = radiiM.length;
   const full = paced(g, Z.lastShrinkMs), least = paced(g, Z.leastWarnMs), share = (k: number) => (k + 1) / count;
   const rush = began >= Z.rushAt.manyFrom ? Z.rushAt.many : Z.rushAt.usual;
-  const due = Z.radiiM.map((_, k) => share(k) * full);
+  const due = radiiM.map((_, k) => share(k) * full);
   let t = 0, done = 0, left = began;
   for (const c of caught) {
     const at = Math.max(t, since(g, c.at));
@@ -181,11 +204,11 @@ export function stagesOf(g: Game): Stage[] {
     due.forEach((was, k) => { if (was > at) due[k] = Math.min(was, Math.max(at + (share(k) - done) * full, at + least)); });
   }
   const out: Stage[] = [];
-  Z.radiiM.forEach((radiusM, k) => {
+  radiiM.forEach((radiusM, k) => {
     const to = zones[k] ?? null;
     const from = k ? zones[k - 1] ?? null : to && { ...to, radiusM: Math.max(to.fromM, radiusM) };
-    const startAt = Math.max(due[k], k ? out[k - 1].endAt + least : 0, to ? since(g, to.at) + least : 0);
-    out.push({ from, to, startAt, endAt: startAt + paced(g, (((from?.radiusM ?? (k ? Z.radiiM[k - 1] : g.zombies!.fromM)) - radiusM) / Z.shrinkMps) * 1000) });
+    const startAt = Math.max(due[k], k ? out[k - 1].endAt + least : 0, to ? since(g, to.at) + (skipped ? Math.min(least, Z.skipToMs) : least) : 0);
+    out.push({ from, to, startAt, endAt: startAt + paced(g, Math.min(Z.mostShrinkMs, (((from?.radiusM ?? (k ? radiiM[k - 1] : fromM)) - radiusM) / Z.shrinkMps) * 1000)) });
   });
   return out;
 }
@@ -255,13 +278,25 @@ export const isHunted = (runner: LatLng, chasers: readonly Spotted[]) =>
 
 // ---------- Choosing places ----------
 
+/** How big each circle is for a map this big and this many players: always the same number of steps, each a similar share smaller. */
+export function radiiFor(edge: readonly LatLng[], players: number): number[] {
+  const { count, lastM, players: usual, eachM, ease } = Z.circles;
+  const lats = edge.map((p) => p.lat), lngs = edge.map((p) => p.lng);
+  const all = reachOf(edge, { lat: (Math.min(...lats) + Math.max(...lats)) / 2, lng: (Math.min(...lngs) + Math.max(...lngs)) / 2 });
+  const last = lastM + eachM * Math.max(0, players - usual);
+  return Array.from({ length: count }, (_, k) => {
+    const r = all * (last / all) ** (((k + 1) / count) ** ease);
+    return k === count - 1 ? last : Math.round(r / 50) * 50;
+  });
+}
+
 /**
  * The middle of the next circle: near the middle of all the runners, so it's
  * fair to them, but always inside the last one and somewhere with streets.
  */
-export function nextCentre(n: number, before: Zone | null, runners: readonly LatLng[], streets: readonly LatLng[], inside: (p: LatLng) => boolean, random: () => number = Math.random): LatLng | null {
+export function nextCentre(r: number, before: Zone | null, runners: readonly LatLng[], streets: readonly LatLng[], inside: (p: LatLng) => boolean, random: () => number = Math.random): LatLng | null {
   if (!runners.length) return null;
-  const r = Z.radiiM[n], mid = middle(runners);
+  const mid = middle(runners);
   const room = before ? before.radiusM - r : Infinity;
   const held = (p: LatLng): LatLng => (before && distanceM(before, p) > room ? travel(before, bearingDeg(before, p), room * 0.999) : p);
   let best: { p: LatLng; score: number } | null = null;

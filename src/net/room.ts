@@ -104,7 +104,8 @@ const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/;
 const isSpot = (v: unknown): v is { lat: number; lng: number } => { const p = v as Place | null; return !!p && num(p.lat) && num(p.lng) && Math.abs(p.lat) <= 90 && Math.abs(p.lng) <= 180; };
 const EVENTS: readonly EventKind[] = ['rendezvous', 'race', 'potato', 'showdown'];
 function parseZombies(v: ZombieSetup): ZombieSetup | null {
-  return num(v.pace) && v.pace > 0 && v.pace <= 1 && num(v.fromM) && v.fromM > 0 ? { pace: v.pace, fromM: v.fromM } : null;
+  if (!Array.isArray(v.radiiM) || !v.radiiM.length || v.radiiM.length > 10 || !v.radiiM.every((m) => num(m) && m > 0)) return null;
+  return num(v.pace) && v.pace > 0 && v.pace <= 1 && num(v.fromM) && v.fromM > 0 ? { pace: v.pace, fromM: v.fromM, radiiM: [...v.radiiM] } : null;
 }
 function parseZombie(b: Record<string, unknown>): ZombieBody | null {
   if (!isId(b.game) || !num(b.at) || !Number.isInteger(b.n) || (b.n as number) < 0) return null;
@@ -117,6 +118,7 @@ function parseZombie(b: Record<string, unknown>): ZombieBody | null {
       return isSpot({ lat, lng }) && num(fromM) && fromM > 0 ? { ...base, do: 'zone', lat: lat as number, lng: lng as number, fromM } : null;
     }
     case 'outside': return typeof b.on === 'boolean' ? { ...base, do: 'outside', on: b.on } : null;
+    case 'skip': return num(b.ms) && b.ms > 0 && b.ms < 5 * 3_600_000 ? { ...base, do: 'skip', ms: b.ms } : null;
     case 'sap': case 'reach': case 'over': return { ...base, do: b.do };
     case 'event': {
       const place = b.place === null ? null : parsePlaces([b.place])?.[0];
