@@ -4,6 +4,12 @@ name: Transport data
 # when stations or bus routes change.
 on:
   workflow_dispatch:
+    inputs:
+      zones:
+        description: Which zones
+        type: choice
+        options: ['1', '2', places]
+        default: '1'
 
 permissions:
   contents: write
@@ -11,7 +17,7 @@ permissions:
 jobs:
   download:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -19,13 +25,18 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npx tsx tools/transport-data.ts
-      - run: cat tools/transport-report.txt
+      - if: inputs.zones != 'places'
+        run: npx tsx tools/transport-data.ts
+        env:
+          ZONES: ${{ inputs.zones }}
+      - if: inputs.zones == 'places'
+        run: npx tsx tools/find-places.ts
+      - run: cat tools/*report.txt
       - name: Save it to this branch
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add public/transport.json tools/transport-report.txt
+          git add public/*.json tools
           git diff --cached --quiet || git commit -m "Update transport data from TfL"
           git pull --rebase origin "$GITHUB_REF_NAME"
           git push origin "HEAD:$GITHUB_REF_NAME"

@@ -219,14 +219,16 @@ export class Network {
     return best && { route: best.route, stops: best.stops, bus: best.bus, from: best.from, to: best.to };
   }
 
-  insideZone(p: LatLng): boolean {
-    let inside = false;
-    for (let i = 0, j = this.edge.length - 1; i < this.edge.length; j = i++) {
-      const [a, b] = [this.edge[i], this.edge[j]];
-      if (a.lat > p.lat !== b.lat > p.lat && p.lng < ((b.lng - a.lng) * (p.lat - a.lat)) / (b.lat - a.lat) + a.lng) inside = !inside;
-    }
-    return inside;
+  insideZone(p: LatLng): boolean { return inLoop(this.edge, p); }
+}
+
+export function inLoop(edge: readonly LatLng[], p: LatLng): boolean {
+  let inside = false;
+  for (let i = 0, j = edge.length - 1; i < edge.length; j = i++) {
+    const [a, b] = [edge[i], edge[j]];
+    if (a.lat > p.lat !== b.lat > p.lat && p.lng < ((b.lng - a.lng) * (p.lat - a.lat)) / (b.lat - a.lat) + a.lng) inside = !inside;
   }
+  return inside;
 }
 
 function bounds(path: readonly LatLng[], margin: number) {
@@ -248,7 +250,7 @@ function toSegment(p: LatLng, a: LatLng, b: LatLng) {
 }
 
 /** The tightest loop that stays `margin` metres outside every point. */
-function loopAround(points: readonly LatLng[], margin: number): LatLng[] {
+export function loopAround(points: readonly LatLng[], margin: number): LatLng[] {
   const ring = points.flatMap((p) => Array.from({ length: 12 }, (_, i) => travel(p, i * 30, margin)));
   ring.sort((a, b) => a.lng - b.lng || a.lat - b.lat);
   const cross = (o: LatLng, a: LatLng, b: LatLng) => (a.lng - o.lng) * (b.lat - o.lat) - (a.lat - o.lat) * (b.lng - o.lng);

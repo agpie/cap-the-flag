@@ -1,16 +1,24 @@
 /**
- * Downloads Zone 1's stations, journey times and bus routes from TfL and saves
- * them to public/transport.json, so phones never contact TfL during a game.
+ * Downloads stations, journey times and bus routes from TfL, so phones never
+ * contact TfL during a game. Zone 1 goes in public/transport.json. With ZONES=2
+ * it covers Zones 1 and 2, and goes in public/transport-2.json.
  *
- * Run by the "Transport data" job on GitHub. Takes about 15 minutes, because
+ * Run by the "Transport data" job on GitHub. Takes about 15 minutes,
+ * or an hour for both zones, because
  * TfL allows 50 requests a minute without a key.
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { distanceM } from '../src/geo';
+import { inLoop, loopAround } from '../src/transport';
+import { TRANSPORT } from '../src/settings';
+
+const wide = process.env.ZONES === '2';
+const FILE = wide ? 'public/transport-2.json' : 'public/transport.json';
+const REPORT = wide ? 'tools/transport-2-report.txt' : 'tools/transport-report.txt';
 
 // Checked first, so a long download can't fail at the last step.
 mkdirSync('public', { recursive: true });
-writeFileSync('tools/transport-report.txt', 'download not finished\n');
+writeFileSync(REPORT, 'download not finished\n');
 
 const API = 'https://api.tfl.gov.uk';
 let calls = 0;
@@ -36,7 +44,7 @@ async function get(path: string, tries = 4): Promise<any | null> {
 
 const tidy = (s: string) =>
   s.replace(/ \(H&C Line\)-Underground$/, '').replace(/ (Underground|Rail|DLR|Overground|ELL Rail|\(Berks\) Rail)? ?Station$/i, '').replace(/ \(London\)/, '').replace(/^London (?!Bridge)/, '').trim();
-const inZone1 = (zone: unknown) => String(zone ?? '').split(/\D+/).includes('1');
+const inZone = (zone: unknown) => String(zone ?? '').split(/\D+/).some((z) => z === '1' || (wide && z === '2'));
 const round = (n: number) => Math.round(n * 1e5) / 1e5;
 
 type Kind = 'deep' | 'sub' | 'other';
@@ -55,10 +63,10 @@ for (const line of (await get('/Line/Mode/tube,elizabeth-line,dlr,overground')) 
   for (const direction of ['outbound', 'inbound']) {
     const seq = await get(`/Line/${line.id}/Route/Sequence/${direction}?serviceTypes=Regular&excludeCrowding=true`);
     for (const s of seq?.stopPointSequences ?? []) {
-      // Every unbroken stretch of the route inside Zone 1.
+      // Every unbroken stretch of the route inside the zones.
       const runs: any[][] = [[]];
       for (const stop of s.stopPoint) {
-        if (inZone1(stop.zone)) runs.at(-1)!.push(stop);
+        if (inZone(stop.zone)) runs.at(-1)!.push(stop);
         else if (runs.at(-1)!.length) runs.push([]);
       }
       for (const run of runs) {
@@ -100,6 +108,7 @@ for (const line of (await get('/Line/Mode/tube,elizabeth-line,dlr,overground')) 
 const KNOWN: [string, string, number][] = [
   ['Paddington', 'Bond Street', 3], ['Bond Street', 'Tottenham Court Road', 2],
   ['Tottenham Court Road', 'Farringdon', 2.5], ['Farringdon', 'Liverpool Street', 2.5],
+  ['Liverpool Street', 'Whitechapel', 2.5], ['Whitechapel', 'Canary Wharf', 3.5], ['Whitechapel', 'Stratford', 7],
 ];
 
 // Where TfL gives no timetable, ask its journey planner, then estimate.
@@ -121,6 +130,9 @@ const edges = [...times.values()].map((t) => [hubs.indexOf(t.a), hubs.indexOf(t.
 
 // ---------- Buses ----------
 const near = (p: { lat: number; lng: number }, m: number) => [...stations.values()].some((s) => distanceM(s, p) <= m);
+/** Zone 1 has stations everywhere. Parts of Zone 2 have none, so there it's whatever is inside the edge of the map. */
+const loop = loopAround([...stations.values()], TRANSPORT.zoneMarginM);
+const covered = (p: { lat: number; lng: number }, m: number) => (wide ? inLoop(loop, p) || near(p, 700) : near(p, m));
 const routeIds = new Map<string, string>();
 /** The letter on top of the stop. TfL sometimes gives a compass arrow instead, which isn't on the sign. */
 const letterOf = (p: any) => (/^[A-Z]{1,2}\d?$/.test(p.stopLetter ?? '') ? String(p.stopLetter) : '');
@@ -128,7 +140,7 @@ const letters = new Map<string, string>();
 const lats = [...stations.values()].map((s) => s.lat), lngs = [...stations.values()].map((s) => s.lng);
 for (let lat = Math.min(...lats); lat <= Math.max(...lats) + 0.006; lat += 0.0115) {
   for (let lng = Math.min(...lngs); lng <= Math.max(...lngs) + 0.01; lng += 0.0185) {
-    if (!near({ lat, lng }, 1_200)) continue;
+    if (!covered({ lat, lng }, 1_200)) continue;
     const r = await get(`/StopPoint/?lat=${round(lat)}&lon=${round(lng)}&stopTypes=NaptanPublicBusCoachTram&radius=950&modes=bus&returnLines=true`);
     for (const s of r?.stopPoints ?? []) {
       if (letterOf(s)) letters.set(s.naptanId ?? s.id, letterOf(s));
@@ -143,7 +155,7 @@ for (const [id, route] of [...routeIds].sort((a, b) => a[1].localeCompare(b[1], 
     const seq = await get(`/Line/${encodeURIComponent(id)}/Route/Sequence/${direction}?excludeCrowding=true`);
     if (!seq || seq.mode !== 'bus') continue;
     for (const s of seq.stopPointSequences ?? []) {
-      const inside = s.stopPoint.map((p: any) => near({ lat: p.lat, lng: p.lon }, 700));
+      const inside = s.stopPoint.map((p: any) => covered({ lat: p.lat, lng: p.lon }, 700));
       const list = s.stopPoint.slice(inside.indexOf(true), inside.lastIndexOf(true) + 1);
       if (!inside.includes(true) || list.length < 2) continue;
       buses.push({
@@ -168,9 +180,9 @@ const out = {
   buses,
 };
 if (hubs.length < 50 || edges.length < 60 || buses.length < 100) problems.push('FAR LESS DATA THAN EXPECTED');
-writeFileSync('public/transport.json', JSON.stringify(out));
+writeFileSync(FILE, JSON.stringify(out));
 const by = (f: string) => [...times.values()].filter((t) => t.from === f).map((t) => `${stations.get(t.a)!.name}-${stations.get(t.b)!.name} (${t.line})`);
-writeFileSync('tools/transport-report.txt', [
+writeFileSync(REPORT, [
   `calls ${calls}`, `stations ${hubs.length}`, `edges ${edges.length}`, `bus stops ${stops.size}`, `with a letter ${[...stops.values()].filter((s) => s.letter).length}`, `bus route directions ${buses.length}`,
   `by hand: ${by('by hand').join(', ')}`, `planner: ${by('planner').join(', ')}`, `estimate: ${by('estimate').join(', ')}`, `problems: ${problems.join('; ') || 'none'}`,
 ].join('\n') + '\n');
