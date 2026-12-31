@@ -3,6 +3,7 @@ import { card, MINUTE } from '../../kit/card';
 export default card<{ pair: number }>({
   title: 'Grounded',
   icon: '<circle cx="12" cy="9" r="4"/><circle cx="28" cy="9" r="4"/><path d="M12 13v10M28 13v10M12 23l-4 11M12 23l4 11M28 23l-4 11M28 23l4 11M12 17h16"/>',
+  zombies: false,
   effect: 'Choose a pair of chasers. For 15 minutes, they can only use transport when the other pair is with them.',
   lastsMs: 15 * MINUTE,
   needsPairs: true,

@@ -63,7 +63,7 @@ These are starting values, and playtesting will change them. Numbers for individ
 | 5 | 1 | Two pairs |
 | 6 | One pair | Two pairs |
 
-Up to six people can play this game. A different game for seven or more is still to come.
+With seven or more people, play Zombies instead. It has its own section below.
 
 Pairs stay together for the whole game. In these rules, “the runner” also means a pair of runners, who share coins, cards and flags.
 
@@ -290,6 +290,74 @@ Power-ups can be played at any time, including during the final escape, when the
 | Duplicate | Becomes a copy of another card in your hand |
 | Swap | Throw away another card and get two random ones |
 | Deep pockets | Hold one more card for the rest of the game |
+
+## Zombies
+
+A different game for 7 to 14 people. A few start as chasers and everyone else runs alone. Whoever is caught joins the chasers, and **the last runner left wins**. There are no flags, exits or capture meter.
+
+Unless this section says otherwise, the rest of the rules still apply.
+
+| Setting | Value |
+| --- | --- |
+| Chasers at the start | 2, or 3 with ten or more players |
+| Head start | 10 minutes |
+| Time limit | 2 hours. Anyone still running then shares the win |
+| Coins and cards | Every runner has their own: 1,000 coins, one random card, and room for two cards |
+
+### The sweep
+
+Every 5 minutes, starting when the head start ends, a sweep shows the chasers a dot for every runner. The dots have no names, stay where the runner was, and fade until the next sweep. Everyone sees a countdown.
+
+At each sweep after the first, the runner closest to a chaser gets 150 coins. They’re told they were the closest, but not how close.
+
+### The zone
+
+The game begins in the whole of Zone 1. Every 15 minutes it closes in to a circle inside the last one: 5 km across, then 3.6 km, 2.5 km, 1.7 km and finally 1 km after 75 minutes. Each circle is shown 10 minutes early, and it always ends somewhere busy.
+
+A runner who is outside for more than a minute is seen live by the chasers and loses 50 coins a minute until they’re back in or have none left. This never puts them in debt.
+
+### Compasses
+
+A chaser’s compass only works when a runner is close. It then keeps pointing at that runner until they get 150 m out of range. It doesn’t say who it is.
+
+| Chasers together | Range |
+| --- | --- |
+| 1 | 250 m |
+| 2 | 300 m |
+| Each one more | 50 m further |
+| 6 or more | 500 m |
+
+Chasers count as together when each is within 80 m of another in the group.
+
+### Being caught
+
+Only a touch counts. A caught runner taps the white flag twice, loses their cards, and becomes a chaser. They can’t catch anyone for the first 2 minutes. Chasers can message each other, as in games with two pairs.
+
+### Events for the runners
+
+These begin by themselves, after 8 minutes and then every 15.
+
+| Event | Who | What happens |
+| --- | --- | --- |
+| Rendezvous | Two random runners | If both are within 40 m of a spot together in 12 minutes, they get 500 coins each |
+| Race | Two random runners | The first to a spot about as far from both gets 600 coins |
+| Hot potato | Every runner | One runner has it, and their arrowhead points at the nearest other runner. Getting within 50 m passes it on, after holding it for 30 seconds. It can’t go straight back. Whoever has it shows up gold in sweeps, and loses 400 coins if they still have it after 12 minutes |
+| Showdown | Every runner | From 90 minutes, every 10 minutes. After 5 minutes, whoever is furthest from a spot is seen live by the chasers for 2 minutes |
+
+Nobody has to go to a rendezvous or a race. Runners can still do ordinary challenges at any time, except Hideout.
+
+### Cards
+
+Curses only hit the nearest group of chasers, and a group can only have one curse at a time. Traps only hit the group that set them off. Blur, Echo, U-turn, Early warning, Flag swap, the cards about the capture meter and the cards for two pairs don’t come up. These only come up in Zombies:
+
+| Card | Kind | Effect |
+| --- | --- | --- |
+| Sixth sense | Power-up | For 15 minutes, you’re told whenever you’re on a chaser’s compass |
+| Silent running | Power-up | You don’t show up in the next sweep |
+| Decoy | Power-up | The next sweep also shows a fake dot of you |
+| Border pass | Power-up | Go outside the zone for 10 minutes without being seen or losing coins |
+| Static | Curse | The nearest group of chasers has no compass for 8 minutes |
+| Lone wolf | Curse | The nearest group’s compasses only reach 250 m for 12 minutes, even together |
 
 ## Safety and fair play
 

@@ -22,7 +22,7 @@ export interface Live {
 
 export function start(id: string, world: World): Live | null {
   const file = CHALLENGES.get(id);
-  if (!file || !world.at || (world.noMap && (file.needsMap || file.map))) return null;
+  if (!file || !world.at || (world.zombies && file.zombies === false) || (world.noMap && (file.needsMap || file.map))) return null;
   try {
     const state = file.setUp(world as Here);
     return state === null ? null : { id, startedAt: world.now, reward: file.reward ?? 0, state };

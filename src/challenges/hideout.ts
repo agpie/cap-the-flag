@@ -16,6 +16,7 @@ export default challenge<State>({
   icon: '<path d="M20 6L4 34h32zM20 18l-7 16M20 18l7 16"/>',
   rules: `You vanish from the chasers' map, but they're shown a ${RADIUS_M} m circle that you're somewhere inside. Stay in it for ${LIMIT_MS / MINUTE} minutes without being caught, and you’ll stay hidden for ${HIDDEN_MS / SECOND} more seconds to get away.`,
   reward: 900,
+  zombies: false,
   limitMs: LIMIT_MS,
   hiddenAfterMs: HIDDEN_MS,
 

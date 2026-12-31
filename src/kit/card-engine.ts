@@ -1,5 +1,5 @@
 /** Finds the card files, and works out what they are doing. There are no screens here. */
-import { RULES, TRAPS } from '../settings';
+import { RULES, TRAPS, ZOMBIES } from '../settings';
 import type { Place } from '../places';
 import { CHALLENGES, type AnyChallenge } from './challenge-engine';
 import type { Active, CardFile, Deck, Travel } from './card';
@@ -61,6 +61,10 @@ export interface Held {
   locked: string[] | null;
   /** Who played it. */
   by: string;
+  /** Whose card it is. */
+  owner?: string;
+  /** The only chasers it affects, or everyone if there's nobody here. */
+  hits?: string[] | null;
   /** Chasers who have done what it asked of them. */
   freed: string[];
   /** When a trap was set, and when the runner set it off by hand. */
@@ -74,6 +78,10 @@ export interface Held {
   changedAt: number;
 }
 
+/** Whether this is a game of Zombies, which has its own cards. */
+let zombies = false;
+export const setZombies = (on: boolean) => { zombies = on; };
+
 /** Whether a card is no use once the runner has every flag. It can only be traded in then. */
 export const spent = (id: string) => { const c = CARDS.get(id); return !!c && (c.deck !== 'power-up' || !!c.file.needsFlags); };
 
@@ -85,7 +93,7 @@ const onlyMeter = ({ meterSpeed, runner }: AnyCard) => meterSpeed !== undefined 
  * every flag, only power-ups can still be used, so only those are drawn.
  */
 export function drawCard(cards: readonly Held[], stations: boolean, random: () => number, escaping = false, noMeter = false, pairs = false): string | null {
-  const ids = [...CARDS].filter(([id, c]) => isDrawn(c.deck) && !(escaping && spent(id)) && !(noMeter && onlyMeter(c.file)) && (pairs || !c.file.needsPairs) && worksHere(id, stations) && !hadIts(id, cards)).map(([id]) => id);
+  const ids = [...CARDS].filter(([id, c]) => isDrawn(c.deck) && !(escaping && spent(id)) && !(noMeter && onlyMeter(c.file)) && (pairs || !c.file.needsPairs) && (zombies ? c.file.zombies !== false : c.file.zombies !== 'only') && worksHere(id, stations) && !hadIts(id, cards)).map(([id]) => id);
   if (!ids.length) return null;
   const times = (id: string) => cards.filter((c) => c.id === id).length;
   const least = Math.min(...ids.map(times));
@@ -95,7 +103,7 @@ export function drawCard(cards: readonly Held[], stations: boolean, random: () =
 
 export const inHand = (cards: readonly Held[]) => cards.filter((c) => c.state === 'held' && CARDS.has(c.id) && isDrawn(c.deck));
 /** How many cards the runner can hold right now. */
-export const handSize = (cards: readonly Held[], now: number) => working(cards, now).reduce<number>((n, w) => n + (w.file.runner?.extraCards ?? 0), RULES.maxCardsHeld);
+export const handSize = (cards: readonly Held[], now: number) => working(cards, now).reduce<number>((n, w) => n + (w.file.runner?.extraCards ?? 0), zombies ? ZOMBIES.handSize : RULES.maxCardsHeld);
 /** The card already at work that stops this one being played, if any. */
 export const clash = (id: string, cards: readonly Held[], now: number) => {
   const word = CARDS.get(id)?.file.onePerGame;
@@ -116,7 +124,7 @@ export function working(cards: readonly Held[], now: number): { held: Held; file
     const until = file.lastsMs === undefined ? null : held.playedAt + file.lastsMs;
     const { runner } = file;
     const lasting = until !== null ? now < until
-      : file.forever || !!file.chasers?.until || !!runner?.until || runner?.busCredit !== undefined || !!runner?.doublesNext || !!runner?.paysInside;
+      : file.forever || !!file.chasers?.until || !!runner?.until || runner?.busCredit !== undefined || !!runner?.doublesNext || !!runner?.skipsSweep || !!runner?.fakesSweep || !!runner?.paysInside;
     return lasting ? [{ held, file, until }] : [];
   });
 }

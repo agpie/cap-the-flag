@@ -5,8 +5,8 @@ import { compassPoint } from './kit/challenge';
 import type { Chat } from './kit/chat';
 import type { Role, Room, RoomStorage } from './net/room';
 
-interface Bot { id: string; secret: number[]; name: string; role: Role; at: LatLng | null; sentAt: number; toldAt: number; joinedAt: number }
-const NAMES = ['Ash', 'Bea', 'Cy', 'Dot', 'Eve', 'Fin'];
+interface Bot { id: string; secret: number[]; name: string; role: Role; at: LatLng | null; sentAt: number; toldAt: number; joinedAt: number; goal?: LatLng | null }
+const NAMES = ['Ash', 'Bea', 'Cy', 'Dot', 'Eve', 'Fin', 'Gus', 'Hal', 'Ivy', 'Jo', 'Kit', 'Lou', 'Max', 'Nia'];
 /** What a bot's phone is called, which is how every phone knows it's a bot. */
 export const BOT = 'Bot';
 /** How often a pair of bots says which way the runner is. */
@@ -23,6 +23,17 @@ export interface BotView {
   compass(team: number): boolean;
   /** The name of a street or station nearby. */
   near(at: LatLng): string;
+  /** What bots need to know in Zombies. */
+  zombies?: {
+    /** Whether a chaser can catch people yet. */
+    ready(id: string): boolean;
+    /** Dots from the last sweep. */
+    dots: LatLng[];
+    /** Somewhere to walk to inside the zone. */
+    wander(): LatLng;
+    /** Where an event wants this runner to be, if anywhere. */
+    goal(id: string): LatLng | null;
+  };
 }
 
 export class Bots {
@@ -34,6 +45,8 @@ export class Bots {
   }
   private save() { this.store.set('bots', { party: this.room.me, bots: this.all }); }
   get count() { return this.all.length; }
+  /** Everyone it runs, and where they are. */
+  get everyone(): readonly { id: string; at: LatLng | null; secret: number[] }[] { return this.all; }
   has(id: string) { return this.all.some((b) => b.id === id); }
 
   add(role: Role) {
@@ -53,8 +66,8 @@ export class Bots {
     setTimeout(() => void this.room.send({ type: 'leave' }, bot.secret), Math.max(0, bot.joinedAt + 1_100 - Date.now()));
   }
   removeAll() { for (const b of [...this.all]) this.remove(b.id); }
-  /** The chasers among them and where they are, to see who has walked into a trap. */
-  get chasers() { return this.all.filter((b) => b.role === 'chaser' && b.at) as (Bot & { at: LatLng })[]; }
+  /** Those who are somewhere, to see who has walked into a trap. */
+  get placed() { return this.all.filter((b) => b.at) as (Bot & { at: LatLng })[]; }
 
   /** They agree to whatever people do. */
   agreeToCancel(game: Game) {
@@ -63,7 +76,7 @@ export class Bots {
   /** Lets go of a card that waits for every chaser to do something, once a person has done it. */
   freeOf(game: Game, card: { key: string; id: string; deck: 'curse' | 'trap' | 'power-up' | 'cursed' | 'event'; freed: string[] }) {
     for (const b of this.all) {
-      if (b.role !== 'chaser' || card.freed.includes(b.id)) continue;
+      if (!game.teams.flat().includes(b.id) || card.freed.includes(b.id)) continue;
       void this.room.send({ type: 'card', game: game.id, key: card.key, step: 'freed', deck: card.deck, card: card.id, cost: 0, place: null, data: null, locked: null, bus: false, at: Date.now() }, b.secret);
     }
   }
@@ -100,6 +113,9 @@ export class Bots {
       if (v.here && (!bot.at || distanceM(bot.at, v.here) > 60)) bot.at = beside(v.here, 15);
       return;
     }
+    // Added just before the start, so they haven't been anywhere yet.
+    bot.at ??= beside(v.game.start, 15);
+    if (v.zombies) return this.moveZombie(bot, v, v.zombies);
     const mates = v.game.runners.includes(bot.id) ? v.game.runners : v.game.teams.find((t) => t.includes(bot.id));
     if (!mates || !bot.at) return;
     // Beside their partner, if that's a person. Two bots together go after the runner, or the second follows the first.
@@ -112,6 +128,27 @@ export class Bots {
     if (this.still && v.phase === 'run') return;
     const runner = v.phase === 'run' ? v.placeOf(v.game.runners[0]) : null;
     if (runner && distanceM(runner, bot.at) > 40) bot.at = step(bot.at, runner, 8, Infinity);
+  }
+
+  /** In Zombies everyone is on their own. They move at a fast jog, because practice games are short. */
+  private moveZombie(bot: Bot, v: BotView, z: NonNullable<BotView['zombies']>) {
+    if (!bot.at) return;
+    const at = bot.at;
+    const to = (p: LatLng, metres: number) => { bot.at = step(at, p, metres, Infinity); };
+    if (v.game!.runners.includes(bot.id)) {
+      if (this.still && v.phase === 'run') return;
+      const event = z.goal(bot.id);
+      if (!event && (!bot.goal || distanceM(bot.goal, at) < 20)) bot.goal = z.wander();
+      return to(event ?? bot.goal!, v.phase === 'head' ? 30 : 5);
+    }
+    if (v.phase !== 'run' || this.still || !z.ready(bot.id)) return;
+    const near = v.game!.runners.map((id) => v.placeOf(id)).filter((p): p is LatLng => !!p && distanceM(p, at) < 250).sort((a, c) => distanceM(a, at) - distanceM(c, at))[0];
+    if (near) { bot.goal = null; return distanceM(near, at) > 4 ? to(near, 7) : undefined; }
+    if (!bot.goal || distanceM(bot.goal, at) < 20) {
+      const dots = z.dots.filter((d) => distanceM(d, at) > 60);
+      bot.goal = dots.length ? dots[Math.floor(Math.random() * Math.min(3, dots.length))] : z.wander();
+    }
+    to(bot.goal, 7);
   }
 }
 

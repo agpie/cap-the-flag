@@ -62,6 +62,8 @@ export interface Active<Data> {
   team: number;
   /** Whether the other group of chasers is right beside this one. */
   together: boolean;
+  /** Whether this runner is on a chaser's compass. Only in Zombies. */
+  hunted: boolean;
   /** Coins it can still take off the runner's fares, if it does that. */
   left: number;
   /** This phone's own notes about the card, saved for you. Use it for plain data. */
@@ -105,6 +107,8 @@ export interface CardFile<Data> {
   effect: string;
   /** The same, for games where the chasers have compasses and no dot. */
   effectCompass?: string;
+  /** `'only'` if it's just for Zombies, or `false` if it makes no sense there. */
+  zombies?: 'only' | false;
   /** Set this if it only makes sense with two pairs of chasers. */
   needsPairs?: boolean;
   /** How long it works for. Leave out if it happens at once, or lasts until something is done. */
@@ -139,6 +143,8 @@ export interface CardFile<Data> {
     /** Which chasers it's for, if not all of them. The rest are told `others` once. */
     only?: (card: Active<Data>) => boolean;
     others?: string;
+    /** Zombies: their compass only reaches as far as it would alone. */
+    alone?: boolean;
     /** Stops the two pairs sending each other messages. */
     silent?: boolean;
     hides?: Hides | ((card: Active<Data>) => Hides);
@@ -176,6 +182,11 @@ export interface CardFile<Data> {
     doublesNext?: boolean;
     /** Sounds one alert if a chaser comes this close, then ends. */
     warnsWithinM?: number;
+    /** Zombies: says when they're on a chaser's compass, stays out of the next sweep, adds a fake dot to it, or can go outside the zone. */
+    sensesCompass?: boolean;
+    skipsSweep?: boolean;
+    fakesSweep?: boolean;
+    crossesBorder?: boolean;
     /** Room for this many more cards. */
     extraCards?: number;
     /** Coins gained at once. */

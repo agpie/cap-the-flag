@@ -1,0 +1,111 @@
+/** What a runner's phone does by itself in Zombies, and what one phone does for everyone. Also run for bots. */
+import type { Game } from './game';
+import { distanceM, type LatLng } from './geo';
+import type { Place } from './places';
+import type { Body, RoomStorage } from './net/room';
+import { ZOMBIES as Z } from './settings';
+import { dueEvent, fairSpot, fakeSpot, paced, sweepAt, sweepNow, type EventKind, type Spotted, type ZEvent, type ZombieBody } from './zombies';
+
+export interface Player {
+  id: string;
+  /** Their last known place. */
+  at: LatLng | null;
+  /** For a bot. */
+  secret?: readonly number[];
+  skips?: boolean;
+  fakes?: boolean;
+  crosses?: boolean;
+}
+export interface Around {
+  chasers: Spotted[];
+  runners: Spotted[];
+  inside: (p: LatLng) => boolean;
+  streets: readonly Place[];
+  /** Whether this phone is the one that acts for everyone. */
+  keeper: boolean;
+}
+type Without<T> = T extends unknown ? Omit<T, 'type' | 'game' | 'at'> : never;
+
+export class Duties {
+  private done: { game: string; keys: string[] };
+  /** When each player first stepped outside, before it counts. */
+  private outAt = new Map<string, number>();
+  constructor(private store: RoomStorage, private send: (body: Body, as?: readonly number[]) => void, private swept: (id: string) => void) {
+    this.done = store.get('z-done') ?? { game: '', keys: [] };
+  }
+  /** Things are done once, even after a reload. */
+  private once(g: Game, key: string, act: () => void) {
+    if (this.done.game !== g.id) this.done = { game: g.id, keys: [] };
+    if (this.done.keys.includes(key)) return;
+    this.done.keys.push(key);
+    this.store.set('z-done', this.done);
+    act();
+  }
+
+  tick(g: Game, now: number, players: Player[], env: Around) {
+    const say = (body: Without<ZombieBody>, p?: Player) => this.send({ type: 'zombie', game: g.id, at: now, ...body } as Body, p?.secret);
+    for (const p of players) if (g.runners.includes(p.id) && p.at) this.runner(g, now, p as Player & { at: LatLng }, env, (b) => say(b, p));
+    if (env.keeper) this.keeper(g, now, env, (b) => say(b));
+  }
+
+  private runner(g: Game, now: number, p: Player & { at: LatLng }, env: Around, say: (b: Without<ZombieBody>) => void) {
+    const z = g.z!;
+    const n = sweepNow(g, now);
+    const mine = z.events.find((e) => !e.over && e.holder === p.id);
+    if (n >= 0) this.once(g, `ping${n}${p.id}`, () => {
+      const near = env.chasers.length ? Math.round(Math.min(...env.chasers.map((c) => distanceM(c, p.at)))) : null;
+      const { lat, lng } = p.at;
+      say({ do: 'ping', n, near, gold: !!mine, spots: [...(p.skips ? [] : [{ lat, lng }]), ...(p.fakes ? [fakeSpot(p.at, env.inside)] : [])] });
+      this.swept(p.id);
+    });
+
+    const out = !env.inside(p.at) && !p.crosses;
+    if (!out) this.outAt.delete(p.id); else if (!this.outAt.has(p.id)) this.outAt.set(p.id, now);
+    const counts = out && now - this.outAt.get(p.id)! >= paced(g, Z.border.graceMs);
+    if (!!z.outside[p.id] !== counts && (counts || !out)) say({ do: 'outside', n: 0, on: counts });
+    if (counts) {
+      const minute = Math.floor((now - g.startedAt) / paced(g, Z.border.everyMs));
+      this.once(g, `sap${minute}${p.id}`, () => say({ do: 'sap', n: minute }));
+    }
+    for (const e of z.events) if (!e.over && e.who.includes(p.id)) this.event(g, now, e, p, env, say);
+  }
+
+  private event(g: Game, now: number, e: ZEvent, p: Player & { at: LatLng }, env: Around, say: (b: Without<ZombieBody>) => void) {
+    const others = env.runners.filter((r) => r.id !== p.id && g.runners.includes(r.id));
+    const there = (at: LatLng) => !!e.place && distanceM(at, e.place) <= Z.pairs.reachM;
+    if (e.kind === 'race' && there(p.at) && now <= e.until) this.once(g, `reach${e.n}${p.id}`, () => say({ do: 'reach', n: e.n }));
+    if (e.kind === 'rendezvous' && there(p.at) && now <= e.until && others.some((o) => e.who.includes(o.id) && there(o))) this.once(g, `reach${e.n}${p.id}`, () => say({ do: 'reach', n: e.n }));
+    // Everyone standing together can't throw it round in circles.
+    if (e.kind === 'potato' && e.holder === p.id && now < e.until && now - e.heldAt >= paced(g, Z.potato.holdMs)) {
+      const to = others.filter((o) => o.id !== e.gave && distanceM(o, p.at) <= Z.potato.passM)[0];
+      if (to) this.once(g, `pass${e.n}${p.id}${e.heldAt}`, () => say({ do: 'pass', n: e.n, to: to.id }));
+    }
+    if (e.kind === 'showdown' && e.place && now >= e.until) this.once(g, `mark${e.n}${p.id}`, () => say({ do: 'mark', n: e.n, value: Math.round(distanceM(p.at, e.place!)) }));
+  }
+
+  private keeper(g: Game, now: number, env: Around, say: (b: Without<ZombieBody>) => void) {
+    const z = g.z!;
+    const n = sweepNow(g, now);
+    // Give everyone's phones a few seconds to report. The first sweep is at the start line, so it pays nothing.
+    if (n >= 1 && !z.bonus[n] && now - sweepAt(g, n) > 6_000) {
+      const best = z.pings.filter((p) => p.n === n && p.near !== null && g.runners.includes(p.by)).sort((a, b) => a.near! - b.near!)[0];
+      if (best) this.once(g, `bonus${n}`, () => say({ do: 'bonus', n, to: best.by }));
+    }
+    const due = dueEvent(g, now);
+    if (due && g.runners.length >= 2 && !z.events.some((e) => e.n === due.n) && !z.events.some((e) => !e.over)) {
+      const who = [...g.runners].sort(() => Math.random() - 0.5);
+      const last = z.events.at(-1)?.kind;
+      const kinds = (['rendezvous', 'race', ...(who.length > 2 ? ['potato'] : [])] as EventKind[]).filter((k) => k !== last);
+      const kind: EventKind = due.showdown ? 'showdown' : kinds[Math.floor(Math.random() * kinds.length)];
+      const taking = kind === 'potato' || kind === 'showdown' ? who : who.slice(0, 2);
+      const at = env.runners.filter((r) => taking.includes(r.id));
+      const place = kind === 'potato' ? null : fairSpot(at.length ? at : env.runners, env.streets, env.inside);
+      if (kind === 'potato' || place) this.once(g, `event${due.n}`, () => say({ do: 'event', n: due.n, kind, who: taking, place }));
+    }
+    for (const e of z.events) {
+      if (e.over || now < e.until + 4_000) continue;
+      const furthest = Object.entries(e.marks).filter(([id]) => g.runners.includes(id)).sort((a, b) => b[1] - a[1])[0];
+      this.once(g, `over${e.n}`, () => say({ do: 'over', n: e.n, to: furthest?.[0] ?? null }));
+    }
+  }
+}

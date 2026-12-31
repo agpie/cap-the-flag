@@ -39,12 +39,14 @@ export function recap(g: Game, now: number): Stop[] {
     } else if (e.kind === 'stray') {
       purse = Math.min(purse, 0);
       add(e.at, ICONS.leave, 'Left the map, lost every coin');
+    } else if (e.kind === 'sap') {
+      purse = Math.min(purse, Math.max(0, purse - e.amount));
     } else if (e.kind === 'card' || !e.undone) purse -= e.cost - (e.kind === 'trip' ? e.off ?? 0 : 0);
     if (before >= 0 && purse < 0) add(e.at, ICONS.warn, `In debt by ${coins(-purse)}`);
   }
   const last: Record<Ending, [string, string]> = {
     touch: [ICONS.capture, 'Caught by touch'], meter: [ICONS.capture, 'Caught by the capture meter'], escaped: [ICONS.exit, 'Escaped'],
-    survived: [ICONS.clock, 'Time ran out'], cancelled: [ICONS.warn, 'Game cancelled'],
+    survived: [ICONS.clock, 'Time ran out'], cancelled: [ICONS.warn, 'Game cancelled'], last: [ICONS.flag, 'One runner left'],
   };
   stops.sort((a, b) => a.at - b.at);
   if (end) add(end.at, ...last[end.how]);

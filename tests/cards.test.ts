@@ -22,7 +22,7 @@ const dot = (p: LatLng, at = 0): Dot => ({ lat: p.lat, lng: p.lng, acc: 9, at })
 const table = (world: World, chosen: string[] = []): Table => ({ world, runner: world.at, runnerHeading: 90, flags, chosen,
   chaserTeams: [travel(here, 90, 900)], hand: [{ key: 'k1', id: 'blur', title: 'Blur' }], pairs: ['Ash and Bea', 'Cy and Dot'], team: 0, draw: () => 'blur' });
 const active = (over: Partial<Active<any>> = {}): Active<any> => ({
-  data: null, now: 1000, playedAt: 0, elapsed: 1000, me: here, world: london, runnerAt: () => dot(here), rides: [], team: 0, together: false, left: 0, notes: {}, random: seeded('card'), ...over,
+  data: null, now: 1000, playedAt: 0, elapsed: 1000, me: here, world: london, runnerAt: () => dot(here), rides: [], team: 0, together: false, hunted: false, left: 0, notes: {}, random: seeded('card'), ...over,
 });
 const set = (id: string, world = london) => {
   const { deck, file } = CARDS.get(id)!;
@@ -71,7 +71,7 @@ describe.each([...CARDS.keys()])('card: %s', (id) => {
 });
 
 describe('the deck', () => {
-  const all = [...CARDS].filter(([, c]) => ['curse', 'trap', 'power-up'].includes(c.deck)).map(([id]) => id);
+  const all = [...CARDS].filter(([, c]) => ['curse', 'trap', 'power-up'].includes(c.deck) && c.file.zombies !== 'only').map(([id]) => id);
   it('holds curses, traps and power-ups together, and uses every card before repeating one', () => {
     const repeats = all.filter((id) => !CARDS.get(id)!.file.onePerGame);
     const words = new Set(all.map((id) => CARDS.get(id)!.file.onePerGame).filter(Boolean));
