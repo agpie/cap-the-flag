@@ -188,7 +188,10 @@ function cardStep(game: Game, from: string, body: Extract<Message['body'], { typ
     held.state = 'done';
   } else if (step === 'sold' && runner && held.state === 'held' && game.flags.length >= RULES.flags && spent(held.id)) {
     held.state = 'done';
-    game.money.push({ kind: 'earn', at, label: `Traded in: ${CARDS.get(held.id)!.file.title}`, amount: RULES.tradeIn });
+    // The runner's phone picks the amount, and every phone checks it's a fair one.
+    const { least, most, step: by } = RULES.tradeIn, worth = Number(body.data);
+    const fair = worth >= least && worth <= most && worth % by === 0;
+    game.money.push({ kind: 'earn', at, label: `Traded in: ${CARDS.get(held.id)!.file.title}`, amount: fair ? worth : least });
   } else if (step === 'paid' && chaser && held.state === 'played') {
     // Partners notice the same thing, so each payment has a name and only counts once.
     const pays = CARDS.get(held.id)?.file.runner?.paysInside;

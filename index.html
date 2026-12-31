@@ -58,15 +58,15 @@
         <div id="edges" class="edges" aria-hidden="true"></div>
         <div id="map-cover" class="map-cover" hidden></div>
         <details id="practice-bar" class="practice" hidden>
-          <summary>Practice</summary>
-          <p>Tap the map to move.</p>
-          <select id="speed" aria-label="How to move"></select>
-          <button id="gift" type="button" hidden>+500 coins</button>
-          <select id="ask-kind" aria-label="Which challenge" hidden></select>
-          <select id="give" aria-label="Take a card" hidden></select>
+          <summary><i id="tool-top"></i>Practice</summary>
+          <p>Tap the map to move</p>
+          <label class="tool"><i id="tool-move"></i><select id="speed" aria-label="How to move"></select></label>
+          <label class="tool"><i id="tool-ask"></i><select id="ask-kind" aria-label="Which challenge" hidden></select></label>
+          <label class="tool"><i id="tool-give"></i><select id="give" aria-label="Take a card" hidden></select></label>
+          <button id="gift" type="button" hidden>+500<i class="coin"></i></button>
           <div id="walk-pad" class="walk-pad" hidden>
-            <button id="walk-north" type="button">North</button><button id="walk-east" type="button">East</button>
-            <button id="walk-south" type="button">South</button><button id="walk-west" type="button">West</button>
+            <button id="walk-north" type="button" aria-label="Walk north">N</button><button id="walk-west" type="button" aria-label="Walk west">W</button>
+            <button id="walk-east" type="button" aria-label="Walk east">E</button><button id="walk-south" type="button" aria-label="Walk south">S</button>
           </div>
         </details>
         <ul id="working" class="working"></ul>
@@ -190,6 +190,10 @@
     <section id="how-page" class="page" hidden>
       <header class="bar"><h2>How to play</h2><button type="button" data-close aria-label="Close"></button></header>
       <div id="how-body" class="body how"></div>
+    </section>
+    <section id="rules-page" class="page" hidden>
+      <header class="bar"><h2>Full rules</h2><button type="button" data-close aria-label="Close"></button></header>
+      <div id="rules-body" class="body rulebook"></div>
     </section>
     <section id="phone-page" class="page" hidden>
       <header class="bar"><h2>Phone check</h2><button type="button" data-close aria-label="Close"></button></header>

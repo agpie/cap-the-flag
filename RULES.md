@@ -191,7 +191,7 @@ The runner can buy a card at any time unless they are in debt or already hold th
 
 Chasers are told that a card was bought, but not which kind.
 
-After the third flag, any curse, trap or Flag swap still in the runner’s hand is greyed out. Each one can be traded in for 200 coins, which also frees its place in the hand.
+After the third flag, any curse, trap or Flag swap still in the runner’s hand is greyed out. Tapping one turns it into a random 200 to 400 coins, and frees its place in the hand.
 
 ### Curses
 

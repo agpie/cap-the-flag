@@ -25,6 +25,8 @@ import {
   clockEnd, clockStart, closeness, debtPenaltyMs, endOf, everyone, headStart, pairUp, phaseOf, purse, replay, scoreOf, steadyPosition, stepMeter,
   teamAdvice, type Closeness, type Ending, type Game, type Person, type Phase, type Setup,
 } from './game';
+import { dissolve } from './kit/dissolve';
+import { rulebook } from './kit/rulebook';
 import { bearingDeg, distanceM, pastLine, travel, type LatLng } from './geo';
 import { pictureOf, recap } from './recap';
 import { reinIn } from './rein';
@@ -1076,9 +1078,14 @@ const cardPanel = new CardPanel($('tiles'), $('hand'), $('cards-title'), {
     if (id) takeCard(id, RULES.cardPrice);
   },
   place: startPlacing,
-  sell(held) {
+  sell(held, tile) {
     if (!room || !game || !playing() || game.cards.find((c) => c.key === held.key)?.state !== 'held') return;
-    sendCard(held, 'sold');
+    const { least, most, step } = RULES.tradeIn;
+    const worth = least + step * Math.floor(Math.random() * ((most - least) / step + 1));
+    cardPanel.show(null);
+    dissolve(tile, `+${worth}`);
+    sounds.play(CHIMES.coins, [30, 40, 30, 40, 120]);
+    sendCard(held, 'sold', { data: worth });
   },
   use(held, chosen) {
     if (!room || !game || !playing() || game.cards.find((c) => c.key === held.key)?.state !== 'held' || clash(held.id, game.cards, Date.now())) return null;
@@ -1548,7 +1555,7 @@ function announceFlags(before: Game | null) {
         ...(game?.exits ?? []).map((e, i): Row => [`Exit ${'ABCD'[i]}`, myFix ? shortDistance(distanceM(e, myFix)) : 'On map', 'good']),
         ...($('game').classList.contains('no-clock') ? [] : [['Time left', timeText(clockEnd(game!) - Date.now()), 'some'] as Row]),
       ],
-      words: () => (amRunner() ? 'Get to either exit without being in debt, or hold out until time runs out. The chasers can see the exits too.' + (game && inHand(game.cards).some((c) => spent(c.id)) ? ` Your curses and traps are over: tap one to trade it in for ${RULES.tradeIn} coins.` : '') : 'Stop the runner reaching either exit. Both of them are on your map.'),
+      words: () => (amRunner() ? 'Get to either exit without being in debt, or hold out until time runs out. The chasers can see the exits too.' + (game && inHand(game.cards).some((c) => spent(c.id)) ? ` Your curses and traps are over: tap one to turn it into ${RULES.tradeIn.least} to ${RULES.tradeIn.most} coins.` : '') : 'Stop the runner reaching either exit. Both of them are on your map.'),
       live: () => playing() && !!game?.exits,
       button: 'Show me', press: showEveryone,
     });
@@ -2476,7 +2483,7 @@ function drawButtons() {
   put('pop-close', 'cross', 18); put('menu-close', 'cross', 24); put('grace', 'dove', 36);
   put('ask', 'deck', 38, 'Get a challenge', 'Tap again');
   put('caught', 'white', 34, "I've been caught", 'Tap again');
-  put('join-how', 'help', 34); put('share', 'share', 34); put('flags-close', 'cross', 18); put('cover-ring', 'lock', 60);
+  put('join-how', 'help', 34); put('share', 'share', 34); put('flags-close', 'cross', 18); put('cover-ring', 'lock', 60); put('tool-move', 'pin', 24); put('tool-ask', 'deck', 24); put('tool-give', 'card', 24); put('tool-top', 'runner', 22);
   const before = (el: Element, name: Icon, size: number) => el.prepend(icon(name, size));
   before($('switch'), 'swap', 28); before($('collect'), 'camera', 28);
   (['clock', 'pin', 'capture'] as const).forEach((name, i) => document.querySelectorAll('.options label > b')[i].append(icon(name, 30)));
@@ -2502,7 +2509,7 @@ $('pips').addEventListener('click', () => { const on = !flagsOpen; closePop(); o
 $('flags-close').addEventListener('click', () => { flagsOpen = false; render(); });
 
 /** Pages that cover the whole screen, opened from the menu. */
-const PAGES = ['coins-page', 'how-page', 'phone-page'];
+const PAGES = ['coins-page', 'how-page', 'rules-page', 'phone-page'];
 function closePages() { for (const id of PAGES) $(id).hidden = true; }
 function openPage(id: string) { closePages(); openMenu(false); $(id).hidden = false; $(id).scrollTo({ top: 0 }); render(); }
 for (const b of document.querySelectorAll('[data-close]')) b.addEventListener('click', closePages);
@@ -2511,6 +2518,15 @@ $('purse').addEventListener('click', () => openPage('coins-page'));
 $('health').addEventListener('click', () => openPage('phone-page'));
 $('unblock').addEventListener('click', () => location.reload());
 
+/** Opens the whole rulebook, which is only built the first time. */
+function fullRules() {
+  const b = Object.assign(document.createElement('button'), { type: 'button', id: 'all-rules', className: 'main wide', textContent: 'Read the full rules' });
+  b.addEventListener('click', () => {
+    if (!$('rules-body').childElementCount) $('rules-body').append(...rulebook());
+    openPage('rules-page');
+  });
+  return b;
+}
 function howToPlay() {
   const box = $('how-body');
   if (!box.childElementCount) {
@@ -2534,6 +2550,7 @@ function howToPlay() {
       row('chaser', 'capture', 'Fill the capture meter', `Both of you need to stay within ${RULES.captureDistanceM} m of the runner. Touching them works too.`),
       row('curse', 'deadzone', 'Watch for curses', "Circles on your map show what's stopping you."),
       Object.assign(document.createElement('p'), { className: 'safe', textContent: 'Walk, never run. Look up near roads and platforms.' }),
+      fullRules(),
     );
   }
   openPage('how-page');
