@@ -20,9 +20,9 @@ export const RULES = {
   /** The meter empties at this fraction of the speed it fills. */
   captureDrainRate: 0.25,
   startingCoins: 1000,
-  /** With two pairs of chasers, or on the bigger map. */
+  /** On the bigger map. */
   moreStartingCoins: 1500,
-  fares: { deepPerMin: 110, subsurfacePerMin: 70, otherRailPerMin: 70, busPerStop: 45, /** What a bus stop costs when a card makes everything cost the most. */ topPerStop: 100 },
+  fares: { deepPerMin: 120, subsurfacePerMin: 80, otherRailPerMin: 80, busPerStop: 50, /** What a bus stop costs when a card makes everything cost the most. */ topPerStop: 120 },
   debtPenaltyMsPerCoin: 10_000,
   challenge: { penaltyMs: 5 * MIN },
   /** Every card costs the same, and they are all in one deck. */
@@ -41,10 +41,10 @@ export function balance(pairs: number, mode: Mode) {
   const two = pairs > 1, more = two || mode === 'wide';
   return {
     headStartMs: more ? RULES.longHeadStartMs : RULES.headStartMs,
-    startingCoins: more ? RULES.moreStartingCoins : RULES.startingCoins,
+    startingCoins: mode === 'wide' ? RULES.moreStartingCoins : RULES.startingCoins,
     /** Random cards the runner begins with. */
     freeCards: two ? 1 : 0,
-    /** Two pairs have to touch the runner. There is no capture meter. */
+    /** Two pairs each get a compass that points at the runner instead of a dot, and have to touch them. There is no capture meter. */
     touchOnly: two,
   };
 }

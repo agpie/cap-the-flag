@@ -79,8 +79,8 @@ export class Stops {
       el.append(mark);
     }
     if (cost !== null && dot !== 'from') {
-      const price = Object.assign(document.createElement('span'), { textContent: String(cost) });
-      price.append(Object.assign(document.createElement('i'), { className: 'coin' }), Object.assign(document.createElement('span'), { className: 'unseen', textContent: ' coins' }));
+      const price = Object.assign(document.createElement('span'), { textContent: cost ? String(cost) : 'Free' });
+      if (cost) price.append(Object.assign(document.createElement('i'), { className: 'coin' }), Object.assign(document.createElement('span'), { className: 'unseen', textContent: ' coins' }));
       el.append(price);
     }
     return el;

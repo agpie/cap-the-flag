@@ -8,6 +8,7 @@ export const ICONS = {
   capture: '<path d="M4 13V4h9M27 4h9v9M36 27v9h-9M13 36H4v-9"/><rect x="13" y="13" width="14" height="14" rx="2" fill="currentColor"/>',
   white: '<path d="M9 37V4"/><path d="M9 6c8-5 13 5 24 0v17c-11 5-16-5-24 0z" fill="currentColor"/>',
   deck: '<path d="M12 8l14-4 7 24-6 2" /><rect x="7" y="9" width="18" height="26" rx="3" fill="#fff"/><path d="M13 18.500a3.300 3.300 0 116 1.800c-1.500 1-2.500 1.500-2.500 3.200" stroke-width="3"/><circle cx="16.500" cy="28.500" r="1" fill="currentColor"/>',
+  chat: '<path d="M5 7h30v21H18l-9 7v-7H5z"/><path d="M12 15h16M12 21h10"/>',
   menu: '<path d="M6 11h28M6 20h28M6 29h28" stroke-width="4"/>',
   plus: '<path d="M20 7v26M7 20h26" stroke-width="5"/>',
   card: '<rect x="8" y="4" width="24" height="32" rx="3"/><path d="M9.500 6h21v7h-21z" fill="currentColor"/>',

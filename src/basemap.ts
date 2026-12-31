@@ -79,3 +79,29 @@ async function draw(map: L.Map, nameless: boolean, fallback: () => void): Promis
     giveUp(e);
   }
 }
+
+/** A little picture of the map around a spot, as a JPEG in base64. Null if our own map isn't up. */
+export function snapMap(map: L.Map, at: { lat: number; lng: number }, w: number, h: number, mark: (ctx: CanvasRenderingContext2D) => void): Promise<string | null> {
+  const inner = shown.get(map)?.inner;
+  if (!inner?.isStyleLoaded()) return Promise.resolve(null);
+  return new Promise((done) => {
+    const timer = setTimeout(() => done(null), 1_500);
+    // The picture can only be read while it is being drawn.
+    inner.once('render', () => {
+      clearTimeout(timer);
+      try {
+        const from = inner.getCanvas();
+        const scale = from.width / from.clientWidth;
+        const { x, y } = inner.project([at.lng, at.lat]);
+        const to = Object.assign(document.createElement('canvas'), { width: w, height: h });
+        const ctx = to.getContext('2d')!;
+        ctx.fillStyle = '#e9ebe6';
+        ctx.fillRect(0, 0, w, h);
+        ctx.drawImage(from, (x - w / 2) * scale, (y - h / 2) * scale, w * scale, h * scale, 0, 0, w, h);
+        mark(ctx);
+        done(to.toDataURL('image/jpeg', 0.6).split(',')[1] ?? null);
+      } catch { done(null); }
+    });
+    inner.triggerRepaint();
+  });
+}

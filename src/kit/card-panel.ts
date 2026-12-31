@@ -3,7 +3,7 @@ import { drawing, icon, ICONS } from '../icons';
 import { moves } from './board';
 import { RULES } from '../settings';
 import type { CardFile, Table } from './card';
-import { CARDS, clash, deckName, handSize, inHand, safely, spent, trapsSet, type Held } from './card-engine';
+import { CARDS, clash, deckName, effectOf, handSize, inHand, safely, spent, trapsSet, type Held } from './card-engine';
 
 export interface Hand {
   cards: Held[];
@@ -155,7 +155,7 @@ export class CardPanel {
   /** A card that has just arrived. All there is to do is put it in your hand. */
   private newCard(file: CardFile<unknown>, c: Held) {
     const box = make('div', '', `card ${c.deck} big`);
-    box.append(drawing(file.icon ?? ICONS.card, 96), make('strong', file.title), make('p', file.effect));
+    box.append(drawing(file.icon ?? ICONS.card, 96), make('strong', file.title), make('p', effectOf(file)));
     if (file.trap) box.append(make('p', trapKind(file.trap), 'small'));
     const ok = make('button', '', 'main wide accept') as HTMLButtonElement;
     ok.type = 'button';
@@ -179,7 +179,7 @@ export class CardPanel {
     const big = choices.length > 0;
     const box = make('div', '', `card ${c.deck}${big ? ' big' : ''}`);
     if (big) box.append(drawing(file.icon ?? ICONS.card, 64));
-    box.append(make('strong', file.title), make('p', file.effect));
+    box.append(make('strong', file.title), make('p', effectOf(file)));
     if (file.trap) box.append(make('p', trapKind(file.trap), 'small'));
     const row = make('div', '', 'card-row');
     const shut = make('button', 'Cancel') as HTMLButtonElement;

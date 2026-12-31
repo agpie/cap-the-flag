@@ -1,6 +1,6 @@
 # Cap the Flag
 
-A real-life chase game for 3 to 5 people, played across central London on foot and by public transport. One side runs, the other side hunts them on a live map. The full rules are in [RULES.md](RULES.md).
+A real-life chase game for 3 to 6 people, played across central London on foot and by public transport. One side runs, the other side hunts them. The full rules are in [RULES.md](RULES.md).
 
 It is a web app with no server of its own. Phones talk to each other through public [Nostr](https://nostr.com) relays, and everything they send is encrypted with the party code.
 
@@ -11,8 +11,8 @@ It is a web app with no server of its own. Phones talk to each other through pub
 - [x] **3. Flags:** secret flags, photos, exits, scoring
 - [x] **4. Money:** coins, fares, fare map, debt
 - [x] **5. Challenges:** fourteen kinds, plus six handicaps that pay coins
-- [x] **6. Cards:** nine curses, nine traps and nine power-ups, in one deck
-- [x] **7. Five players:** two pairs of chasers, touch only, and a choice of Zone 1 or Zones 1 and 2
+- [x] **6. Cards:** thirteen curses, ten traps and nine power-ups, in one deck
+- [x] **7. Five players:** two pairs of chasers with compasses, private messages, touch only, and a choice of Zone 1 or Zones 1 and 2
 
 ## Playing
 
@@ -27,7 +27,7 @@ It is a web app with no server of its own. Phones talk to each other through pub
 9. The runner can buy random cards for 400 coins each, all from one deck. Curses hit the chasers straight away, traps wait for them wherever the runner places them on the map, and power-ups help the runner. Chasers are only told that a card was bought.
 10. In a full game, leaving the dashed line around Zone 1 loses all the runner's coins.
 11. The third flag shows everyone the exits. The runner escapes by reaching one, and scores 2 hours plus the time left.
-12. Chasers fill the capture meter by keeping everyone in their pair within the capture distance. With two pairs there is no meter, and they have to touch the runner. If they touch the runner, the runner taps the white flag twice.
+12. Chasers fill the capture meter by keeping everyone in their pair within the capture distance. With two pairs there is no meter and no dot: each pair has a compass that points at the runner, compares it with the other pair's in **Messages**, and has to touch the runner. If they touch the runner, the runner taps the white flag twice.
 
 Test flags and exits are placed at random, so one can land somewhere you can't go. Never enter private land or cross a road unsafely to reach it.
 
@@ -43,9 +43,11 @@ npm run dev          # open the address it prints
 npm test             # logic and relay tests
 npm run test:phones  # plays whole games with simulated phones (needs Chrome)
 npm run test:cards   # plays every card the same way
+npm run test:five    # one runner and two pairs
+npm run test:bots    # two phones and three bots, with messages and the cards for two pairs
 ```
 
-To try a game without going outside, turn on **Practice mode** in the debug menu on the join screen. It gives each device fake GPS in central London, and you tap the map to move. Invite links from practice mode turn it on for others too. While developing, `?fast` shortens a game to under a minute, and `?sky=day` or `?sky=night` fixes the light. Otherwise the map goes dark at sunset by itself.
+To try a game without going outside, turn on **Practice mode** in the debug menu on the join screen. It gives each device fake GPS in central London, and you tap the map to move. Invite links from practice mode turn it on for others too. **Add a bot** in the lobby fills the other places: bots stay beside their partner, a pair of bots goes after the runner, sends its compass and walks into traps. While developing, `?fast` shortens a game to under a minute, and `?sky=day` or `?sky=night` fixes the light. Otherwise the map goes dark at sunset by itself.
 
 Each challenge is one file in `src/challenges`. Delete a file to remove a challenge, or add one to create it: [the guide](src/challenges/README.md) shows how. Cards work the same way, in `src/cards`, with [their own guide](src/cards/README.md). Every other number that affects the game is in `src/settings.ts`. **Spoilers:** `src/places.ts` lists where flags and exits can appear.
 

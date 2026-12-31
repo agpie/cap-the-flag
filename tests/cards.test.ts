@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { purse, replay, type Setup } from '../src/game';
 import { bearingDeg, distanceM, travel, type LatLng } from '../src/geo';
 import type { Active, Dot, Table, World } from '../src/kit/card';
-import { CARDS, clash, cursedLeft, drawCard, handSize, inHand, seeded, working, wordsOf, type Held } from '../src/kit/card-engine';
+import { CARDS, clash, cursedLeft, drawCard, handSize, inHand, isFor, seeded, travelOf, working, wordsOf, type Held } from '../src/kit/card-engine';
 import { start } from '../src/kit/challenge-engine';
 import { TrapWatch } from '../src/kit/trap-watch';
 import { TravelMode, type Journey } from '../src/kit/travel-mode';
@@ -20,9 +20,9 @@ const away: World = { ...london, landmarks: [], stations: [], streets: [], lines
 const flags = PLACES.filter((p) => distanceM(p, here) > 1500).slice(0, 3).map((place, index) => ({ place, index }));
 const dot = (p: LatLng, at = 0): Dot => ({ lat: p.lat, lng: p.lng, acc: 9, at });
 const table = (world: World, chosen: string[] = []): Table => ({ world, runner: world.at, runnerHeading: 90, flags, chosen,
-  chaserTeams: [travel(here, 90, 900)], hand: [{ key: 'k1', id: 'blur', title: 'Blur' }], draw: () => 'blur' });
+  chaserTeams: [travel(here, 90, 900)], hand: [{ key: 'k1', id: 'blur', title: 'Blur' }], pairs: ['Ash and Bea', 'Cy and Dot'], team: 0, draw: () => 'blur' });
 const active = (over: Partial<Active<any>> = {}): Active<any> => ({
-  data: null, now: 1000, playedAt: 0, elapsed: 1000, me: here, world: london, runnerAt: () => dot(here), rides: [], team: 0, notes: {}, random: seeded('card'), ...over,
+  data: null, now: 1000, playedAt: 0, elapsed: 1000, me: here, world: london, runnerAt: () => dot(here), rides: [], team: 0, together: false, left: 0, notes: {}, random: seeded('card'), ...over,
 });
 const set = (id: string, world = london) => {
   const { deck, file } = CARDS.get(id)!;
@@ -76,7 +76,7 @@ describe('the deck', () => {
     const repeats = all.filter((id) => !CARDS.get(id)!.file.onePerGame);
     const words = new Set(all.map((id) => CARDS.get(id)!.file.onePerGame).filter(Boolean));
     const held: Held[] = [];
-    for (let i = 0; i < repeats.length * 2 + words.size; i++) held.push({ id: drawCard(held, true, Math.random)! } as Held);
+    for (let i = 0; i < repeats.length * 2 + words.size; i++) held.push({ id: drawCard(held, true, Math.random, false, false, true)! } as Held);
     for (const id of repeats) expect(held.filter((h) => h.id === id)).toHaveLength(2);
     for (const word of words) expect(held.filter((h) => CARDS.get(h.id)!.file.onePerGame === word), `${word} comes up once`).toHaveLength(1);
   });
@@ -138,13 +138,41 @@ describe('cards in a game', () => {
     expect(working(play(...base, step(A, 'k', 'rail-replacement', 'freed', 4000)).cards, 60 * MIN)).toHaveLength(1);
     expect(working(play(...base, step(A, 'k', 'rail-replacement', 'freed', 4000), step(B, 'k', 'rail-replacement', 'freed', 5000)).cards, 6000)).toHaveLength(0);
   });
-  it.skipIf(!CARDS.has('free-ride'))('free ride covers the next train trip, even if one is cancelled', () => {
+  it.skipIf(!CARDS.has('free-ride'))('free ride pays for buses until its 800 coins run out, and never for trains', () => {
     const ride = [step(R, 'k', 'free-ride', 'bought', 1000), step(R, 'k', 'free-ride', 'played', 5000)];
-    expect(purse(play(...ride, trip('early', 4000, 300))).coins).toBe(700);
-    expect(working(play(...ride).cards, 60 * MIN)).toHaveLength(1);
-    expect(purse(play(...ride, trip('t1', 6000, 900), trip('t2', 7000, 200))).coins).toBe(600);
-    expect(purse(play(...ride, trip('t1', 6000, 500, true), trip('t2', 7000, 200))).coins).toBe(1000);
-    expect(working(play(...ride, trip('t1', 6000, 500)).cards, 8000)).toHaveLength(0);
+    const bus = (id: string, sec: number, cost: number, undone = false) => { const [m] = [trip(id, sec, cost, undone)]; (m.body as { mode: string }).mode = 'bus'; return m; };
+    expect(purse(play(...ride, bus('early', 4000, 300))).coins, 'before it was played').toBe(700);
+    expect(purse(play(...ride, trip('t1', 6000, 300))).coins, 'a train').toBe(700);
+    const some = play(...ride, bus('b1', 6000, 500), bus('b2', 7000, 200));
+    expect(purse(some).coins).toBe(1000);
+    expect(some.cards[0]).toMatchObject({ state: 'played', left: 100 });
+    const used = play(...ride, bus('b1', 6000, 500), bus('b2', 7000, 400));
+    expect(purse(used).coins, 'the last 100 is on them').toBe(900);
+    expect(used.cards[0]).toMatchObject({ state: 'done', left: 0 });
+    expect(purse(play(...ride, bus('b1', 6000, 700, true), bus('b2', 7000, 400))).coins, 'a trip taken back gives its share back').toBe(1000);
+  });
+  it('cards for two pairs only come up with two pairs, and some hit just one of them', () => {
+    const paired = [...CARDS].filter(([, c]) => c.file.needsPairs).map(([id]) => id);
+    const deckOf = (pairs: boolean) => { const seen = new Set<string>(); for (let i = 0; i < 1500; i++) seen.add(drawCard([], true, Math.random, false, false, pairs)!); return seen; };
+    const [one, two] = [deckOf(false), deckOf(true)];
+    for (const id of paired) expect([one.has(id), two.has(id)], id).toEqual([false, true]);
+    for (const id of paired) {
+      const { file } = CARDS.get(id)!;
+      if (!file.chasers?.only) continue;
+      const hit = [0, 1].filter((team) => isFor(file, active({ data: set(id), team })));
+      expect(hit, id).toHaveLength(1);
+      expect(file.chasers.others, `${id} must tell the other pair something`).toBeTruthy();
+    }
+  });
+  it.skipIf(!CARDS.has('grounded'))('grounded lets a pair travel only while the other one is with them', () => {
+    const { file } = CARDS.get('grounded')!;
+    expect(travelOf(file, active({ data: { pair: 0 } })).trains?.no).toBe(true);
+    expect(travelOf(file, active({ data: { pair: 0 }, together: true }))).toEqual({});
+  });
+  it.skipIf(!CARDS.has('split-network'))('split network leaves one pair trains and the other buses', () => {
+    const { file } = CARDS.get('split-network')!;
+    expect(Object.keys(travelOf(file, active({ data: { pair: 1 }, team: 1 })))).toEqual(['buses']);
+    expect(Object.keys(travelOf(file, active({ data: { pair: 1 }, team: 0 })))).toEqual(['trains']);
   });
   it.skipIf(!CARDS.has('vampire'))('vampire pays once a minute, however many notice, up to its limit', () => {
     const base = [step(R, 'k', 'vampire', 'bought', 1000), step(R, 'k', 'vampire', 'set', 2000), step(A, 'k', 'vampire', 'sprung', 3000)];

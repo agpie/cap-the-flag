@@ -3,7 +3,7 @@
 
 ## The game in short
 
-One side runs and the other side chases, on foot and by public transport across central London. Chasers can see the runner on a live map. The runner can’t see the chasers.
+One side runs and the other side chases, on foot and by public transport across central London. One pair of chasers sees the runner on a live map. Two pairs each get a compass that points at the runner. The runner can’t see the chasers.
 
 **The runner wins** by surviving for 2 hours, or by collecting three secret flags and reaching an exit before then. Escaping early scores more.
 
@@ -39,12 +39,12 @@ These are starting values, and playtesting will change them. Numbers for individ
 | Capture distance | 25 m, or 50 m if GPS is unreliable |
 | Time to fill the capture meter | 15 seconds in total. There is no meter with two chasing pairs |
 | Capture meter drain | A quarter of the speed it fills |
-| Starting coins | 1,000, or 1,500 with two chasing pairs or on the Zones 1 and 2 map |
+| Starting coins | 1,000 in Zone 1, or 1,500 on the Zones 1 and 2 map |
 | Starting cards | None, or one random card with two chasing pairs |
-| Deep Tube and Elizabeth line fare | 110 coins per timetabled minute |
-| Circle, District, Hammersmith & City and Metropolitan line fare | 70 coins per timetabled minute |
-| DLR and Overground fare | 70 coins per timetabled minute |
-| Bus fare | 45 coins per stop |
+| Deep Tube and Elizabeth line fare | 120 coins per timetabled minute |
+| Circle, District, Hammersmith & City and Metropolitan line fare | 80 coins per timetabled minute |
+| DLR and Overground fare | 80 coins per timetabled minute |
+| Bus fare | 50 coins per stop |
 | Debt penalty | 10 seconds off the score per coin overspent |
 | Challenge reward | 250 to 1,000 coins |
 | Penalty for failing or vetoing a challenge | 5 minutes with no transport and no new challenge |
@@ -62,6 +62,8 @@ These are starting values, and playtesting will change them. Numbers for individ
 | 4 | One pair | One pair |
 | 5 | 1 | Two pairs |
 | 6 | One pair | Two pairs |
+
+Up to six people can play this game. A different game for seven or more is still to come.
 
 Pairs stay together for the whole game. In these rules, “the runner” also means a pair of runners, who share coins, cards and flags.
 
@@ -116,9 +118,23 @@ The only way out of debt is to complete challenges until the balance is back to 
 
 ### Tracking
 
-Once the head start ends, the runner is always on the chasers’ map unless a card says otherwise. If signal drops, the map shows their last known position and how old it is. For a pair of runners, it shows whichever phone updated most recently.
+With one chasing pair, once the head start ends the runner is always on the chasers’ map unless a card says otherwise. If signal drops, the map shows their last known position and how old it is. For a pair of runners, it shows whichever phone updated most recently.
 
 Chasers travel without spending coins.
+
+### Compasses
+
+With two chasing pairs, nobody sees where the runner is. Once the head start ends, each chaser’s compass points at the runner from where they are standing, and draws the same line on their map. It doesn’t say how far away the runner is, but the runner is where two lines from different places cross.
+
+- A chaser within 30 m of the runner is told so, because the compass can’t point well that close.
+- If the runner’s signal drops, the compass points to their last known position and says how old it is.
+- The compass goes off whenever a card takes the map away.
+
+### Messages
+
+Two chasing pairs can message each other in the game. They can type, send which way their compass points, or tap the map to send a waypoint with a picture of it. Waypoints stay on everyone’s map for 20 minutes and compass lines for 4 minutes. The runner can’t read any of it.
+
+Use these messages rather than another app or a call, so that Radio silence works.
 
 ### Catching
 
@@ -184,7 +200,7 @@ Some draws offer coins in return for a handicap. The runner can accept, and is p
 | Short names | The next station you get off at must have 8 letters or fewer in its name. The others are crossed out on your map | 600 |
 | Dead phone | No map or prices for 15 minutes. You can still see your coins | 700 |
 | Triple penalty | Failing or vetoing costs three times as long for the rest of the game | 800 |
-| Price rise | Trains cost 110 coins a minute and buses 100 a stop for the rest of the game | 1,000 |
+| Price rise | Trains cost 120 coins a minute and buses 120 a stop for the rest of the game | 1,000 |
 
 ## Curses, traps and power-ups
 
@@ -196,7 +212,7 @@ After the third flag, any curse, trap or Flag swap still in the runner’s hand 
 
 ### Curses
 
-Curses affect every chaser. They can be played back to back or at the same time. They can’t be played during the head start or after the third flag.
+Curses affect every chaser unless they say otherwise. They can be played back to back or at the same time. They can’t be played during the head start or after the third flag.
 
 | Curse | Effect on the chasers |
 | --- | --- |
@@ -210,11 +226,22 @@ Curses affect every chaser. They can be played back to back or at the same time.
 | Local lines | Only train lines that go through the station nearest to them when it’s played, for 30 minutes. Buses are fine |
 | Dead zone | No map on trains or within 60 m of a station for 25 minutes |
 
-Blackout, Blur and Echo also hide the capture meter, but it still works. U-turn, Odd buses, Even buses and Local lines rely on trust. Only one of Odd buses and Even buses can come up in a game, and only once.
+Blackout, Blur and Echo also hide the capture meter, but it still works. U-turn, Odd buses, Even buses, Local lines, Radio silence, Grounded and Split network rely on trust. Only one of Odd buses, Even buses and Split network can come up in a game, and only once.
+
+With compasses, Blur makes them point up to 400 m to one side of the runner, and Echo makes them point to where the runner was 3 minutes ago.
+
+These only come up with two chasing pairs:
+
+| Curse | Effect on the chasers |
+| --- | --- |
+| Radio silence | The two pairs can’t contact each other in any way for 10 minutes. Messages in the game only reach your partner |
+| Cut off | The runner chooses a pair, and their compass stops working for 10 minutes |
+| Grounded | The runner chooses a pair. For 15 minutes they can only use transport as a group of four, with the other pair beside them |
+| Split network | The runner chooses a pair. For 30 minutes they can only use trains, and the other pair can only use buses |
 
 ### Traps
 
-The runner can place a trap from anywhere, by choosing a spot on the map inside Zone 1. It stays hidden until a chaser sets it off, then affects every chaser. Each trap has its own circle, and there are two types:
+The runner can place a trap from anywhere, by choosing a spot on the map inside Zone 1. It stays hidden until a chaser sets it off, then affects every chaser, except for Ricochet. Each trap has its own circle, and there are two types:
 
 - **Station traps** can be placed at any station. They go off when a chaser walks in or out of it, or waits right beside it for over a minute. Walking or riding past doesn’t count.
 - **Other traps** can be placed anywhere. They go off when a chaser comes inside the circle, on foot or on a bus. They start working 30 seconds after being placed.
@@ -238,6 +265,7 @@ Set traps are pins on the runner’s map. When one goes off, a pin shows both si
 | Slippery | Anywhere | 100 m | The capture meter fills at a quarter of its speed for 15 minutes |
 | Detonator | Anywhere | 150 m | The runner sets it off by hand. If a chaser is inside, they lose their map for 5 minutes and the runner sees them. If not, it’s wasted |
 | Vampire | Anywhere | 200 m | The runner earns 100 coins for every minute a chaser is inside, until it has paid 1,000 |
+| Ricochet | Anywhere | 150 m | Two chasing pairs only. The pair that didn’t set it off lose their map and compass for 8 minutes |
 | Tail | Stations | 100 m | The runner sees the chasers live for 10 minutes |
 | Rail replacement | Stations | 100 m | The chasers can’t take a train until they have ridden a bus for at least five stops |
 | Surface only | Stations | 100 m | The chasers can’t use trains for 20 minutes |
@@ -254,7 +282,7 @@ Power-ups can be played at any time, including during the final escape, when the
 | Spyglass | See the chasers live for 3 minutes |
 | Footprints | See the chasers’ route over the last 15 minutes. It stays on the map for 5 minutes |
 | Early warning | Get one alert if chasers come within 250 m in the next 20 minutes |
-| Free ride | The next train trip costs up to 700 coins less |
+| Free ride | Buses are free until the runner has used 800 coins’ worth of rides |
 | Flag swap | Replace one uncollected flag with a closer one. It leaves the deck after the third flag |
 | Double up | The next challenge pays double, and its penalty is doubled too |
 | Duplicate | Becomes a copy of another card in your hand |

@@ -180,7 +180,7 @@ describe('teams', () => {
   });
   it('changes the balance for two pairs, and for the bigger map', () => {
     expect(balance(1, 'full')).toEqual({ headStartMs: 10 * MIN, startingCoins: 1000, freeCards: 0, touchOnly: false });
-    expect(balance(2, 'full')).toEqual({ headStartMs: 15 * MIN, startingCoins: 1500, freeCards: 1, touchOnly: true });
+    expect(balance(2, 'full')).toEqual({ headStartMs: 15 * MIN, startingCoins: 1000, freeCards: 1, touchOnly: true });
     expect(balance(1, 'wide')).toEqual({ headStartMs: 15 * MIN, startingCoins: 1500, freeCards: 0, touchOnly: false });
   });
   it('with nothing for a capture distance, can only be ended by a touch', () => {

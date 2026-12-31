@@ -42,6 +42,25 @@ describe('a party over relays', () => {
     expect(b.alerts()).toEqual(['hi']);
   });
 
+  it('keeps chat between chasers, with bots able to join in', async () => {
+    const r = await relay();
+    const [a, b, runner] = [await phone([r.url]), await phone([r.url]), await phone([r.url])];
+    await connected(a, b, runner);
+    const bot = a.room.newPlayer();
+    const game = 'g'.repeat(64).replace(/g/g, 'a');
+    const words = { text: 'Meet at the pub', jpeg: 'A'.repeat(18_000) };
+    await a.room.send({ type: 'chat', game, ...a.room.sealFor([a.room.me, b.room.me, bot.id], words) });
+    await a.room.send({ type: 'chat', game, ...a.room.sealFor([b.room.me], { text: 'From the bot' }, bot.secret) }, bot.secret);
+    const chats = (p: { got: Message[] }) => p.got.flatMap((m) => (m.body.type === 'chat' ? [{ from: m.from, body: m.body }] : []));
+    await vi.waitFor(() => { for (const p of [a, b, runner]) expect(chats(p)).toHaveLength(2); });
+    const read = (p: typeof a) => chats(p).map((m) => p.room.openSealed(m.from, m.body)).filter((w) => w);
+    expect(read(a), 'you can read back your own').toEqual([words]);
+    expect(read(b)).toHaveLength(2);
+    expect(read(b)).toContainEqual({ text: 'From the bot' });
+    expect(read(runner), 'the runner reads nothing').toEqual([]);
+    expect(chats(b).map((m) => m.from)).toContain(bot.id);
+  });
+
   it('shows relays nothing readable and never asks them to store locations', async () => {
     const r = await relay();
     const a = await phone([r.url]);

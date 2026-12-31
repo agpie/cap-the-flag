@@ -49,7 +49,9 @@ export type Body =
   /** The runner left the map and lost their coins. */
   | { type: 'stray'; game: string; at: number }
   | { type: 'cancel'; game: string }
-  | { type: 'alert'; text: string };
+  | { type: 'alert'; text: string }
+  /** Between chasers. Sealed with its own key, which is locked for each chaser in `to`, so runners can't read it. */
+  | { type: 'chat'; game: string; to: string[]; keys: string[]; sealed: string };
 
 export interface Message { id: string; from: string; at: number; body: Body }
 
@@ -57,7 +59,7 @@ export interface Message { id: string; from: string; at: number; body: Body }
 const LIVE_KIND = 24_517;
 const STORED_KIND = 4_517;
 const STORED: readonly Body['type'][] = [
-  'join', 'leave', 'start', 'plan', 'flag', 'photo', 'exits', 'escaped', 'trip', 'earn', 'stray', 'challenge', 'card', 'caught', 'cancel', 'alert',
+  'join', 'leave', 'start', 'plan', 'flag', 'photo', 'exits', 'escaped', 'trip', 'earn', 'stray', 'challenge', 'card', 'caught', 'cancel', 'alert', 'chat',
 ];
 const isStored = (b: Body) => STORED.includes(b.type);
 
@@ -189,6 +191,10 @@ export function parseBody(v: unknown): Body | null {
       return isId(b.game) ? { type: 'cancel', game: b.game } : null;
     case 'alert':
       return str(b.text, 200) ? { type: 'alert', text: b.text } : null;
+    case 'chat':
+      return isId(b.game) && isIds(b.to) && Array.isArray(b.keys) && b.keys.length === b.to.length && b.keys.every((k) => str(k, 400)) && str(b.sealed, 32_000)
+        ? { type: 'chat', game: b.game, to: b.to, keys: b.keys as string[], sealed: b.sealed }
+        : null;
     default:
       return null;
   }
@@ -293,29 +299,58 @@ export class Room {
     this.on.onNetwork();
   }
 
-  async send(body: Body): Promise<void> {
+  /** Someone new for this phone to speak for, for a bot. */
+  newPlayer(): { id: string; secret: number[] } {
+    const secret = generateSecretKey();
+    return { id: getPublicKey(secret), secret: [...secret] };
+  }
+
+  /** With `as`, it comes from a bot instead of from this phone. */
+  async send(body: Body, as?: readonly number[]): Promise<void> {
+    const secret = as ? Uint8Array.from(as) : this.secret;
+    const from = as ? getPublicKey(secret) : this.me;
     const stored = isStored(body);
     const now = Math.floor(Date.now() / 1000);
     const tags = [['t', this.keys.topic]];
     if (stored) tags.push(['expiration', String(now + Math.floor(NETWORK.keepForMs / 1000))]);
     const event = finalizeEvent(
       { kind: stored ? STORED_KIND : LIVE_KIND, created_at: now, tags, content: await seal(this.keys.key, body) },
-      this.secret,
+      secret,
     );
     if (stored) {
       // Saved before sending, so a dropped signal or closed page cannot lose it.
       this.outbox.push(event);
       this.storage.set(`outbox:${this.code}`, this.outbox);
-      if (body.type === 'join') {
+      if (as) { /* Bots don't introduce themselves again. */ } else if (body.type === 'join') {
         this.myJoin = event;
         this.storage.set(`join:${this.code}`, event);
       } else if (body.type === 'leave') {
         this.myJoin = null;
         this.storage.set(`join:${this.code}`, null);
       }
-      this.accept({ id: event.id, from: this.me, at: now * 1000, body });
+      this.accept({ id: event.id, from, at: now * 1000, body });
+    } else if (as) {
+      this.on.onMessage({ id: event.id, from, at: now * 1000, body }, false);
     }
     this.transport.publish(event);
+  }
+
+  /** Seals something for several players. Only they can open it. */
+  sealFor(to: string[], value: unknown, as?: readonly number[]): { to: string[]; keys: string[]; sealed: string } {
+    const key = generateSecretKey();
+    const secret = as ? Uint8Array.from(as) : this.secret;
+    const words = [...key].map((n) => n.toString(16).padStart(2, '0')).join('');
+    return { to, keys: to.map((id) => nip44.encrypt(words, nip44.getConversationKey(secret, id))), sealed: nip44.encrypt(JSON.stringify(value), key) };
+  }
+  openSealed(from: string, { to, keys, sealed }: { to: string[]; keys: string[]; sealed: string }): unknown | null {
+    const mine = keys[to.indexOf(this.me)];
+    if (!mine) return null;
+    try {
+      const words = nip44.decrypt(mine, nip44.getConversationKey(this.secret, from));
+      return JSON.parse(nip44.decrypt(sealed, Uint8Array.from(words.match(/../g)!.map((h) => parseInt(h, 16)))));
+    } catch {
+      return null;
+    }
   }
 
   /** Locks something so only one other player can read it. */

@@ -10,6 +10,7 @@ export default card({
   needsStations: true,
   chasers: {
     told: `Your map doesn't work on trains or within ${NEAR_M} m of a station.`,
+    toldCompass: `Your map and compass don't work on trains or within ${NEAR_M} m of a station.`,
     // With no GPS, they are most likely underground.
     hides: ({ me, world }) => (!me || world.mode === 'train' || world.stations.some((s) => distanceM(s, me) <= NEAR_M) ? ['map'] : []),
   },

@@ -35,6 +35,8 @@ export default card({
 | `forever` | Keeps working for the rest of the game |
 | `lastsMs` | How long it works for. Leave it out if it happens at once, or lasts until something is done |
 | `needsStations` | Leaves the card out of games away from Zone 1. Not needed for traps |
+| `needsPairs` | Set this if it only makes sense with two pairs of chasers. It stays out of other games |
+| `effectCompass` | What it does in games with two pairs, who have a compass instead of a dot. Leave it out if `effect` still makes sense |
 | `needsFlags` | For power-ups that do nothing once the runner has every flag. It leaves the deck then |
 | `trap` | Traps only, and always needed. For example, `{ at: 'anywhere', radiusM: 50 }`. Use `at: 'station'` for one that can only be placed at stations. The radius can be 30 to 300 m. Add `manual: true` if the runner sets it off by hand |
 | `onePerGame` | Any word, such as `'buses'`. Of all the cards with the same word, only one comes up in a game, and it can't be copied |
@@ -48,13 +50,16 @@ What it does to the chasers goes in `chasers`:
 | Part | What it does |
 | --- | --- |
 | `told` | What they read while it works. Always needed for a curse |
-| `hides` | `'map'`, `'meter'` or both, or a function that returns them |
+| `toldCompass` | The same, for two pairs with a compass. Leave it out if `told` still makes sense |
+| `only` | A function that says whether it's for this chaser, such as `({ data, team }) => data.pair === team`. The rest are shown `others` once |
+| `silent` | Stops the two pairs sending each other messages |
+| `hides` | A list of `'map'`, `'meter'` and `'compass'`, or a function that returns one. Hiding the map hides the compass too |
 | `turnsMapOver` | Turns their map upside down |
 | `sees` | Changes the runner's dot. It gets the real one and returns a list of dots to show |
 | `replacesDot` | Set this if `sees` ignores the real dot |
 | `freshEveryMs` | Their map only shows where the runner was at the last of these, counted from when it was played |
 | `marks` | Places to mark on their map |
-| `travel` | Limits on `trains`, `buses` or `both`, shown at the bottom of their screen. For example, `{ trains: { big: 'No', small: 'trains', no: true } }`. Add `stations` or `routes` to say which can still be used, and the rest get a cross on the map |
+| `travel` | Limits on `trains`, `buses` or `both`, shown at the bottom of their screen. For example, `{ trains: { big: 'No', small: 'trains', no: true } }`. It can be a function too. Add `stations` or `routes` to say which can still be used, and the rest get a cross on the map |
 | `guide` | Somewhere to send them while their map is hidden, shown with an arrow |
 | `until` | Something each chaser must do to be free of it, with an optional button to say it's done |
 
@@ -69,7 +74,7 @@ What it does for the runner goes in `runner`:
 | `warnsWithinM` | Sounds one alert if a chaser comes this close |
 | `extraCards` | Room for this many more cards |
 | `coins` | Coins gained at once |
-| `trainDiscount` | Coins off the next train trip |
+| `busCredit` | Pays for bus rides until this many coins have been used |
 | `emptiesMeter` | Empties the capture meter |
 | `movesFlag` | Moves a flag to the place `setUp` chose |
 | `paysInside` | Pays while a chaser is inside a trap that has gone off |
