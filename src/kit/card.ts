@@ -117,6 +117,8 @@ export interface CardFile<Data> {
   needsStations?: boolean;
   /** Set this if it does nothing once the runner has every flag. Curses and traps never work then, so it's only for power-ups. */
   needsFlags?: boolean;
+  /** The same for Zombies power-ups about sweeps, which stop in the endgame. */
+  needsSweeps?: boolean;
   /**
    * Traps only: where it can be set, and how close a chaser must come. For a
    * station trap, the circle is how near the entrances a chaser who loses GPS is

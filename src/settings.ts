@@ -42,12 +42,16 @@ export const ZOMBIES = {
   /** How often every runner shows up on the chasers' maps. */
   sweepMs: 5 * MIN,
   /** Coins for the runner closest to a chaser at each sweep, and how much that grows each time the zone has closed in. */
-  bonus: { first: 200, more: 100 },
+  bonus: { first: 100, more: 30 },
   /** Each circle in turn. If nobody were ever caught, the last would start closing in this long after the chase begins. */
   radiiM: [2_500, 1_600, 1_000, 550, 250],
-  lastShrinkMs: 168 * MIN,
-  /** How fast the edge moves in, in metres a second. */
-  shrinkMps: 5,
+  lastShrinkMs: 167 * MIN,
+  /** Once this few runners are left, the rest come one after another. It's more with a lot of runners. */
+  rushAt: { usual: 3, many: 4, manyFrom: 7 },
+  /** How fast the edge moves in, in metres a second. A little faster than walking. */
+  shrinkMps: 2,
+  /** How far a circle's middle can be from the middle of the runners, as a share of its size. */
+  drift: 0.35,
   /** How early a circle is shown, and the least warning there can be when a catch speeds things up. */
   warnMs: 10 * MIN,
   leastWarnMs: 3 * MIN,
@@ -62,8 +66,10 @@ export const ZOMBIES = {
   rendezvous: { coins: 500 },
   race: { coins: 600 },
   potato: { coins: 400, forMs: 12 * MIN, passM: 100, /** You have to hold on to it this long first. */ holdMs: 30_000, /** How long before it can go back to whoever gave it to you. */ backMs: 2 * MIN },
-  /** Once the last circle starts closing in, the runner furthest from a spot after a few minutes is shown to the chasers. */
-  showdown: { afterMs: 5 * MIN, everyMs: 10 * MIN, forMs: 5 * MIN, revealMs: 2 * MIN },
+  /** Once the last circle starts closing in, there's a hunt for something nearby. Whoever finds it last is shown to the chasers. */
+  showdown: { afterMs: 5 * MIN, everyMs: 10 * MIN, forMs: 5 * MIN, revealMs: 2 * MIN, /** After saying you've found one when you haven't. */ wrongMs: 15_000 },
+  /** In the endgame, how often runners see where the chasers are. The same in practice games. */
+  endgamePingMs: 15_000,
   handSize: 2,
   mostPlayers: 14,
 } as const;

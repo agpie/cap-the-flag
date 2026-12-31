@@ -30,6 +30,8 @@ export interface BotView {
     sweep: number;
     /** How many times faster than usual this practice game is. */
     fast: number;
+    /** Whether chasers can tell where the nearest runner is from anywhere. */
+    endgame: boolean;
     /** Whether a place is inside the zone, and the next one once it's been shown. */
     inside(p: LatLng): boolean;
     /** Somewhere to walk to inside the zone. */
@@ -145,7 +147,7 @@ export class Bots {
       return to(event ?? bot.goal!, v.phase === 'head' ? 30 : 5 * z.fast);
     }
     if (v.phase !== 'run' || this.still) return;
-    const near = v.game!.runners.map((id) => this.all.find((b) => b.id === id)?.at ?? v.placeOf(id)).filter((p): p is LatLng => !!p && distanceM(p, at) < 250).sort((a, c) => distanceM(a, at) - distanceM(c, at))[0];
+    const near = v.game!.runners.map((id) => this.all.find((b) => b.id === id)?.at ?? v.placeOf(id)).filter((p): p is LatLng => !!p && (z.endgame || distanceM(p, at) < 250)).sort((a, c) => distanceM(a, at) - distanceM(c, at))[0];
     if (near) { bot.goal = null; return distanceM(near, at) > 4 ? to(near, 7 * z.fast) : undefined; }
     // Every sweep is a fresh start.
     if (!bot.goal || bot.sweep !== z.sweep || distanceM(bot.goal, at) < 20) {

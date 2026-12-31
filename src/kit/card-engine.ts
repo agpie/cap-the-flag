@@ -83,7 +83,7 @@ let zombies = false;
 export const setZombies = (on: boolean) => { zombies = on; };
 
 /** Whether a card is no use once the runner has every flag. It can only be traded in then. */
-export const spent = (id: string) => { const c = CARDS.get(id); return !!c && (c.deck !== 'power-up' || !!c.file.needsFlags); };
+export const spent = (id: string) => { const c = CARDS.get(id); return !!c && (c.deck !== 'power-up' || !!c.file.needsFlags || !!c.file.needsSweeps); };
 
 /** A card that does nothing in a game with no capture meter. */
 const onlyMeter = ({ meterSpeed, runner }: AnyCard) => meterSpeed !== undefined || !!runner?.seesMeter || !!runner?.emptiesMeter;
