@@ -40,6 +40,13 @@ await goTo(d, 51.5120, -0.1290);
 const cardBox = (title: string) => r.locator('#hand .card', { has: r.locator('strong', { hasText: new RegExp(`^${title}$`) }) }).first();
 const options = await r.locator('#give option').evaluateAll((o) => o.map((x) => ({ id: (x as HTMLOptionElement).value, name: x.textContent!.split(': ')[1] })));
 const has21 = options.length - 1;
+/** Puts a card that has just arrived into the hand, then opens it. */
+const keep = async (title: string) => {
+  await cardBox(title).waitFor();
+  await r.click('#hand .accept');
+  await r.waitForSelector('#hand', { state: 'hidden' });
+  await r.locator('#tiles .tile-card', { has: r.locator('span', { hasText: new RegExp(`^${title}$`) }) }).last().click();
+};
 /** Takes a card for free, and plays it. */
 const play = async (title: string, label?: string) => {
   const id = options.find((o) => o.name === title)?.id;
@@ -50,6 +57,7 @@ const play = async (title: string, label?: string) => {
   // The runner may have been dealt the same card already.
   await r.waitForTimeout(400);
   const before = await count();
+  await keep(title);
   const button = cardBox(title).locator('button.act');
   if (label) await button.filter({ hasText: label }).waitFor();
   await button.click();
@@ -94,12 +102,12 @@ if (await play('Odd buses')) {
   const even = options.find((o) => o.name === 'Even buses');
   if (even) {
     await r.selectOption('#give', even.id);
-    await cardBox('Even buses').waitFor();
+    await keep('Even buses');
     check((await cardBox('Even buses').innerText()).includes('once Odd buses ends') && !(await cardBox('Even buses').locator('button.act').count()), 'odd and even buses cannot be played together');
   }
 }
 if (await play('U-turn')) await has(d, 'working', 'further away from the runner');
-check(!(await pins(r)).includes('Cat'), 'the runner still cannot see the chasers');
+check(!/\bCat\b/.test(await pins(r)), 'the runner still cannot see the chasers');
 
 // ---------- Power-ups ----------
 if (await play('Spyglass')) {
@@ -126,6 +134,7 @@ const trapAt = async (title: string, lat: number, lng: number, question: string)
   const id = options.find((o) => o.name === title)?.id;
   if (!id) { console.log(`skip  ${title} has gone`); return false; }
   await r.selectOption('#give', id);
+  await keep(title);
   await cardBox(title).locator('button', { hasText: 'Place on the map' }).click();
   await r.waitForSelector('#placing:not([hidden])');
   await r.waitForTimeout(500);
@@ -148,6 +157,7 @@ const trapAt = async (title: string, lat: number, lng: number, question: string)
 };
 if (options.some((o) => o.name === 'Slippery')) {
   await r.selectOption('#give', options.find((o) => o.name === 'Slippery')!.id);
+  await keep('Slippery');
   await cardBox('Slippery').locator('button', { hasText: 'Place on the map' }).click();
   await look(51.60, -0.1240);
   await r.waitForTimeout(400);
@@ -278,9 +288,9 @@ if (await trapAt('Detonator', 51.5160, -0.1300, 'here?')) {
 if (options.some((o) => o.name === 'Duplicate')) {
   // Empty the hand of anything dealt, then hold one known card.
   await r.selectOption('#give', options.find((o) => o.name === 'Spyglass')!.id);
-  await cardBox('Spyglass').waitFor();
+  await keep('Spyglass');
   await r.selectOption('#give', options.find((o) => o.name === 'Duplicate')!.id);
-  await cardBox('Duplicate').waitFor();
+  await keep('Duplicate');
   await cardBox('Duplicate').locator('.picks button', { hasText: 'Spyglass' }).first().click();
   const b = cardBox('Duplicate').locator('button.act');
   await b.click(); await b.click();
@@ -289,7 +299,7 @@ if (options.some((o) => o.name === 'Duplicate')) {
 }
 if (await play('Spyglass') && options.some((o) => o.name === 'Swap')) {
   await r.selectOption('#give', options.find((o) => o.name === 'Swap')!.id);
-  await cardBox('Swap').waitFor();
+  await keep('Swap');
   const before = (await hand()).length;
   const b = cardBox('Swap').locator('button.act');
   await cardBox('Swap').locator('.picks button', { hasText: 'Spyglass' }).first().click();

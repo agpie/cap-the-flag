@@ -122,15 +122,21 @@ const edges = [...times.values()].map((t) => [hubs.indexOf(t.a), hubs.indexOf(t.
 // ---------- Buses ----------
 const near = (p: { lat: number; lng: number }, m: number) => [...stations.values()].some((s) => distanceM(s, p) <= m);
 const routeIds = new Map<string, string>();
+/** The letter on top of the stop. TfL sometimes gives a compass arrow instead, which isn't on the sign. */
+const letterOf = (p: any) => (/^[A-Z]{1,2}\d?$/.test(p.stopLetter ?? '') ? String(p.stopLetter) : '');
+const letters = new Map<string, string>();
 const lats = [...stations.values()].map((s) => s.lat), lngs = [...stations.values()].map((s) => s.lng);
 for (let lat = Math.min(...lats); lat <= Math.max(...lats) + 0.006; lat += 0.0115) {
   for (let lng = Math.min(...lngs); lng <= Math.max(...lngs) + 0.01; lng += 0.0185) {
     if (!near({ lat, lng }, 1_200)) continue;
     const r = await get(`/StopPoint/?lat=${round(lat)}&lon=${round(lng)}&stopTypes=NaptanPublicBusCoachTram&radius=950&modes=bus&returnLines=true`);
-    for (const s of r?.stopPoints ?? []) for (const l of s.lines ?? []) routeIds.set(l.id, l.name);
+    for (const s of r?.stopPoints ?? []) {
+      if (letterOf(s)) letters.set(s.naptanId ?? s.id, letterOf(s));
+      for (const l of s.lines ?? []) routeIds.set(l.id, l.name);
+    }
   }
 }
-const stops = new Map<string, { i: number; name: string; lat: number; lng: number }>();
+const stops = new Map<string, { i: number; name: string; lat: number; lng: number; letter: string }>();
 const buses: { route: string; stops: number[] }[] = [];
 for (const [id, route] of [...routeIds].sort((a, b) => a[1].localeCompare(b[1], undefined, { numeric: true }))) {
   for (const direction of ['outbound', 'inbound']) {
@@ -143,7 +149,8 @@ for (const [id, route] of [...routeIds].sort((a, b) => a[1].localeCompare(b[1], 
       buses.push({
         route,
         stops: list.map((p: any) => {
-          const known = stops.get(p.id) ?? { i: stops.size, name: p.name, lat: round(p.lat), lng: round(p.lon) };
+          const known = stops.get(p.id) ?? { i: stops.size, name: p.name, lat: round(p.lat), lng: round(p.lon), letter: '' };
+          known.letter ||= letterOf(p) || letters.get(p.id) || '';
           stops.set(p.id, known);
           return known.i;
         }),
@@ -157,13 +164,13 @@ const out = {
   lines,
   stations: hubs.map((h) => { const s = stations.get(h)!; return [s.name, round(s.lat), round(s.lng)]; }),
   edges,
-  stops: [...stops.values()].map((s) => [s.name, s.lat, s.lng]),
+  stops: [...stops.values()].map((s) => [s.name, s.lat, s.lng, s.letter]),
   buses,
 };
 if (hubs.length < 50 || edges.length < 60 || buses.length < 100) problems.push('FAR LESS DATA THAN EXPECTED');
 writeFileSync('public/transport.json', JSON.stringify(out));
 const by = (f: string) => [...times.values()].filter((t) => t.from === f).map((t) => `${stations.get(t.a)!.name}-${stations.get(t.b)!.name} (${t.line})`);
 writeFileSync('tools/transport-report.txt', [
-  `calls ${calls}`, `stations ${hubs.length}`, `edges ${edges.length}`, `bus stops ${stops.size}`, `bus route directions ${buses.length}`,
+  `calls ${calls}`, `stations ${hubs.length}`, `edges ${edges.length}`, `bus stops ${stops.size}`, `with a letter ${[...stops.values()].filter((s) => s.letter).length}`, `bus route directions ${buses.length}`,
   `by hand: ${by('by hand').join(', ')}`, `planner: ${by('planner').join(', ')}`, `estimate: ${by('estimate').join(', ')}`, `problems: ${problems.join('; ') || 'none'}`,
 ].join('\n') + '\n');

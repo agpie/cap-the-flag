@@ -138,7 +138,9 @@ const label = (
 export const MAP_STYLE = styleIn(DAY);
 export const NIGHT_STYLE = styleIn(NIGHT);
 
-/** The same maps with every name and station taken off, for the Blank map challenge. */
+/** What the Blank map challenge still shows. */
+const KEPT = ['street-names', 'station-dots', 'stations'];
+/** The same maps with only streets and stations named, for the Blank map challenge. */
 export const blank = (style: StyleSpecification): StyleSpecification => ({
-  ...style, layers: style.layers.filter((l) => l.type !== 'symbol' && l.type !== 'circle'),
+  ...style, layers: style.layers.filter((l) => (l.type !== 'symbol' && l.type !== 'circle') || KEPT.includes(l.id)),
 });

@@ -187,7 +187,7 @@ describe('winning and losing', () => {
     expect([go(490), go(510)]).toEqual(['won', 'lost']);
   });
   about('hold-your-ground', 'stay in for 10 minutes, with time to get back', (_, make) => {
-    const g = make(), edge = travel(here, 0, 240), out = travel(here, 0, 280);
+    const g = make(), edge = travel(here, 0, 490), out = travel(here, 0, 530);
     for (let t = 0; t <= 600_000; t += 1000) expect(g.tick(edge, t)).toBeNull();
     expect(g.tick(edge, 601_000)).toBe('won');
     const d = make();
@@ -258,8 +258,8 @@ describe('winning and losing', () => {
     expect(file.default.hides(g.run(here, 1_000))).toEqual(['map']);
     g.s.shownAt = 2_000;
     expect([file.default.hides(g.run(here, 5_000)), file.default.hides(g.run(here, 12_500))]).toEqual([[], ['map']]);
-    expect(g.tick(net.stations[0], 13_000)).toBeNull();
-    expect(g.tick(far, 14_000)).toBe('won');
+    expect(g.tick(far, 14_000), 'nothing happens until they say so').toBeNull();
+    expect([file.claim(g.run(far, 14_000)), file.claim(g.run(net.stations[0], 14_000)), file.claim(g.run(here, 14_000))]).toEqual(['won', 'lost', 'lost']);
   });
   about('all-aboard', 'counts from going underground', (_, make) => {
     const play = (downAt: number, upAt: number, trained: boolean) => {

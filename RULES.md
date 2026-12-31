@@ -29,6 +29,7 @@ These are starting values, and playtesting will change them. Numbers for individ
 
 | Setting | Value |
 | --- | --- |
+| Time to read the start screens | 15 seconds, before the head start |
 | Head start | 10 minutes |
 | Time limit | 2 hours, starting after the head start |
 | Flags | 3 |
@@ -75,7 +76,7 @@ Everyone can walk or use buses, the Tube, the DLR, the Overground and the Elizab
 2. Choose who runs and who chases.
 3. Choose a start: King’s Cross, Oxford Circus, Bank, Waterloo, Charing Cross, or the group’s current location inside the map.
 4. Check that everyone appears on the map, then switch on pocket mode.
-5. Start the game. The chasers stay at the start and can’t see the runner’s location until the head start ends.
+5. Start the game. Everyone gets 15 seconds to read their start screen, and then the head start begins. The chasers stay at the start and can’t see the runner’s location until it ends. Their start screen stays up until then.
 
 One run is one game. Play again from a fixed start or from wherever the last game ended.
 
@@ -154,20 +155,20 @@ When the runner asks for a challenge, the app starts one at random straight away
 
 | Challenge | How to pass | Coins |
 | --- | --- | --- |
-| Blank map | Place three famous landmarks on a map with no names in 10 minutes, with an average error under 500 m | 400 |
+| Blank map | Place three famous landmarks on a map that only names streets and stations, in 10 minutes, with an average error under 500 m | 400 |
 | Call your shot | Predict how long a walk of at least 400 m will take, then arrive within 10 seconds of your guess with no clock | 250 |
 | Next move | See how far away the nearest chaser is, then predict how far they’ll be in 5 minutes, within 100 m or 10%. Decide within 5 minutes | 400 |
-| No man’s land | Study an ordinary map for 10 seconds, then get at least 300 m from every station and 250 m from where you started in 15 minutes, with no map | 650 |
+| No man’s land | Study an ordinary map for 10 seconds, then get at least 300 m from every station and 250 m from where you started in 15 minutes, with no map. Say when you’re there. You get one try | 650 |
 | Warmer, colder | Get within 25 m of a hidden point 200 to 400 m away in 8 minutes, seeing only the distance | 350 |
 | Perfect loop | Walk a loop of about 500 m and finish within 40 m of your start, with no distance shown. Anything the GPS measures from 400 to 750 m counts | 500 |
 | Minefield | Cross 300 to 500 m in 15 minutes without stepping on a hidden mine, seeing only how many are nearby | 450 |
 | Midpoint | Stand within 200 m of the point equally far from three named places in 30 minutes, without seeing your location. It’s 750 m to 1.5 km away | 850 |
-| Hold your ground | Stay within 250 m of where you are for 10 minutes | 500 |
+| Hold your ground | Stay within 500 m of where you are for 10 minutes | 500 |
 | Locate the chasers | Guess where the chasers are on the map. One of three guesses must be within 500 m of a chaser. After a wrong guess you’re told how far off you were | 400 |
 | Dead reckoning | Go about 500 m in a set direction with no map, and stop within 50 m of the right spot in 15 minutes | 350 |
 | Lost | Get within 25 m of a landmark 400 to 800 m away in 20 minutes, with no map | 700 |
 | All aboard | Be on a moving train within 10 minutes | 500 |
-| Hideout | Vanish from the chasers’ map for 12 minutes. They see a circle 200 m in radius that you must stay inside. Only comes up when a chaser is within 1.5 km | 900 |
+| Hideout | Vanish from the chasers’ map for 12 minutes. They see a circle 200 m in radius that you must stay inside. If you last, you stay hidden for 30 more seconds to get away. Only comes up when a chaser is within 1.5 km | 900 |
 
 Locate the chasers, Next move and Hideout only come up once the head start is over.
 
@@ -179,7 +180,7 @@ Some draws offer coins in return for a handicap. The runner can accept, and is p
 | --- | --- | --- |
 | Follow the rat | No transport until you’ve gone 750 m in a random direction, or 25 minutes have passed | 500 |
 | Follow the pigeon | No trains until you’ve gone 2 km in a random direction, or 40 minutes have passed. Buses are fine | 850 |
-| Short names | The next station you get off at must have 8 letters or fewer in its name | 600 |
+| Short names | The next station you get off at must have 8 letters or fewer in its name. The others are crossed out on your map | 600 |
 | Dead phone | No map or prices for 15 minutes. You can still see your coins | 700 |
 | Triple penalty | Failing or vetoing costs three times as long for the rest of the game | 800 |
 | Price rise | Trains cost 80 coins a minute and buses 80 a stop for the rest of the game | 1,000 |

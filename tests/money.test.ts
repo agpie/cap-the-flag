@@ -74,6 +74,24 @@ function spot(fixes: Fix[], reloadAt = -1): Trip[] {
   return [...trips.values()];
 }
 
+describe('the journey behind a fare', () => {
+  it('adds up, joins up, and never lists a line twice in a row', () => {
+    const used = net.stations.flatMap((_, i) => (net.hasTrains(i) ? [i] : []));
+    for (const top of [false, true]) for (const a of used) for (const b of used) {
+      const f = net.faresFrom(a, top)[b];
+      if (!f || a === b) continue;
+      const legs = net.legs(a, b, top);
+      const name = `${net.stations[a].name} to ${net.stations[b].name}`;
+      expect(legs.reduce((n, l) => n + l.cost, 0), name).toBe(f.cost);
+      expect([legs[0].from, legs.at(-1)!.to].join(' to ')).toBe(name);
+      legs.slice(1).forEach((l, i) => { expect(l.from).toBe(legs[i].to); expect(l.line).not.toBe(legs[i].line); });
+      expect(net.legsOf(name, f.cost).length, name).toBeGreaterThan(0);
+    }
+    expect(net.legsOf('Bank to Nowhere', 100)).toEqual([]);
+    expect(net.legs(find('Bank'), find('Holborn')).map((l) => l.name)).toEqual(['Central']);
+  });
+});
+
 describe('spotting trips', () => {
   it('charges for a Tube trip when GPS vanishes and returns', () => {
     const trips = spot([...stand(at('Holborn'), 0, 60), ...stand(travel(at('Bank'), 40, 120), 9 * 60_000, 60)]);

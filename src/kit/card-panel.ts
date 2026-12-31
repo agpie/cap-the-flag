@@ -1,5 +1,6 @@
 /** The runner's cards. */
 import { drawing, icon, ICONS } from '../icons';
+import { moves } from './board';
 import { RULES } from '../settings';
 import type { CardFile, Table } from './card';
 import { CARDS, clash, deckName, handSize, inHand, safely, trapsSet, type Held } from './card-engine';
@@ -69,6 +70,9 @@ export class CardPanel {
   /** Set while the open card is one that has just arrived. */
   private fresh = '';
   constructor(private tiles: HTMLElement, private box: HTMLElement, private title: HTMLElement, private host: CardHost) {}
+
+  /** The open card has only just arrived. */
+  get arriving() { return !!this.fresh; }
 
   /** Opens a card, or closes whatever is open. */
   show(key: string | null, fresh = false) {
@@ -142,18 +146,37 @@ export class CardPanel {
     return h.noMap ? "You can place this once you can see the map again." : '';
   }
 
+  /** A card that has just arrived. All there is to do is put it in your hand. */
+  private newCard(file: CardFile<unknown>, c: Held) {
+    const box = make('div', '', `card ${c.deck} big`);
+    box.append(drawing(file.icon ?? ICONS.card, 96), make('strong', file.title), make('p', file.effect));
+    if (file.trap) box.append(make('p', trapKind(file.trap), 'small'));
+    const ok = make('button', '', 'main wide accept') as HTMLButtonElement;
+    ok.type = 'button';
+    ok.setAttribute('aria-label', 'Put it in your hand');
+    ok.append(icon('tick', 38));
+    ok.addEventListener('click', () => {
+      const pop = this.box.closest('.pop');
+      if (!moves() || !pop) return this.show(null);
+      pop.classList.add('stowing');
+      setTimeout(() => { pop.classList.remove('stowing'); if (this.open === c.key) this.show(null); }, 280);
+    });
+    box.append(ok);
+    return box;
+  }
+
   private cardBox(c: Held, h: Hand, set: Held[]) {
     const { file } = CARDS.get(c.id)!;
-    const isNew = this.fresh === c.key;
+    if (this.fresh === c.key) return this.newCard(file, c);
     const reason = this.blocked(c, h, set);
     const choices = reason ? [] : safely(c.id, [], () => file.choices?.(this.host.table([], c)) ?? []);
-    const big = isNew || choices.length > 0;
+    const big = choices.length > 0;
     const box = make('div', '', `card ${c.deck}${big ? ' big' : ''}`);
-    if (big) box.append(drawing(file.icon ?? ICONS.card, isNew && !choices.length ? 96 : 64));
+    if (big) box.append(drawing(file.icon ?? ICONS.card, 64));
     box.append(make('strong', file.title), make('p', file.effect));
     if (file.trap) box.append(make('p', trapKind(file.trap), 'small'));
     const row = make('div', '', 'card-row');
-    const shut = make('button', isNew ? 'Keep it' : 'Cancel', isNew ? 'main' : '') as HTMLButtonElement;
+    const shut = make('button', 'Cancel') as HTMLButtonElement;
     shut.type = 'button';
     shut.addEventListener('click', () => this.show(null));
     if (big) row.append(shut);
@@ -180,16 +203,16 @@ export class CardPanel {
     const note = make('p', '', 'small note');
     if (c.deck === 'trap') {
       const on = h.placing === c.key;
-      const b = make('button', on ? 'Cancel placing' : 'Place on the map', `act wide${on || isNew ? '' : ' main'}`) as HTMLButtonElement;
+      const b = make('button', on ? 'Cancel placing' : 'Place on the map', `act wide${on ? '' : ' main'}`) as HTMLButtonElement;
       b.type = 'button';
       b.addEventListener('click', () => { this.show(null); this.host.place(on ? null : c); });
       row.append(b);
       box.append(row);
       return box;
     }
-    row.append(twice(isNew ? 'Play now' : 'Play', 'Tap again to play it', () => {
+    row.append(twice('Play', 'Tap again to play it', () => {
       note.textContent = this.host.use(c, picks.map((p) => p.value)) ?? '';
-    }, `act wide${isNew ? '' : ' main'}`));
+    }, 'act wide main'));
     box.append(note, row);
     return box;
   }

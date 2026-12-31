@@ -1,6 +1,6 @@
 /** Stations and bus stops on the map: a sign from close up, a dot for what the runner can afford, and a cross on any that can't be used. */
 import L from 'leaflet';
-import { icon, type Icon } from './icons';
+import { drawing, icon, type Icon } from './icons';
 import type { LatLng } from './geo';
 
 /** From how close up each kind gets its sign. Further out, only the dots show. */
@@ -11,6 +11,8 @@ export interface Stop {
   kind: 'train' | 'bus';
   at: LatLng;
   name: string;
+  /** The letter on top of a bus stop. */
+  letter?: string;
   /** What it costs the runner to get there, or null if there's no telling. */
   cost: number | null;
   /** The coloured dot: affordable or not. */
@@ -59,14 +61,23 @@ export class Stops {
       el.append(b);
       if (shut) el.append(icon('cross', 30));
     }
-    if (dot) el.append(Object.assign(document.createElement('i'), { className: dot }));
+    if (dot === 'from') {
+      const star = drawing('<path d="M20 3l5.100 11.200 12.200 1.400-9.100 8.300 2.500 12.100L20 30l-10.700 6 2.500-12.100-9.100-8.300 12.200-1.400z"/>', 30);
+      star.classList.add('star');
+      el.append(star);
+    } else if (dot) el.append(Object.assign(document.createElement('i'), { className: dot }));
     return el;
   }
 
-  /** Just the name and the price. */
-  private label({ name, cost, dot }: Stop) {
+  /** Just the name, the price, and which stop it is. */
+  private label({ name, letter, cost, dot }: Stop) {
     const el = document.createElement('div');
     el.append(Object.assign(document.createElement('strong'), { textContent: name }));
+    if (letter) {
+      const mark = Object.assign(document.createElement('b'), { className: 'stop-letter' });
+      mark.append(Object.assign(document.createElement('span'), { className: 'unseen', textContent: 'Stop ' }), letter);
+      el.append(mark);
+    }
     if (cost !== null && dot !== 'from') {
       const price = Object.assign(document.createElement('span'), { textContent: String(cost) });
       price.append(Object.assign(document.createElement('i'), { className: 'coin' }), Object.assign(document.createElement('span'), { className: 'unseen', textContent: ' coins' }));

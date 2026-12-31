@@ -1,7 +1,7 @@
 /** Finds the card files, and works out what they are doing. There are no screens here. */
 import { RULES, TRAPS } from '../settings';
 import type { Place } from '../places';
-import { CHALLENGES } from './challenge-engine';
+import { CHALLENGES, type AnyChallenge } from './challenge-engine';
 import type { Active, CardFile, Deck } from './card';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -12,13 +12,25 @@ const files = import.meta.glob<{ default: AnyCard }>('../cards/*/*.ts', { eager:
 const FOLDERS: Record<string, Deck> = { curses: 'curse', traps: 'trap', 'power-ups': 'power-up', cursed: 'cursed' };
 /** What chasers see during a challenge works just like a card, so it is kept as one. */
 export const duringId = (challenge: string) => `during-${challenge}`;
+function eventOf({ title, icon, rules: effect, limitMs, chasers, hiddenAfterMs }: AnyChallenge): AnyCard {
+  if (!hiddenAfterMs || limitMs === undefined || !chasers) return { title, icon, effect, lastsMs: limitMs, forever: limitMs === undefined, chasers };
+  // One card all the way through, so the runner can't appear for a moment in between.
+  return {
+    title, icon, effect, lastsMs: limitMs + hiddenAfterMs,
+    chasers: {
+      ...chasers, replacesDot: true,
+      told: (card) => (card.elapsed >= limitMs ? 'The runner lasted the whole time, so they get a few more seconds to slip away.' : typeof chasers.told === 'string' ? chasers.told : chasers.told(card)),
+      sees: (real, card) => (card.elapsed >= limitMs ? [] : chasers.sees?.(real, card) ?? (real ? [real] : [])),
+    },
+    runner: { fromMs: limitMs, told: "The chasers can't see you. Get going!" },
+  };
+}
 export const CARDS: ReadonlyMap<string, { deck: Deck; file: AnyCard }> = new Map([
   ...Object.entries(files).flatMap(([path, { default: file }]) => {
     const [folder, name] = path.split('/').slice(-2);
     return FOLDERS[folder] ? [[name.replace(/\.ts$/, ''), { deck: FOLDERS[folder], file }] as const] : [];
   }),
-  ...[...CHALLENGES].flatMap(([id, c]) => (c.chasers
-    ? [[duringId(id), { deck: 'event' as Deck, file: { title: c.title, effect: c.rules, lastsMs: c.limitMs, forever: c.limitMs === undefined, chasers: c.chasers } }] as const] : [])),
+  ...[...CHALLENGES].flatMap(([id, c]) => (c.chasers ? [[duringId(id), { deck: 'event' as Deck, file: eventOf(c) }] as const] : [])),
 ]);
 /** The three kinds of card. They are all in one deck and cost the same. */
 const KINDS: Partial<Record<Deck, string>> = { curse: 'Curse', trap: 'Trap', 'power-up': 'Power-up' };

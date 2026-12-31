@@ -12,6 +12,8 @@ export interface AtWork {
   totalMs?: number;
   /** Shown under the circle when there's no time to count. */
   until: string;
+  /** Shown under the circle instead of the time. */
+  caption?: string;
   words: string;
   button?: string;
   press?: () => void;
@@ -45,7 +47,7 @@ export class Effects {
       had.row = row;
       had.set(row.leftMs !== null && row.totalMs ? row.leftMs / row.totalMs : 1);
       const [left, words] = had.li.querySelectorAll('span');
-      const texts = [row.leftMs === null ? row.until : shortTime(row.leftMs), `${row.title}. ${row.words}`];
+      const texts = [row.caption ? row.caption : row.leftMs === null ? row.until : shortTime(row.leftMs), `${row.title}. ${row.words}`];
       [left, words].forEach((e, n) => { if (e.textContent !== texts[n]) e.textContent = texts[n]; });
       if (this.el.children[i] !== had.li) this.el.insertBefore(had.li, this.el.children[i] ?? null);
     });

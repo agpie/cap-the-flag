@@ -88,7 +88,7 @@ export interface Screen {
   duration(options: { ask: string; label: string; submit: (ms: number) => Result }): void;
   /** A compass where the map would be. Use it with `hides: ['map']`. */
   compass(): void;
-  /** Covers the main map with a separate one, and lets the player pick a spot. `blank` takes the names off. Spots already picked are numbered. */
+  /** Covers the main map with a separate one, and lets the player pick a spot. `blank` only names streets and stations. Spots already picked are numbered. */
   pickOnMap(options: { blank?: boolean; label: string; marked: (LatLng & { words?: string })[]; pick: (spot: LatLng) => Result }): void;
 }
 
@@ -135,6 +135,8 @@ export interface ChallengeFile<State> {
    * `card.data` is the challenge's state as it began.
    */
   chasers?: CardFile<State>['chasers'];
+  /** After winning, the runner stays off the chasers' map for this long. Needs `chasers` and `limitMs`, and to be won at the time limit. */
+  hiddenAfterMs?: number;
   /** How it went, with any answers. Return '' for nothing special. */
   story?: (run: Run<State>, won: boolean) => string;
 }
@@ -153,6 +155,8 @@ export const turnBetween = (a: number, b: number) => Math.abs(((a - b + 540) % 3
 /** A direction in words, such as "north-east". */
 export const compassPoint = (degrees: number) =>
   ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'][Math.round(degrees / 45) % 8];
+/** The same, as letters, such as "NE". */
+export const compassShort = (degrees: number) => ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][Math.round(degrees / 45) % 8];
 export const capital = (s: string) => s[0].toUpperCase() + s.slice(1);
 export const pickOne = <T>(items: readonly T[], random: () => number) => items[Math.floor(random() * items.length)];
 export function shuffled<T>(items: readonly T[], random: () => number): T[] {

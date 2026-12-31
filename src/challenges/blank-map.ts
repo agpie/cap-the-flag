@@ -2,10 +2,10 @@ import { average, challenge, distanceM, MINUTE, shuffled, type LatLng, type Plac
 
 const LANDMARKS = 3;
 const AVERAGE_M = 500;
-/** Only ones most people could picture on a map. */
+/** Only ones most people could picture on a map, and none with a station of the same name, which the map would give away. */
 const FAMOUS = [
-  'Trafalgar Square', 'Piccadilly Circus', 'Leicester Square', 'Tower Bridge', 'Marble Arch', 'Royal Albert Hall', 'Parliament Square',
-  "St Paul's Cathedral steps", 'BT Tower', 'Covent Garden Piazza', 'London Eye', "Shakespeare's Globe", 'Borough Market', 'The Shard',
+  'Trafalgar Square', 'Tower Bridge', 'Royal Albert Hall', 'Parliament Square',
+  'BT Tower', 'London Eye', "Shakespeare's Globe", 'Borough Market', 'The Shard',
   'Natural History Museum entrance', 'Harrods', 'The Gherkin', 'Victoria Memorial, Buckingham Palace', 'Madame Tussauds',
 ];
 
@@ -21,7 +21,7 @@ export function place({ state }: Run<State>, guess: LatLng) {
 export default challenge<State>({
   title: 'Blank map',
   icon: '<path d="M4 9l10-4 12 4 10-4v26l-10 4-12-4-10 4zM14 5v26M26 9v26"/>',
-  rules: `Place ${LANDMARKS} landmarks on a map with no names. Your average miss must be under ${AVERAGE_M} m.`,
+  rules: `Place ${LANDMARKS} landmarks on a map that only names streets and stations. Your average miss must be under ${AVERAGE_M} m.`,
   reward: 400,
   limitMs: 10 * MINUTE,
   needsMap: true,

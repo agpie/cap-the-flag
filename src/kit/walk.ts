@@ -37,12 +37,17 @@ export const progressAlong = (from: LatLng, bearing: number, at: LatLng) =>
 
 /**
  * A random direction, out of eight, with streets most of the way and the end inside the map.
- * That avoids sending people across the river or out of Zone 1.
+ * That avoids sending people across the river or out of Zone 1. There is also a street just past
+ * the end, so that anyone told to go this far can really get there.
  */
 export function openDirection(world: { streets: readonly LatLng[]; inside: (p: LatLng) => boolean; random: () => number }, from: LatLng, metres: number): number {
   const ways = Array.from({ length: 8 }, (_, i) => i * 45);
   const slack = Math.max(110, metres * 0.12);
-  const open = ways.filter((way) => world.inside(travel(from, way, metres))
+  const past = (way: number) => {
+    const end = travel(from, way, metres);
+    return world.streets.some((s) => distanceM(s, end) < slack * 2 && progressAlong(from, way, s) >= metres && world.inside(s));
+  };
+  const open = ways.filter((way) => world.inside(travel(from, way, metres)) && past(way)
     && [0.3, 0.6, 1].every((share) => { const p = travel(from, way, metres * share); return world.streets.some((s) => distanceM(s, p) < slack); }));
   const pool = open.length ? open : ways.filter((way) => world.inside(travel(from, way, metres)));
   const from8 = pool.length ? pool : ways;

@@ -14,6 +14,8 @@ export interface Setup {
   start: Place;
   /** When the head start began, in milliseconds. */
   startedAt: number;
+  /** Time to read the start screens, before the head start begins. */
+  introMs?: number;
   headStartMs: number;
   timeLimitMs: number;
   captureM: number;
@@ -71,7 +73,9 @@ export const debtPenaltyMs = (g: Pick<Game, 'money'>) => purse(g).overspent * RU
 export interface Person { name: string; role: Role; phone: string }
 
 export const everyone = (g: Setup) => [...g.runners, ...g.teams.flat()];
-export const clockStart = (g: Setup) => g.startedAt + g.headStartMs;
+/** When the runner can set off. */
+export const headStart = (g: Setup) => g.startedAt + (g.introMs ?? 0);
+export const clockStart = (g: Setup) => headStart(g) + g.headStartMs;
 export const clockEnd = (g: Setup) => clockStart(g) + g.timeLimitMs;
 
 /** How the game ended, including simply running out of time. */

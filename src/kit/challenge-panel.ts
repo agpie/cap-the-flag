@@ -177,7 +177,8 @@ export class ChallengePanel {
     this.set({ ...s, stage });
     this.box = null;
     this.host.opened();
-    this.host.showChasers(s.live, false);
+    // Some keep the runner hidden for a little longer, and end by themselves.
+    if (stage === 'lost' || !CHALLENGES.get(s.live.id)!.hiddenAfterMs) this.host.showChasers(s.live, false);
     if (stage === 'lost') this.host.announce(false, true, !!s.live.double);
   }
 

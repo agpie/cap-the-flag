@@ -1,8 +1,6 @@
-import { card, compassPoint, MINUTE, openDirection, progressAlong, type LatLng } from '../../kit/card';
+import { card, compassPoint, compassShort, MINUTE, openDirection, progressAlong, type LatLng } from '../../kit/card';
 
 const FAR_M = 2_000;
-/** Close enough, since streets don't run dead straight. */
-const DONE_M = 1_800;
 
 interface Data { from: LatLng; bearing: number }
 
@@ -22,9 +20,11 @@ export default card<Data>({
     coins: 850,
     noTrains: true,
     told({ data, me }) {
-      const left = me ? ` ${Math.max(0, Math.round((DONE_M - progressAlong(data.from, data.bearing, me)) / 10) * 10)} m to go.` : '';
+      const left = me ? ` ${Math.max(0, Math.round((FAR_M - progressAlong(data.from, data.bearing, me)) / 10) * 10)} m to go.` : '';
       return `The pigeon went ${compassPoint(data.bearing)}. Go that way before using any trains. Buses are fine.${left}`;
     },
-    until: ({ data, me }) => !!me && progressAlong(data.from, data.bearing, me) >= DONE_M,
+    caption: ({ data }) => compassShort(data.bearing),
+    beyond: ({ data }) => ({ ...data, metres: FAR_M }),
+    until: ({ data, me }) => !!me && progressAlong(data.from, data.bearing, me) >= FAR_M,
   },
 });

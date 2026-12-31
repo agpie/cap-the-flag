@@ -35,7 +35,7 @@ const THAMES: L.LatLngTuple[] = [
   [51.5079, -0.0877], [51.5062, -0.081], [51.5055, -0.0754], [51.5045, -0.068],
 ];
 
-/** A map with no names. If ours can't load, the river alone has to do. */
+/** A map that only names streets and stations. If ours can't load, the river alone has to do. */
 export const addBlankMap = (map: L.Map) =>
   void draw(map, true, () => {
     L.polyline(THAMES, { color: '#b5d5ec', weight: 16, interactive: false }).addTo(map);

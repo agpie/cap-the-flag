@@ -7,7 +7,7 @@ import type { Place } from '../places';
 import type { World } from './challenge';
 
 export {
-  along, bearingDeg, capital, openDirection, progressAlong, compassPoint, closeEnough, distanceM, duration, MINUTE, pickOne, SECOND, travel, wander,
+  along, bearingDeg, capital, openDirection, progressAlong, compassPoint, compassShort, closeEnough, distanceM, duration, MINUTE, pickOne, SECOND, travel, wander,
   type LatLng, type Place, type World,
 } from './challenge';
 
@@ -168,6 +168,14 @@ export interface CardFile<Data> {
     topFares?: boolean;
     noTransport?: boolean;
     noTrains?: boolean;
+    /** A word or two under its circle on the map, instead of the time left. */
+    caption?: Words<Data>;
+    /** Which stations count. The rest get a cross on the runner's map. */
+    stations?: (name: string) => boolean;
+    /** Somewhere past a line to get to: this many metres from a spot, in one direction. It fades in as they get close. */
+    beyond?: (card: Active<Data>) => { from: LatLng; bearing: number; metres: number };
+    /** Only shown to the runner from this long after it began. */
+    fromMs?: number;
     /** What the runner must do to be free of it. */
     until?: (card: Active<Data>) => boolean;
     /** Moves a flag. `setUp` must return `{ flag, place }`. */

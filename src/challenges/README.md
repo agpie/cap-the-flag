@@ -52,6 +52,7 @@ export default challenge<State>({
 | `map` | No | Marks to put on the main map |
 | `needsMap` | No | Set this if it uses the map some other way, so it isn't drawn while the player's map is hidden |
 | `chasers` | No | What the chasers see while it's being played, written like the `chasers` part of [a card](../cards/README.md) |
+| `hiddenAfterMs` | No | Keeps the runner off the chasers' map for this long after winning at the time limit |
 | `hides` | No | Any of `'map'`, `'me'` (the player's own marker) and `'clock'` |
 | `story` | No | A line about how it went, such as the right answer |
 
