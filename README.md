@@ -1,6 +1,6 @@
 # Cap the Flag
 
-A real-life chase game for 3 to 6 people, played across central London on foot and by public transport. One side runs, the other side hunts them. The full rules are in [RULES.md](RULES.md).
+A real-life chase game for 3 to 14 people, played across central London on foot and by public transport. One side runs, the other side hunts them. The full rules are in [RULES.md](RULES.md).
 
 It is a web app with no server of its own. Phones talk to each other through public [Nostr](https://nostr.com) relays, and everything they send is encrypted with the party code.
 
@@ -11,8 +11,9 @@ It is a web app with no server of its own. Phones talk to each other through pub
 - [x] **3. Flags:** secret flags, photos, exits, scoring
 - [x] **4. Money:** coins, fares, fare map, debt
 - [x] **5. Challenges:** fourteen kinds, plus six handicaps that pay coins
-- [x] **6. Cards:** thirteen curses, ten traps and nine power-ups, in one deck
+- [x] **6. Cards:** fifteen curses, ten traps and thirteen power-ups, in one deck
 - [x] **7. Five players:** two pairs of chasers with compasses, private messages, touch only, and a choice of Zone 1 or Zones 1 and 2
+- [x] **8. Zombies:** for seven or more, with sweeps, a shrinking zone, and events between runners
 
 ## Playing
 
@@ -29,6 +30,8 @@ It is a web app with no server of its own. Phones talk to each other through pub
 11. The third flag shows everyone the exits. The runner escapes by reaching one, and scores 2 hours plus the time left.
 12. Chasers fill the capture meter by keeping everyone in their pair within the capture distance. With two pairs there is no meter and no dot: each pair has a compass that points at the runner, asks the other pair about theirs in **Messages**, and has to touch the runner. If they touch the runner, the runner taps the white flag twice.
 
+With seven or more, choose **Zombies** as the game. Everyone caught joins the chasers, and the last runner left wins. In practice mode it runs five times faster.
+
 Test flags and exits are placed at random, so one can land somewhere you can't go. Never enter private land or cross a road unsafely to reach it.
 
 Use pocket mode rather than locking your phone. A locked phone can't share its location, and the meter pauses until it is reopened. The party code protects your location, so only share it with people who are playing.
@@ -44,6 +47,7 @@ npm test             # logic and relay tests
 npm run test:phones  # plays whole games with simulated phones (needs Chrome)
 npm run test:cards   # plays every card the same way
 npm run test:five    # one runner and two pairs
+npm run test:zombies # two phones and seven bots play Zombies, twenty times faster
 npm run test:bots    # two phones and three bots, with messages and the cards for two pairs
 ```
 

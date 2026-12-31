@@ -35,6 +35,8 @@ export interface World {
   canRide: boolean;
   /** True while something other than this challenge hides the player's map. */
   noMap: boolean;
+  /** Whether this is a game of Zombies. */
+  zombies?: boolean;
   random: () => number;
 }
 /** The world while setting up, when the position is always known. */
@@ -111,6 +113,8 @@ export interface ChallengeFile<State> {
   icon?: string;
   /** Shown when it starts, and whenever the bar is tapped. */
   rules: string;
+  /** Set to false if it makes no sense in Zombies. */
+  zombies?: false;
   /** Coins for winning. */
   reward?: number;
   /** Use this instead of `reward` if the coins build up. Win by returning `{ won: coins }`. */

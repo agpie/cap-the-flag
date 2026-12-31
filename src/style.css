@@ -682,8 +682,8 @@ button.big { min-height: 56px; font-size: 21px; padding: 5px 14px 0; }
 .needle strong { font-size: 25px; }
 /* The arrowhead beside a chaser's own dot. It grows and turns gold when the runner is nearby. */
 .to-runner { display: block; pointer-events: none; overflow: visible; filter: drop-shadow(0 1px 2px #10162b80); }
-.to-runner path { fill: #e8551a; stroke: #fff; stroke-width: 3; stroke-linejoin: round; paint-order: stroke; }
-.to-runner.near path { fill: var(--gold); stroke: var(--ink); stroke-width: 5; }
+.to-runner path { fill: #e8551a; stroke: #fff; stroke-width: 5; stroke-linejoin: round; paint-order: stroke; }
+.to-runner.near path { fill: var(--gold); stroke: var(--ink); stroke-width: 6; }
 .to-runner.old { opacity: 0.5; }
 .to-runner.near .tip { animation: closing 0.9s ease-in-out infinite; }
 @keyframes closing { 50% { opacity: 0.15; } }
@@ -724,3 +724,21 @@ button.big { min-height: 56px; font-size: 21px; padding: 5px 14px 0; }
 .night .chat-log li:not(.mine) .said { background: #c9d1de; }
 .waypoint span .icon { display: inline-block; vertical-align: -1px; margin-right: 4px; }
 .ask-place span { font-size: 16px; font-weight: 700; }
+
+/* Zombies: the next sweep and zone, the sweep going round, and the dots it leaves. */
+.zbar { width: 100%; min-height: 34px; padding: 0 12px; border: 0; border-radius: 0; background: #10162b59; color: #fff; display: flex; align-items: center; justify-content: space-between; font-size: 16px; font-weight: 800; }
+.zbar[hidden], .zbar span[hidden] { display: none; }
+.zbar span { display: flex; align-items: center; gap: 6px; padding-top: 2px; } .zbar i { display: grid; margin-top: -3px; } .zbar b { font-weight: 900; font-variant-numeric: tabular-nums; }
+.zbar .soon { background: var(--gold); color: var(--ink); border-radius: 4px; padding: 4px 8px 2px; margin-left: -8px; }
+.radar { position: absolute; inset: 0; z-index: 1; pointer-events: none; overflow: hidden; }
+.radar[hidden] { display: none; }
+.radar::before { content: ''; position: absolute; left: 50%; top: 50%; width: 220vmax; height: 220vmax; margin: -110vmax; border-radius: 50%; background: conic-gradient(from 0deg, transparent 0 74%, #00a59c00 74%, #00a59c99 100%); animation: sweep-round 3.1s linear forwards; }
+@keyframes sweep-round { 88% { opacity: 1; } to { transform: rotate(360deg); opacity: 0; } }
+.pin.blip b { width: 26px; height: 26px; border-width: 4px; background: var(--runner); border-radius: 50%; margin-top: 2px; }
+.pin.blip b::after { display: none; }
+.pin.blip.gold b { background: var(--gold); border-color: var(--ink); }
+.pin.blip.live b { background: var(--bad); animation: closing 1.2s ease-in-out infinite; }
+.pin.meet b { background: var(--power); }
+.pin.meet b::after { display: none; }
+@media (prefers-reduced-motion: reduce) { .pin.blip.live b { animation: none; } }
+.night .leaflet-overlay-pane path[stroke="#00706b"] { stroke: #3fd0c3; }

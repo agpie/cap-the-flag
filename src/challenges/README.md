@@ -50,6 +50,7 @@ export default challenge<State>({
 | `tick` | No | Runs every second. Return `'won'`, `'lost'` or `null` to carry on |
 | `timeUp` | No | What happens at the time limit. Without it, the player loses |
 | `map` | No | Marks to put on the main map |
+| `zombies` | Set to `false` if it makes no sense in Zombies |
 | `needsMap` | No | Set this if it uses the map some other way, so it isn't drawn while the player's map is hidden |
 | `chasers` | No | What the chasers see while it's being played, written like the `chasers` part of [a card](../cards/README.md) |
 | `hiddenAfterMs` | No | Keeps the runner off the chasers' map for this long after winning at the time limit |

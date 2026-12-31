@@ -111,7 +111,7 @@ export class KeepAwake {
 export const CHIMES = {
   start: [523, 659, 784], on: [784, 1047], curse: [659, 523, 392], trap: [440, 440, 349], coins: [784, 988, 1319], flag: [523, 784, 1047],
   near: [988, 784, 988, 784], caught: [784, 659, 523, 392], away: [392, 523, 659, 784], exits: [523, 784, 1047, 784, 1047],
-  over: [659, 988], failed: [330, 262], hiding: [523, 659, 523, 659], alert: [659, 880], careful: [440, 440], last: [784, 784], stray: [440, 330],
+  over: [659, 988], failed: [330, 262], hiding: [523, 659, 523, 659], alert: [659, 880], careful: [440, 440], last: [784, 784], sonar: [1568, 1175], stray: [440, 330],
 } as const;
 
 export class Sounds {

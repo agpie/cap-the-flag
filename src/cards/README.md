@@ -35,6 +35,7 @@ export default card({
 | `forever` | Keeps working for the rest of the game |
 | `lastsMs` | How long it works for. Leave it out if it happens at once, or lasts until something is done |
 | `needsStations` | Leaves the card out of games away from Zone 1. Not needed for traps |
+| `zombies` | `'only'` for a card that's just for Zombies, or `false` for one that makes no sense there |
 | `needsPairs` | Set this if it only makes sense with two pairs of chasers. It stays out of other games |
 | `effectCompass` | What it does in games with two pairs, who have a compass instead of a dot. Leave it out if `effect` still makes sense |
 | `needsFlags` | For power-ups that do nothing once the runner has every flag. It leaves the deck then |
@@ -52,6 +53,7 @@ What it does to the chasers goes in `chasers`:
 | `told` | What they read while it works. Always needed for a curse |
 | `toldCompass` | The same, for two pairs with a compass. Leave it out if `told` still makes sense |
 | `only` | A function that says whether it's for this chaser, such as `({ data, team }) => data.pair === team`. The rest are shown `others` once |
+| `alone` | Zombies: their compass only reaches as far as it would alone |
 | `silent` | Stops the two pairs sending each other messages |
 | `hides` | A list of `'map'`, `'meter'` and `'compass'`, or a function that returns one. Hiding the map hides the compass too |
 | `turnsMapOver` | Turns their map upside down |
@@ -80,6 +82,7 @@ What it does for the runner goes in `runner`:
 | `paysInside` | Pays while a chaser is inside a trap that has gone off |
 | `dealsCards` | Throws away and adds the cards `setUp` chose |
 | `doublesNext` | Doubles the next challenge and its penalty |
+| `sensesCompass`, `skipsSweep`, `fakesSweep`, `crossesBorder` | Zombies: says when they're on a compass, hides them from the next sweep, adds a fake dot to it, or lets them outside the zone |
 | `penaltyTimes`, `hidesMap`, `topFares`, `noTransport`, `noTrains` | Handicaps |
 | `caption` | A word or two under its circle on the map, instead of the time left |
 | `stations` | Which stations count. The rest get a cross on the runner's map |

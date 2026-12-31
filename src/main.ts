@@ -7,7 +7,7 @@ import '@fontsource/overpass/latin-900.css';
 import '@fontsource/doto/latin-900.css';
 import './style.css';
 import { CHALLENGES, CURSED, type Live as LiveChallenge } from './kit/challenge-engine';
-import { CARDS, clash, cursedLeft, deckName, drawCard, duringId, effectOf, handSize, inHand, isDrawn, isFor, safely, seeded, setCompasses, spent, sprungTraps, toldOf, trapsSet, travelOf, wordsOf, working, type Held } from './kit/card-engine';
+import { CARDS, clash, cursedLeft, deckName, drawCard, duringId, effectOf, handSize, inHand, isDrawn, isFor, safely, seeded, setCompasses, setZombies, spent, sprungTraps, toldOf, trapsSet, travelOf, wordsOf, working, type Held } from './kit/card-engine';
 import { CardPanel, sure, trapKind, twice } from './kit/card-panel';
 import { Board, moves, type Row } from './kit/board';
 import { Effects, shortTime, type AtWork } from './kit/effects';
@@ -19,13 +19,15 @@ import { TravelMode, type TravelState } from './kit/travel-mode';
 import { ChallengePanel, type Saved } from './kit/challenge-panel';
 import type { World } from './kit/challenge';
 import { addBasemap, setNight, snapMap } from './basemap';
+import { Duties } from './zombie-phone';
+import { groupsOf, inZone, isHunted, makeZones, paced, pickTarget, rangeOf, readyAt, ringOf, sweepIn, sweepNow, viewAs, zoneNext, zoneNow, type Spotted, type ZEvent, type ZombieBody } from './zombies';
 import { BOT, Bots, type BotView } from './bots';
 import { CHAT, ChatPage, dial, inShort, parseChat, type Chat, type Said } from './kit/chat';
 import { pretendPhoto, takePhoto } from './camera';
 import { BLOCKED, CHIMES, KeepAwake, phoneName, pretendLocation, Sounds, startCompass, watchLocation } from './device';
 import {
   clockEnd, clockStart, closeness, debtPenaltyMs, endOf, everyone, headStart, pairUp, phaseOf, purse, replay, scoreOf, steadyPosition, stepMeter, touchOnly,
-  teamAdvice, type Closeness, type Ending, type Game, type Person, type Phase, type Setup,
+  teamAdvice, zombieAdvice, type Closeness, type Ending, type Game, type Person, type Phase, type Setup,
 } from './game';
 import { dissolve } from './kit/dissolve';
 import { rulebook } from './kit/rulebook';
@@ -37,7 +39,7 @@ import { CODE_LENGTH, isPartyCode, newPartyCode, showCode, tidyCode } from './ne
 import { parsePlaces, Room, type Fix, type Message, type Role } from './net/room';
 import { placesFor, STARTS, upTo, type Place } from './places';
 import { countFix, duration, newStats, reportText, type Stats } from './report';
-import { APP, balance, LENGTHS, NETWORK, RULES, SPREAD, TRACKING, TRANSPORT, TRAPS, ZONE_EDGE_M, type Mode } from './settings';
+import { APP, balance, LENGTHS, NETWORK, RULES, SPREAD, TRACKING, TRANSPORT, TRAPS, ZOMBIES, ZONE_EDGE_M, type Mode } from './settings';
 import { pickExits, pickFlags } from './spawn';
 import { phoneStorage } from './storage';
 import { loadNetwork, type Network } from './transport';
@@ -68,13 +70,15 @@ interface Live {
 }
 interface Pin { marker: L.Marker; circle: L.Circle; look: string }
 interface PinItem { key: string; id: string; dot: Dot; old: boolean; areaM?: number }
-interface Spot { key: string; kind: 'flag' | 'exit' | 'start' | 'closed'; place: Place; radius: number }
+interface Spot { key: string; kind: 'flag' | 'exit' | 'start' | 'closed' | 'meet'; place: Place; radius: number }
 
 const live = new Map<string, Live>();
 const pins = new Map<string, Pin>();
 const names = new Map<string, string>();
 let people = new Map<string, Person>();
 let game: Game | null = null;
+/** The same game before it was narrowed down to what this phone's player needs. They only differ in Zombies. */
+let whole: Game | null = null;
 let room: Room | null = null;
 let bots: Bots | null = null;
 let session: Session | null = null;
@@ -212,6 +216,7 @@ async function enter(next: Session, announce: boolean) {
     doneLoading();
     return render();
   }
+  duties = new Duties(store, (body, as) => void room?.send(body, as), swept);
   if (practice) bots = new Bots(room, store, BOT + PRACTISING);
   sync();
   if (announce || !people.has(room.me)) await room.send({ type: 'join', name: next.name, role: next.role, phone: phoneLabel() });
@@ -278,7 +283,9 @@ function shareFix(force: boolean) {
 /** Works out the game again from every stored message. */
 function sync() {
   if (!room) return;
-  ({ people, game } = replay(room.messages));
+  ({ people, game: whole } = replay(room.messages));
+  game = whole && viewAs(whole, me());
+  setZombies(!!game?.zombies);
   for (const [id, p] of people) names.set(id, p.name);
   setCompasses(!!game && touchOnly(game));
 }
@@ -306,9 +313,11 @@ function onMessage(m: Message, replayed: boolean) {
     case 'challenge':
     case 'card':
     case 'caught':
+    case 'zombie':
     case 'cancel': {
       const before = game;
       sync();
+      if (game?.z) announceZombies(m, before);
       if (body.type === 'flag' || body.type === 'exits') announceFlags(before);
       if (body.type === 'card') announceCard(body, before);
       if (game && bots?.count && !isBot(m.from)) {
@@ -426,7 +435,7 @@ function flagsNow(): Place[] | null {
 
 /** Finds the flags on this phone, or in a message from the other runner. */
 function loadPlan() {
-  if (!room || !game || !amRunner() || plan?.game === game.id) return;
+  if (!room || !game || game.zombies || !amRunner() || plan?.game === game.id) return;
   const saved = store.get<{ game: string; flags: Place[] }>('plan');
   if (saved?.game === game.id) { plan = saved; return; }
   for (const { from, body } of room.messages) {
@@ -591,7 +600,7 @@ function charge(t: Trip) {
 
 /** Losing every coin for leaving Zone 1, unless a bus is taking them out and back. */
 function checkStray(now: number) {
-  if (!network || !keepsAccounts() || game!.mode === 'quick' || !myFix || problem || myFix.acc > TRACKING.maxAccuracyM) return;
+  if (!network || game?.zombies || !keepsAccounts() || game!.mode === 'quick' || !myFix || problem || myFix.acc > TRACKING.maxAccuracyM) return;
   if (network.insideZone(myFix)) {
     straySince = null;
     strayed = false;
@@ -623,7 +632,7 @@ function world(): World {
     // Not during the head start, when everyone knows they are still at the start.
     chasers: amRunner() && phase() === 'run' ? game!.teams.flat().flatMap((id) => { const f = lastFix(id); return f && f.at >= game!.startedAt ? [{ lat: f.lat, lng: f.lng, at: f.at }] : []; }) : [],
     mode: travelMode(), trains: trainTrips, linesAt: (name) => network?.linesAt(name) ?? [],
-    inside: (p) => !inLondon || network!.insideZone(p),
+    inside: (p) => !inLondon || insideNow(p, true), zombies: !!game?.zombies,
     canRide: !!game && purse(game).coins >= 0 && game.penaltyUntil <= now && !handicap('noTransport') && !handicap('noTrains'), noMap: handicap('hidesMap'),
     stations: inLondon ? network!.stations : [],
     streets: inLondon ? [...network!.stops, ...network!.stations] : [],
@@ -718,13 +727,16 @@ function drawChallenge(g: Game, now: number) {
 /** The red strip over the runner's cards, for anything that stops them travelling. */
 function drawStrip(g: Game, now: number) {
   const wait = amRunner() ? g.penaltyUntil - now : 0;
+  const seen = amRunner() && g.z ? (g.z.revealed[me()] ?? 0) - now : 0;
   const words = !amRunner() ? ''
+    : g.z?.outside[me()] ? `Outside: −${ZOMBIES.border.coins} coins a minute`
+    : seen > 0 ? 'The chasers can see you'
     : purse(g).coins < 0 ? (wait > 0 ? 'In debt: no travel or challenges' : 'In debt: no travel, flags or cards')
     : wait > 0 || handicap('noTransport') ? 'No trains or buses' : handicap('noTrains') ? 'No trains' : '';
   show('strip', !!words);
   const [text, time] = $('strip').children;
   setText(text, words);
-  setText(time, wait > 0 ? timeText(wait) : '');
+  setText(time, g.z?.outside[me()] ? '' : seen > 0 ? timeText(seen) : wait > 0 ? timeText(wait) : '');
 }
 let askNote = '';
 
@@ -798,7 +810,7 @@ function activeOf(held: Held, now: number, team = myTeam()): Active<unknown> {
   const w = world();
   return {
     data: dataOf(held), now, playedAt: held.playedAt, elapsed: now - held.playedAt, me: w.at, world: w, runnerAt,
-    rides: rides.filter((r) => r.at >= held.playedAt), team, together: pairsTogether(), left: held.left ?? 0,
+    rides: rides.filter((r) => r.at >= held.playedAt), team, together: pairsTogether(), hunted: huntedNow(), left: held.left ?? 0,
     notes: (notes[held.key] ??= {}), random: seeded(held.key),
   };
 }
@@ -810,7 +822,7 @@ function pairsTogether(): boolean {
   return game.teams.filter((t) => !t.includes(me())).flat().some((id) => { const f = lastFix(id); return f && distanceM(f, myFix!) <= TOGETHER_M; });
 }
 /** Cards working for or against this phone. A chaser who has done what a card asked is free of it, and some are only for one pair. */
-const myCards = () => (game && playing() ? working(game.cards, Date.now()).filter((w) => !w.held.freed.includes(me()) && (amRunner() || !w.file.chasers?.only || isFor(w.file, activeOf(w.held, Date.now())))) : []);
+const myCards = () => (game && playing() ? working(game.cards, Date.now()).filter((w) => !w.held.freed.includes(me()) && (amRunner() || !w.held.hits || w.held.hits.includes(me())) && (amRunner() || !w.file.chasers?.only || isFor(w.file, activeOf(w.held, Date.now())))) : []);
 
 /** How cards change what this chaser can see. Worked out at most a few times a second. */
 interface View { at: number; sights: Sight[]; marks: Place[]; turned: boolean; noMap: string; noMapIcon?: string; guide: Place | null; noMeter: boolean; /** Why their compass isn't working. */ noCompass: string }
@@ -944,7 +956,7 @@ let ghost: L.Marker | null = null;
 function cantPlace(p: { lat: number; lng: number }): string {
   if (!game) return '';
   if (phase() === 'head' && distanceM(p, game.start) < TRAPS.clearOfStartM) return `Not within ${TRAPS.clearOfStartM} m of the start until the head start ends.`;
-  if (game.mode !== 'quick' && network && !network.insideZone(p)) return 'Traps have to be inside the dashed line.';
+  if (game.mode !== 'quick' && network && !insideNow(p)) return 'Traps have to be inside the dashed line.';
   return '';
 }
 
@@ -1033,7 +1045,7 @@ function tableNow(chosen: string[], team = myTeam()): Table {
   const runner = shown ? lastFix(shown) : null;
   return {
     pairs: game!.teams.map((t) => list(t.map(nameOf))), team,
-    chaserTeams: amRunner() ? game!.teams.map((t) => middleOf(t.filter((id) => (lastFix(id)?.at ?? 0) >= game!.startedAt))) : [],
+    chaserTeams: amRunner() && game!.z ? [middleOf(nearestGroup())] : amRunner() ? game!.teams.map((t) => middleOf(t.filter((id) => (lastFix(id)?.at ?? 0) >= game!.startedAt))) : [],
     hand: inHand(game!.cards).filter((c) => c.key !== playingKey).map((c) => ({ key: c.key, id: c.id, title: CARDS.get(c.id)!.file.title, once: !!CARDS.get(c.id)!.file.onePerGame, spent: game!.flags.length >= RULES.flags && spent(c.id) })),
     draw: drawNow,
     world: world(), runner: runner && { lat: runner.lat, lng: runner.lng }, runnerHeading: runnerHeading(), chosen,
@@ -1130,7 +1142,14 @@ const cardPanel = new CardPanel($('tiles'), $('hand'), $('cards-title'), {
     const { file } = CARDS.get(held.id)!;
     const data = safely<unknown>(held.id, { say: "That didn't work. Try again." }, () => file.setUp?.(tableNow(chosen)) ?? null);
     if (data && typeof data === 'object' && 'say' in data) return String(data.say);
-    sendCard(held, 'played', file.secret ? { locked: game.runners.map((id) => room!.lockFor(id, data)) } : { data });
+    // In Zombies a curse only hits the nearest group, and only one at a time.
+    const hits = game.z && held.deck === 'curse' ? nearestGroup() : undefined;
+    if (hits) {
+      if (!hits.length) return "The chasers can't be seen right now. Try again soon.";
+      const busy = game.z!.curses.filter((c) => c.until > Date.now() && c.hits.some((id) => hits.includes(id))).at(-1);
+      if (busy) return `The nearest chasers are already cursed. Try again in ${shortTime(busy.until - Date.now())}.`;
+    }
+    sendCard(held, 'played', file.secret ? { locked: game.runners.map((id) => room!.lockFor(id, data)) } : { data, ...(hits ? { hits } : {}) });
     if (file.runner?.dealsCards) {
       const { drop, take } = data as { drop: string[]; take: string[] };
       for (const key of drop) { const old = game.cards.find((c) => c.key === key); if (old) sendCard(old, 'dropped'); }
@@ -1161,6 +1180,7 @@ function drawCards(g: Game, now: number, runner: boolean) {
       button: task?.button, press: () => sendCard(held, 'freed'),
     }];
   });
+  if (g.z && runner) rows.push(...eventRows(g, now));
   effects.update(rows);
   noteEndings(g, rows);
   board.update();
@@ -1344,6 +1364,11 @@ function runCards(now: number) {
     for (const held of trapsSet(game.cards)) {
       if (held.firedAt && now - held.firedAt > TRAPS.answerMs + 3_000) once(`miss${held.key}`, () => sendCard(held, 'done'));
     }
+    if (game.z) {
+      const sensing = myCards().some((w) => w.file.runner?.sensesCompass) && huntedNow();
+      if (sensing && !sensed) { banner("You're on a chaser's compass!", 8_000, 'careful', 'earlywarning'); sounds.play(CHIMES.near, [200, 80, 200, 80, 200]); }
+      sensed = sensing;
+    }
     for (const { held, file } of myCards()) {
       const free = file.runner?.until;
       if (free && safely(held.id, false, () => free(activeOf(held, now)))) once(`free${held.key}`, () => {
@@ -1371,7 +1396,7 @@ function runCards(now: number) {
     if (!where) continue;
     once(`trap${held.key}`, () => {
       const data = safely<unknown>(held.id, null, () => CARDS.get(held.id)!.file.setUp?.(tableNow([])) ?? null);
-      sendCard(held, 'sprung', { data, place: { name: held.place!.name, lat: where.lat, lng: where.lng }, bus: travelMode() === 'bus' });
+      sendCard(held, 'sprung', { data, place: { name: held.place!.name, lat: where.lat, lng: where.lng }, bus: travelMode() === 'bus', ...(game!.z ? { hits: groupWith(me()) } : {}) });
     });
   }
   if (trapsSet(game.cards).length) store.set('trap-fair', trapWatch.fair);
@@ -1397,13 +1422,19 @@ const busLines = L.layerGroup();
 let linesDrawn = '';
 const stops = new Stops();
 let zoneLine: L.LayerGroup | null = null;
+let zoneLineAt = '';
 
 /** Stations and bus stops, with what the runner can afford and what a side can't use just now. */
 function drawFares() {
   if (!map) return;
   const on = playing() && !!game && (amRunner() || amChaser()) && game.mode !== 'quick' && !!network;
+  // In Zombies the edge moves in.
+  const circleNow = on && game!.zombies ? zoneNow(game!, Date.now()) : null;
+  const zoneKey = `${circleNow?.at ?? 0}${amRunner()}`;
+  if (zoneLine && zoneLineAt !== zoneKey) { zoneLine.remove(); zoneLine = null; }
   if (on && !zoneLine) {
-    const { edge } = network!;
+    zoneLineAt = zoneKey;
+    const edge = circleNow ? ringOf(circleNow) : network!.edge;
     const world: L.LatLngTuple[] = [[50, -3], [53, -3], [53, 3], [50, 3]];
     zoneLine = L.layerGroup([
       L.polygon([world, edge.map((p): L.LatLngTuple => [p.lat, p.lng])], { stroke: false, className: 'outside', fillOpacity: 0.4, interactive: false }),
@@ -1411,9 +1442,9 @@ function drawFares() {
     ]);
     if (amRunner()) {
       // The top of the edge, near the middle, where no buttons cover it.
-      const off = (p: LatLng) => Math.abs(p.lng - APP.mapCentre[1]);
-      const north = edge.filter((p) => p.lat > APP.mapCentre[0]).reduce((a, b) => (off(b) < off(a) ? b : a));
-      const words = Object.assign(document.createElement('div'), { className: 'edge-note', textContent: "Outside: you'd lose your coins" });
+      const off = (p: LatLng) => Math.abs(p.lng - (circleNow?.lng ?? APP.mapCentre[1]));
+      const north = edge.filter((p) => p.lat > (circleNow?.lat ?? APP.mapCentre[0])).reduce((a, b) => (off(b) < off(a) ? b : a));
+      const words = Object.assign(document.createElement('div'), { className: 'edge-note', textContent: game!.zombies ? 'Outside: chasers see you' : "Outside: you'd lose your coins" });
       zoneLine.addLayer(L.marker(north, { interactive: false, keyboard: false, zIndexOffset: -900, icon: L.divIcon({ html: words, className: '', iconSize: [250, 30], iconAnchor: [125, 34] }) }));
     }
     zoneLine.addTo(map);
@@ -1541,14 +1572,14 @@ function drawPurse(g: Game, runner: boolean) {
     const li = list.children[i] as HTMLElement;
     const [mark, words, amount, button, journey] = li.children as unknown as HTMLElement[];
     const trip = e?.kind === 'trip' ? e : null;
-    const title = !e ? 'Start of the game' : e.kind === 'stray' ? 'Left the map' : e.kind === 'card' ? `Bought ${e.label.replace(/^[^:]*: /, '')}` : e.label;
+    const title = !e ? 'Start of the game' : e.kind === 'stray' ? 'Left the map' : e.kind === 'sap' ? e.label : e.kind === 'card' ? `Bought ${e.label.replace(/^[^:]*: /, '')}` : e.label;
     const from = e?.kind === 'earn' ? ([...CHALLENGES.values()].some((c) => c.title === e.label) ? 'Challenge won, ' : pictureOf(e.label) ? 'From a card, ' : '') : trip ? (trip.mode === 'bus' ? 'Bus, ' : 'Train, ') : '';
     const at = e ? e.at - clockStart(g) : null;
-    const sum = !e ? game!.startingCoins ?? RULES.startingCoins : e.kind === 'stray' ? null : e.kind === 'earn' ? e.amount : -(e.cost - (e.kind === 'trip' ? e.off ?? 0 : 0));
+    const sum = !e ? game!.startingCoins ?? RULES.startingCoins : e.kind === 'stray' ? null : e.kind === 'earn' ? e.amount : e.kind === 'sap' ? -e.amount : -(e.cost - (e.kind === 'trip' ? e.off ?? 0 : 0));
     li.className = trip?.undone ? 'undone' : sum !== null && sum > 0 ? 'plus' : '';
     li.dataset.trip = trip?.id ?? '';
     drawJourney(journey as HTMLDetailsElement, trip);
-    const art = !e ? ICONS.flag : e.kind === 'stray' ? ICONS.leave : trip ? ICONS[trip.mode] : (e.kind === 'card' ? pictureOf(e.label.replace(/^[^:]*: /, '')) : pictureOf(title)) ?? ICONS.card;
+    const art = !e ? ICONS.flag : e.kind === 'stray' || e.kind === 'sap' ? ICONS.leave : trip ? ICONS[trip.mode] : (e.kind === 'card' ? pictureOf(e.label.replace(/^[^:]*: /, '')) : pictureOf(title)) ?? ICONS.card;
     if (mark.dataset.art !== art) { mark.dataset.art = art; mark.replaceChildren(drawing(art, 30)); }
     setText(words.children[0], title);
     setText(words.children[1], at === null || $('game').classList.contains('no-clock') ? from.replace(', ', '') : `${from}${at < 0 ? (from ? 'head start' : 'Head start') : timeText(Math.floor(at / 1000) * 1000)}`);
@@ -1678,14 +1709,15 @@ function onMap(id: string): boolean {
   if (id === me()) return !challenges.hidden().has('me') || !playing();
   if (!playing()) return people.has(id);
   if (!amRunner() && !amChaser()) return false; // arrived mid-game
-  if (amRunner()) return game!.runners.includes(id) || (everyone(game!).includes(id) && myCards().some((w) => w.file.runner?.seesChasers));
-  if (!game!.runners.includes(id)) return everyone(game!).includes(id);
+  if (amRunner()) return game!.runners.includes(id) || (game!.teams.flat().includes(id) && myCards().some((w) => w.file.runner?.seesChasers));
+  if (!game!.runners.includes(id)) return game!.teams.flat().includes(id);
   if (phase() !== 'run' || lastFix(id)!.at < clockStart(game!)) return false;
   return id === shownRunner();
 }
 
 /** Of a pair of runners, the one whose phone updated last. */
 function shownRunner(): string | null {
+  if (game?.z && amChaser()) return target();
   let best: string | null = null;
   for (const id of game?.runners ?? []) {
     const at = lastFix(id)?.at ?? 0;
@@ -1709,6 +1741,7 @@ function spots(): Spot[] {
     });
   }
   if (amChaser()) seenByMe().marks.forEach((place) => out.push({ key: `closed${place.name}`, kind: 'closed', place, radius: 0 }));
+  if (amRunner()) for (const e of game.z?.events ?? []) if (!e.over && e.place && e.who.includes(me())) out.push({ key: `event${e.n}`, kind: 'meet', place: e.place, radius: e.kind === 'showdown' ? 0 : ZOMBIES.pairs.reachM });
   game.exits?.forEach((place, i) => out.push({ key: `exit${i}`, kind: 'exit', place, radius: s.exitRadiusM }));
   return out;
 }
@@ -1729,8 +1762,9 @@ function drawSpots() {
     const mark = document.createElement('b');
     if (kind === 'flag') mark.append(icon('flag', 18));
     if (kind === 'exit') mark.append(icon('exit', 18));
+    if (kind === 'meet') mark.append(icon('pin', 18));
     el.append(mark, label);
-    const color = { flag: '#10162b', exit: '#0f6b34', start: '#1b3fa0', closed: '#c4161c' }[kind];
+    const color = { flag: '#10162b', exit: '#0f6b34', start: '#1b3fa0', closed: '#c4161c', meet: '#00706b' }[kind];
     spotPins.set(key, L.layerGroup([
       L.circle(place, { radius, weight: 2.5, color, fillOpacity: 0.12, dashArray: '7 6', interactive: false }),
       L.marker(place, {
@@ -1785,6 +1819,8 @@ function drawMap() {
   drawTraps();
   drawBeyond();
   drawArrow();
+  drawZone();
+  drawBlips();
   drawWaypoints();
   $('map').classList.toggle('turned', playing() && amChaser() && seenByMe().turned);
   const items = pinItems();
@@ -1871,7 +1907,7 @@ function drawEdges(items: PinItem[]) {
   const from = myFix;
   const far = [
     ...(amChaser() ? items.filter((i) => game!.runners.includes(i.id) && !i.areaM).map((i) => ({ kind: 'runner', at: i.dot as LatLng, name: `${nameOf(i.id)}, ` })) : []),
-    ...spots().filter((s) => s.kind === 'flag' || s.kind === 'exit').map((s) => ({ kind: s.kind as string, at: s.place as LatLng, name: '' })),
+    ...spots().filter((s) => s.kind === 'flag' || s.kind === 'exit' || s.kind === 'meet').map((s) => ({ kind: s.kind as string, at: s.place as LatLng, name: '' })),
   ];
   const { x: w, y: h } = map.getSize();
   const flip = $('map').classList.contains('turned');
@@ -1884,7 +1920,7 @@ function drawEdges(items: PinItem[]) {
     const t = Math.min((w / 2 - 52) / Math.abs(x - cx || 1), ((y < cy ? cy - 22 : h - cy - ($('fares-note').hidden ? 100 : 128))) / Math.abs(y - cy || 1));
     const el = document.createElement('span');
     el.className = kind;
-    if (kind !== 'runner') el.append(icon(kind === 'exit' ? 'exit' : 'flag', 16));
+    if (kind !== 'runner') el.append(icon(kind === 'exit' ? 'exit' : kind === 'meet' ? 'pin' : 'flag', 16));
     const arrow = document.createElement('i');
     arrow.style.transform = `rotate(${Math.atan2(y - cy, x - cx)}rad)`;
     el.append(Object.assign(document.createElement('b'), { textContent: name + shortDistance(distanceM(from, at)) }), arrow);
@@ -2032,7 +2068,7 @@ function lineUp() {
   // The first runner's phone keeps the accounts, so that has to be a person.
   const runners = here.filter((id) => people.get(id)!.role === 'runner').sort((a, b) => Number(isBot(a)) - Number(isBot(b)));
   const chasers = here.filter((id) => people.get(id)!.role === 'chaser');
-  const pairs = chasers.length >= 4;
+  const pairs = chasers.length >= 4 && !zombiesChosen();
   if (pairs) pairUp(chasers).forEach((t, i) => t.forEach((id) => { if (!pairOf.has(id)) pairOf.set(id, i); }));
   const teams = pairs
     ? [0, 1].map((n) => chasers.filter((id) => (pairOf.get(id) ?? 0) === n)).filter((t) => t.length)
@@ -2040,7 +2076,8 @@ function lineUp() {
   return { runners, chasers, teams, pairs };
 }
 
-const modeChosen = (): Mode => (chosenMode() === 'quick' ? 'quick' : $<HTMLSelectElement>('zones').value === '2' ? 'wide' : 'full');
+const modeChosen = (): Mode => (chosenMode() === 'quick' ? 'quick' : $<HTMLSelectElement>('zones').value === '2' && !zombiesChosen() ? 'wide' : 'full');
+const zombiesChosen = () => chosenMode() === 'zombies' || chosenMode() === 'practiceZombies';
 const chosenMode = () => $<HTMLSelectElement>('length').value as keyof typeof LENGTHS;
 
 /** Where a new game would start, or null if that isn't possible. */
@@ -2078,24 +2115,25 @@ function drawLobby() {
   const all = [...people.keys()];
   drawList(runList, all.filter((id) => people.get(id)!.role === 'runner'), false);
   drawList(chaseList, all.filter((id) => people.get(id)!.role === 'chaser'), pairs);
+  const zom = zombiesChosen(), room4 = runners.length + chasers.length < ZOMBIES.mostPlayers;
   const wait = (el: HTMLElement, words: string) => { el.hidden = !words; setText(el, words); };
   wait(runWait, runners.length ? '' : 'Waiting for a runner');
-  wait(chaseWait, !chasers.length ? 'Waiting for chasers' : chasers.length === 1 || chasers.length === 3 ? 'Waiting for another chaser' : '');
+  wait(chaseWait, !chasers.length ? 'Waiting for chasers' : zom ? '' : chasers.length === 1 || chasers.length === 3 ? 'Waiting for another chaser' : '');
   // Only as many as a game has room for.
   const free = practice && !playing();
-  show('bots', free && (chasers.length < 4 || runners.length === 1));
-  show('bot-chaser', free && chasers.length < 4);
-  show('bot-runner', free && runners.length === 1);
+  show('bots', free && (zom ? room4 : chasers.length < 4 || runners.length === 1));
+  show('bot-chaser', free && (zom ? room4 : chasers.length < 4));
+  show('bot-runner', free && (zom ? room4 : runners.length === 1));
   setText($('switch').querySelector('span')!, people.get(me())?.role === 'runner' ? 'Switch to chaser' : 'Switch to runner');
   const chosen = (id: string) => $<HTMLSelectElement>(id).selectedOptions[0]?.dataset.short ?? '';
   // Two pairs have to touch the runner, so there is no distance to choose.
-  $('distance').parentElement!.hidden = teams.length > 1;
-  $('zones').parentElement!.hidden = chosenMode() === 'quick';
+  $('distance').parentElement!.hidden = teams.length > 1 || zom;
+  $('zones').parentElement!.hidden = chosenMode() === 'quick' || zom;
   for (const id of ['length', 'start-at', 'zones', 'distance']) setText($(id).parentElement!.querySelector('strong')!, chosen(id));
   const busy = playing();
   const uneven = pairs && teams.some((t) => t.length !== 2) ? 'Each pair needs two chasers. Tap Pair A or B to move someone.' : null;
-  setText($('advice'), busy ? 'A game is on. You can join the next one.' : startProblem() ?? teamAdvice(runners.length, chasers.length) ?? uneven ?? '');
-  $<HTMLButtonElement>('start').disabled = busy || !startPlace() || !runners.length || !chasers.length || runners.length > 2 || chasers.length > 4;
+  setText($('advice'), busy ? 'A game is on. You can join the next one.' : startProblem() ?? (zom ? zombieAdvice : teamAdvice)(runners.length, chasers.length) ?? uneven ?? '');
+  $<HTMLButtonElement>('start').disabled = busy || !startPlace() || !runners.length || !chasers.length || (zom ? runners.length < 2 || runners.length + chasers.length > ZOMBIES.mostPlayers || !network : runners.length > 2 || chasers.length > 4);
 }
 
 /** The last stretch, when the clock counts down instead of up. */
@@ -2125,6 +2163,9 @@ function drawHud(g: Game, now: number) {
   $('gone').style.width = `${(Math.min(1, gone) * 100).toFixed(1)}%`;
   show('grace', label === 'Head start' || flying);
   $('grace').classList.toggle('flying', flying);
+  show('zbar', !!g.z);
+  show('pips', !g.z);
+  if (g.z) drawZbar(g, now);
   const got = g.flags.length;
   const pips = $('pips');
   if (pips.dataset.got !== String(got)) {
@@ -2210,6 +2251,7 @@ function drawGame(now: number) {
   if (!runner && head) drawMeter(0, 'far', g);
   if (runner || head) return;
 
+  if (g.z) { show('meter', false); setText($('runner-state'), needleWords()); return $('runner-state').classList.add('plain'); }
   const view = seenByMe();
   const seen = shownRunner() ?? (view.sights.length ? g.runners[0] : null);
   const away = !seen ? null : touchOnly(g) ? needleWords() : view.noMap ? 'out of sight' : view.sights.length > 1 ? `${view.sights.length} dots`
@@ -2278,6 +2320,7 @@ const awayFrom = (p: Place) => {
 /** Whether the box with the flags, their photos or the exits is open. */
 let flagsOpen = false;
 function drawFlags(g: Game, runner: boolean) {
+  if (g.z) return drawPlayers(g);
   const flags = runner ? flagsNow() : null;
   if (!playing()) flagsOpen = false;
   show('flags', flagsOpen);
@@ -2316,17 +2359,18 @@ let overShown = '';
 function drawOver(now: number) {
   const g = game!;
   const end = endOf(g, now)!;
+  if (g.z) return drawZombiesOver(g, end);
   if (overShown === `${g.id}${people.size}${g.money.length}`) return;
   overShown = `${g.id}${people.size}${g.money.length}`;
   const runner = list(g.runners.map(plainName)), chasers = list(g.teams.flat().map(plainName));
   const clock = (ms: number) => timeText(Math.floor(ms / 1000) * 1000);
-  const title: Record<Ending, string> = { touch: 'Caught!', meter: 'Caught!', escaped: 'Escaped!', survived: "Time's up", cancelled: 'Game cancelled' };
+  const title: Record<Ending, string> = { touch: 'Caught!', meter: 'Caught!', escaped: 'Escaped!', survived: "Time's up", cancelled: 'Game cancelled', last: '' };
   const detail: Record<Ending, string> = {
     touch: `Touched by ${g.teams.flat().length > 1 ? 'one of ' : ''}${chasers}.`,
     meter: 'The capture meter filled up.',
     escaped: `${runner} got away with ${clock(clockEnd(g) - end.at)} to spare.`,
     survived: `${runner} survived the whole game.`,
-    cancelled: 'Everyone agreed to stop.',
+    cancelled: 'Everyone agreed to stop.', last: '',
   };
   const all = clock(g.timeLimitMs);
   const debt = purse(g).overspent;
@@ -2369,7 +2413,7 @@ function onPhaseChange(from: Phase | null, to: Phase) {
     if (moves()) { flying = true; setTimeout(() => { flying = false; render(); }, 1_000); }
     shareFix(true);
     sounds.play(CHIMES.on, [200, 100, 200, 100, 400]);
-    banner(amRunner() ? (touchOnly(game!) ? "The chasers' compasses are on" : 'The chasers can see you now') : 'The chase is on!', 6_000, 'good', 'capture');
+    banner(amRunner() ? (game!.zombies ? 'The chasers have set off' : touchOnly(game!) ? "The chasers' compasses are on" : 'The chasers can see you now') : 'The chase is on!', 6_000, 'good', 'capture');
   } else if (to === 'over') {
     gotFlag = 0;
     hush();
@@ -2411,6 +2455,10 @@ function drawSplash(now: number) {
   setText($('splash-who'), runner ? "You're the runner" : `You're chasing ${them}`);
   setText($('splash-title'), runner ? 'Get away' : 'Wait here');
   setText($('splash-words'), runner ? `You get a head start of ${wait}, when the chasers can't see you. Walk, never run.` : `${touchOnly(g) ? `When the head start ends, you'll get a compass that points at ${them}. Work with the other pair to find them.` : `You'll see where ${them} is when the head start ends.`}${partners.length ? ` Stay with ${list(partners)}.` : ''}${touchOnly(g) ? ' You have to touch them to catch them.' : ''}`);
+  if (g.zombies) {
+    setText($('splash-who'), runner ? "You're a runner" : "You're a chaser");
+    setText($('splash-words'), runner ? `You're on your own. If you're caught, you join the chasers, and the last runner left wins. You get ${wait} to get away. Walk, never run.` : `Everyone you catch joins you. Sweeps show you where the runners are, and your compass reaches further when you stay together. Touch someone to catch them.`);
+  }
   setText($('splash-label'), intro ? 'Starts in' : 'Head start');
   setText($('splash-clock'), timeText((intro ? headStart(g) : clockStart(g)) - now));
   show('splash-acts', !runner);
@@ -2491,7 +2539,7 @@ function draw() {
   drawCancel();
   drawMap();
   // The runner's first location is what chasers have been waiting for.
-  if (at === 'run' && amChaser() && framed !== game!.id && shownRunner()) {
+  if (at === 'run' && !game!.z && amChaser() && framed !== game!.id && shownRunner()) {
     framed = game!.id;
     showEveryone();
   }
@@ -2513,7 +2561,7 @@ function draw() {
 // ---------- Compasses, for two pairs of chasers ----------
 
 /** Within this, the compass changes: it could be about to end. */
-const NEARBY_M = 500;
+const NEARBY_M = 500, ZOMBIES_NEAR_M = 150;
 let nearby = false;
 /** Which ways this chaser's compass points. More than one means a card has added false ones. */
 function bearings(): { ways: number[]; old: string; near: boolean } | null {
@@ -2522,7 +2570,7 @@ function bearings(): { ways: number[]; old: string; near: boolean } | null {
   if (v.noCompass || !id || !v.sights.length) return null;
   const age = sightText(id, v.sights[0]);
   // A little further to leave than to arrive, so it doesn't flicker at the edge.
-  nearby = v.sights.length === 1 && !v.sights[0].areaM && !age.old && distanceM(v.sights[0], myFix) <= NEARBY_M * (nearby ? 1.1 : 1);
+  nearby = v.sights.length === 1 && !v.sights[0].areaM && !age.old && distanceM(v.sights[0], myFix) <= (game.z ? ZOMBIES_NEAR_M : NEARBY_M) * (nearby ? 1.1 : 1);
   return {
     ways: v.sights.map((s) => Math.round(bearingDeg(myFix!, s))),
     old: age.old ? age.ago : '', near: nearby,
@@ -2548,10 +2596,12 @@ function drawNeedle(head: boolean) {
   box.classList.toggle('ban', !!off);
   box.classList.toggle('near', !!b?.near);
   const [big, small] = box.lastElementChild!.children;
-  const name = nameOf(game!.runners[0]);
+  // In Zombies nobody is told which runner it is.
+  const name = game!.z ? 'a runner' : nameOf(game!.runners[0]);
+  if (game!.z && !b && !off) return void needleQuiet(big, small, head);
   setText(big, b ? (b.near ? 'Nearby' : b.ways.length > 1 ? `${b.ways.length} ways` : capital(compassPoint(b.ways[0]))) : off ? 'No compass' : 'Compass');
-  setText(small, b ? (b.old ? `where ${name} was ${b.old}` : b.near ? `${name} is ${compassPoint(b.ways[0])}` : b.ways.length > 1 ? 'only one is real' : `to ${name}`)
-    : off ? (myCards().some((w) => w.file.chasers?.silent) ? 'for now' : 'ask the other pair') : head ? 'after the head start' : !myFix || problem ? 'waiting for GPS' : `waiting for ${name}`);
+  setText(small, b ? (b.old ? `where ${name} was ${b.old}` : b.near ? `${capital(name)} is ${compassPoint(b.ways[0])}` : b.ways.length > 1 ? 'only one is real' : `to ${name}`)
+    : off ? (myCards().some((w) => w.file.chasers?.silent) || game!.z ? 'for now' : 'ask the other pair') : head ? 'after the head start' : !myFix || problem ? 'waiting for GPS' : `waiting for ${name}`);
   turnNeedle();
 }
 /** Turns it as the phone turns. */
@@ -2568,14 +2618,14 @@ function turnNeedle() {
 /** An arrowhead beside this chaser's own dot. Nobody else sees it. */
 let arrow: { marker: L.Marker; look: string } | null = null;
 function drawArrow() {
-  const b = bearings();
+  const b = bearings() ?? potatoWay();
   if (!b || !map) { arrow?.marker.remove(); arrow = null; return; }
   const look = `${b.ways.length}|${b.near}|${!!b.old}`;
   if (arrow?.look !== look) {
     arrow?.marker.remove();
     const head = b.near
-      ? '<path class="tip" d="M80 3l17 25-17-8-17 8z"/><path d="M80 25l20 29-20-9-20 9z"/>'
-      : '<path d="M80 30l13 21-13-6-13 6z"/>';
+      ? '<path class="tip" d="M80 27l9 13-9-4-9 4z"/><path d="M80 39l10 15-10-4.500-10 4.500z"/>'
+      : '<path d="M80 43l7 11-7-3-7 3z"/>';
     const el = drawing(b.ways.map(() => `<g>${head}</g>`).join(''), 160, '0 0 160 160');
     el.setAttribute('class', `to-runner${b.near ? ' near' : ''}${b.old ? ' old' : ''}`);
     arrow = { look, marker: L.marker(myFix!, { interactive: false, keyboard: false, zIndexOffset: 350, icon: L.divIcon({ html: el as unknown as HTMLElement, className: '', iconSize: [160, 160], iconAnchor: [80, 80] }) }).addTo(map) };
@@ -2587,7 +2637,7 @@ function drawArrow() {
 
 // ---------- Messages between chasers ----------
 
-const chatOn = () => !!game && playing() && amChaser() && game.teams.length > 1;
+const chatOn = () => !!game && playing() && amChaser() && (game.teams.length > 1 || !!game.z);
 /** Opened messages, so each is only unlocked once. */
 const openedChats = new Map<string, Chat | null>();
 /** Everything said, and separately, waypoints being locked or let go. */
@@ -2779,10 +2829,302 @@ function aboutWaypoint(m: Said) {
 }
 $('chat').addEventListener('click', openChat);
 
+// ---------- Zombies ----------
+
+let duties: Duties | null = null;
+let sensed = false;
+/** Whether a place is inside the zone, and with `soon`, inside the next one too once that's been shown. */
+function insideNow(p: LatLng, soon = false): boolean {
+  if (!network) return true;
+  const z = playing() && game!.zombies ? zoneNow(game!, Date.now()) : null;
+  const next = soon && playing() && game!.zombies ? zoneNext(game!, Date.now()) : null;
+  return (z ? inZone(z, p) : network.insideZone(p)) && (!next?.shown || inZone(next.zone, p));
+}
+const spotted = (ids: readonly string[]): Spotted[] => ids.flatMap((id) => { const f = lastFix(id); return f && f.at >= game!.startedAt ? [{ id, lat: f.lat, lng: f.lng }] : []; });
+/** Chasers who can catch people. Someone just caught has to wait. */
+const readyChasers = () => (game && whole ? spotted(whole.teams.flat().filter((id) => readyAt(whole!, id) <= Date.now())) : []);
+/** The chasers standing with one of them. */
+const groupWith = (id: string) => (groupsOf(readyChasers()).find((g) => g.some((p) => p.id === id)) ?? [{ id }]).map((p) => p.id);
+/** The group a runner's curses hit. */
+function nearestGroup(): string[] {
+  if (!myFix) return [];
+  const far = (g: Spotted[]) => Math.min(...g.map((p) => distanceM(p, myFix!)));
+  return groupsOf(readyChasers()).sort((a, b) => far(a) - far(b))[0]?.map((p) => p.id) ?? [];
+}
+const huntedNow = () => !!game?.z && amRunner() && !!myFix && isHunted(myFix, readyChasers());
+
+/** Which runner this chaser's compass has hold of. */
+let held: { game: string; id: string | null } = { game: '', id: null };
+function compassGroup(): Spotted[] {
+  const ids = groupWith(me());
+  return myCards().some((w) => w.file.chasers?.alone) ? spotted([me()]) : spotted(ids);
+}
+function target(): string | null {
+  if (!game?.z || phase() !== 'run' || !myFix || readyAt(game, me()) > Date.now()) return null;
+  if (held.game !== game.id) held = { game: game.id, id: null };
+  const group = compassGroup();
+  held.id = pickTarget(group, spotted(game.z.alive), held.id, rangeOf(group.length));
+  return held.id;
+}
+/** What the compass says when it has nobody. */
+function needleQuiet(big: Element, small: Element, head: boolean) {
+  const wait = readyAt(game!, me()) - Date.now();
+  if (head) { setText(big, 'Compass'); return setText(small, 'after the head start'); }
+  if (wait > 0) { setText(big, timeText(wait)); return setText(small, 'until you can catch'); }
+  const n = compassGroup().length;
+  setText(big, 'Nobody near');
+  setText(small, `${n > 1 ? `${n} together reach` : 'alone you reach'} ${rangeOf(n)} m`);
+}
+/** Whoever has the hot potato gets an arrowhead too, to find someone to give it to. */
+function potatoWay(): { ways: number[]; old: string; near: boolean } | null {
+  const e = amRunner() && myFix ? game?.z?.events.find((x) => !x.over && x.holder === me()) : undefined;
+  if (!e) return null;
+  const to = spotted(game!.z!.alive.filter((id) => id !== me() && id !== e.gave)).sort((a, b) => distanceM(a, myFix!) - distanceM(b, myFix!))[0];
+  return to ? { ways: [Math.round(bearingDeg(myFix!, to))], old: '', near: distanceM(to, myFix!) <= ZOMBIES_NEAR_M } : null;
+}
+
+const EVENTS: Record<ZEvent['kind'], { title: string; icon: string; words: (e: ZEvent) => string }> = {
+  rendezvous: {
+    title: 'Rendezvous', icon: '<circle cx="12" cy="11" r="5"/><circle cx="28" cy="11" r="5"/><path d="M6 34l8-14M34 34l-8-14M15 34h10"/>',
+    words: (e) => `Meet ${list(e.who.filter((id) => id !== me()).map(nameOf))} at ${e.place!.name}. You both get ${ZOMBIES.rendezvous.coins} coins if you're there together. Skip it if it's too risky.`,
+  },
+  race: {
+    title: 'Race', icon: '<path d="M9 36V5M9 6h22v16H9"/><path d="M16 6v16M24 6v16M9 14h22"/>',
+    words: (e) => `You against ${list(e.who.filter((id) => id !== me()).map(nameOf))}. First to ${e.place!.name} gets ${ZOMBIES.race.coins} coins. Walk, never run.`,
+  },
+  potato: {
+    title: 'Hot potato', icon: '<path d="M8 24c0-8 6-9 12-10s13 0 13 8-6 13-13 13S8 32 8 24z"/><path d="M14 9c-2-3 2-4 0-7M22 8c-2-3 2-4 0-7M15 24h.1M22 28h.1" stroke-width="4"/>',
+    words: (e) => (e.holder === me() ? `You have it! Get within ${ZOMBIES.potato.passM} m of another runner to pass it on. The arrowhead points at the nearest. You show up gold in sweeps, and lose ${ZOMBIES.potato.coins} coins if you still have it at the end.`
+      : `${nameOf(e.holder!)} has it. Stay more than ${ZOMBIES.potato.passM} m away from the other runners, or you could be given it. Whoever has it at the end loses ${ZOMBIES.potato.coins} coins.`),
+  },
+  showdown: {
+    title: 'Showdown', icon: '<circle cx="20" cy="20" r="15"/><circle cx="20" cy="20" r="7"/><circle cx="20" cy="20" r="1.500" fill="currentColor"/>',
+    words: (e) => `Get to ${e.place!.name}. When time runs out, the chasers can see whoever is furthest from it for ${duration(paced(game!, ZOMBIES.showdown.revealMs)).replace(/ 0 s$/, '')}.`,
+  },
+};
+function eventRows(g: Game, now: number): AtWork[] {
+  return g.z!.events.filter((e) => !e.over && e.who.includes(me())).map((e) => ({
+    key: `event${e.n}`, title: EVENTS[e.kind].title, deck: 'event', icon: EVENTS[e.kind].icon, leftMs: Math.max(0, e.until - now), totalMs: e.until - e.at, until: '', words: EVENTS[e.kind].words(e),
+    ...(e.holder === me() ? { caption: 'You!' } : {}),
+  }));
+}
+
+/** Tells this player what has just happened. */
+function announceZombies(m: Message, before: Game | null) {
+  if (!game?.z || !before?.z || before.id !== game.id || !(amRunner() || amChaser())) return;
+  const out = game.z.caught.filter((c) => !before.z!.caught.some((b) => b.id === c.id));
+  for (const { id } of out) {
+    if (id === me()) {
+      const g = game;
+      hush();
+      board.add({
+        key: `${g.id}caught`, kicker: 'Caught!', title: "You're a chaser now", deck: 'curse', icon: ICONS.chaser,
+        rows: () => [['Runners left', String(game?.z?.alive.length ?? 0), 'good'], ['Catch from', timeText(Math.max(0, readyAt(g, me()) - Date.now())), 'some']],
+        words: () => 'Find the other chasers and stay with them. The more of you there are together, the further your compasses reach.',
+        live: () => playing() && amChaser(),
+      });
+      sounds.play(CHIMES.caught, [500, 150, 500]);
+    } else if (playing()) {
+      const left = game.z.alive.length;
+      banner(`${nameOf(id)} is out. ${left} runner${left === 1 ? '' : 's'} left`, 8_000, amChaser() ? 'good' : 'careful', 'white');
+      sounds.play(CHIMES.alert, [200, 100, 200]);
+    }
+  }
+  if (m.body.type !== 'zombie' || !playing()) return;
+  const b: ZombieBody = m.body;
+  const e = game.z.events.find((x) => x.n === b.n);
+  const was = before.z.events.find((x) => x.n === b.n);
+  if (b.do === 'bonus' && b.to === me() && !before.z.bonus[b.n] && amRunner()) {
+    banner(`You were the closest to a chaser: +${ZOMBIES.bonus}`, 8_000, 'careful', 'capture');
+    sounds.play(CHIMES.coins, [150, 80, 250]);
+  }
+  if (!amRunner() || !e?.who.includes(me())) return;
+  const { title, icon: art, words } = EVENTS[e.kind];
+  if (b.do === 'event' && !was) {
+    const n = e.n;
+    const live = () => game?.z?.events.find((x) => x.n === n && !x.over);
+    board.add({
+      key: `${game.id}event${n}`, kicker: e.kind === 'showdown' || e.kind === 'potato' ? 'Every runner' : `You and ${list(e.who.filter((id) => id !== me()).map(nameOf))}`, title, deck: 'exit', icon: art,
+      rows: () => { const x = live(); return x ? [['Ends in', timeText(Math.max(0, x.until - Date.now())), 'some'], ...(x.place && myFix ? [['Distance', shortDistance(distanceM(myFix, x.place)), 'good'] as Row] : []), ...(x.holder ? [['Who has it', x.holder === me() ? 'You' : nameOf(x.holder), x.holder === me() ? 'bad' : 'some'] as Row] : [])] : []; },
+      words: () => { const x = live(); return x ? words(x) : ''; },
+      live: () => playing() && amRunner() && !!live(),
+    });
+    sounds.play(CHIMES.hiding, [250, 80, 250]);
+  } else if (b.do === 'pass' && was?.holder !== e.holder) {
+    if (e.holder === me()) { banner(`${nameOf(m.from)} gave you the hot potato!`, 8_000, 'trouble'); sounds.play(CHIMES.near, [200, 80, 200, 80, 200]); }
+    else banner(m.from === me() ? `You gave it to ${nameOf(e.holder!)}` : `${nameOf(e.holder!)} has the hot potato now`, 6_000, m.from === me() ? 'good' : 'news');
+  } else if (e.over && was && !was.over) {
+    if (e.kind === 'race') banner(e.winner === me() ? `You won the race: +${ZOMBIES.race.coins}` : e.winner ? `${nameOf(e.winner)} won the race` : 'Nobody won the race', 8_000, e.winner === me() ? 'good' : 'news');
+    if (e.kind === 'rendezvous') banner(e.reached.length ? `You met up: +${ZOMBIES.rendezvous.coins} each` : 'The rendezvous is over', 8_000, e.reached.length ? 'good' : 'news');
+    if (e.kind === 'potato') banner(e.loser === me() ? `The hot potato cost you ${ZOMBIES.potato.coins} coins` : e.loser ? `${nameOf(e.loser)} was left with the hot potato` : 'The hot potato is over', 8_000, e.loser === me() ? 'trouble' : 'good');
+    if (e.kind === 'showdown') banner(e.loser === me() ? 'You were the furthest. The chasers can see you!' : e.loser ? `${nameOf(e.loser)} lost the showdown` : 'The showdown is over', 8_000, e.loser === me() ? 'trouble' : 'good');
+  }
+}
+/** Cards that were waiting for a sweep are used up by it. */
+function swept(id: string) {
+  for (const c of whole?.cards ?? []) {
+    const r = CARDS.get(c.id)?.file.runner;
+    if (id === me() && c.owner === id && c.state === 'played' && (r?.skipsSweep || r?.fakesSweep)) sendCard(c, 'done');
+  }
+}
+let sweptAt = -2;
+let sweptGame = '';
+let zoneSaid = '';
+function runDuties(now: number) {
+  if (!room || !whole?.z || phase() !== 'run' || !(amRunner() || amChaser())) return;
+  const g = game!, mine = myCards();
+  const has = (what: 'skipsSweep' | 'fakesSweep' | 'crossesBorder') => mine.some((w) => w.file.runner?.[what]);
+  // The first person who is here acts for everyone. Bots can't, because their phone already does.
+  const keeper = whole.z!.all.filter((id) => !isBot(id) && isHere(id)).sort()[0] === me();
+  duties?.tick(whole, now, [
+    ...(amRunner() ? [{ id: me(), at: myFix, skips: has('skipsSweep'), fakes: has('fakesSweep'), crosses: has('crossesBorder') }] : []),
+    ...(bots?.everyone ?? []),
+  ], { chasers: readyChasers(), runners: spotted(whole.runners), inside: (p) => insideNow(p), streets: world().streets, keeper });
+
+  const n = sweepNow(g, now);
+  if (sweptGame !== g.id) { sweptGame = g.id; sweptAt = n - 1; }
+  if (n > sweptAt) {
+    sweptAt = n;
+    // Only as it happens, not when the page is opened later.
+    if (paced(g, ZOMBIES.sweepMs) - sweepIn(g, now) < 4_000) { ping(); sounds.play(CHIMES.sonar, [80]); }
+  }
+  const next = zoneNext(g, now), at = zoneNow(g, now);
+  const say = `${g.id}${at?.at ?? 0}${!!next?.shown}`;
+  if (zoneSaid && zoneSaid !== say && zoneSaid.startsWith(g.id)) {
+    if (next?.shown && zoneSaid === `${g.id}${at?.at ?? 0}false`) banner(`The next zone is on your map. It closes in ${shortTime(next.inMs)}`, 8_000, 'news', 'map');
+    else if (at) { banner('The zone has closed in', 8_000, insideNow(myFix ?? at) ? 'news' : 'trouble', 'map'); sounds.play(CHIMES.careful, [200, 100, 200]); }
+  }
+  zoneSaid = say;
+}
+/** The sweep going round the map. */
+function ping() {
+  const el = $('radar');
+  if (!moves() || !$('map-cover').hidden) return;
+  el.hidden = true;
+  void el.offsetWidth;
+  el.hidden = false;
+  setTimeout(() => { el.hidden = true; }, 3_200);
+}
+
+let nextZone: { at: number; layer: L.Polygon } | null = null;
+/** The next circle, once it's been shown. The one in force is drawn with the fares. */
+function drawZone() {
+  const next = game?.zombies && playing() && (amRunner() || amChaser()) ? zoneNext(game, Date.now()) : null;
+  const at = next?.shown ? next.zone.at : null;
+  if (nextZone && nextZone.at !== at) { nextZone.layer.remove(); nextZone = null; }
+  if (at !== null && !nextZone && map) nextZone = { at, layer: L.polygon(ringOf(next!.zone), { color: '#00706b', weight: 4, dashArray: '2 9', lineCap: 'round', fillColor: '#00706b', fillOpacity: 0.07, interactive: false }).addTo(map) };
+}
+const blips = new Map<string, L.Marker>();
+/** What the chasers know: a dot for each runner from the last sweep, fading, and anyone they can see live. */
+function drawBlips() {
+  const wanted = new Map<string, { at: LatLng; kind: string; fade: number }>();
+  const now = Date.now();
+  if (game?.z && amChaser() && phase() === 'run') {
+    const { z } = game, n = sweepNow(game, now);
+    const live = z.alive.filter((id) => z.outside[id] || (z.revealed[id] ?? 0) > now);
+    const fade = 0.35 + 0.65 * (sweepIn(game, now) / paced(game, ZOMBIES.sweepMs));
+    for (const p of z.pings) if (p.n === n && z.alive.includes(p.by) && !live.includes(p.by)) p.spots.forEach((at, i) => wanted.set(`${p.by}${n}${i}`, { at, kind: p.gold ? 'gold' : '', fade }));
+    for (const p of spotted(live)) wanted.set(`${p.id}live`, { at: p, kind: 'live', fade: 1 });
+  }
+  for (const [key, pin] of blips) if (!wanted.has(key)) { pin.remove(); blips.delete(key); }
+  for (const [key, { at, kind, fade }] of wanted) {
+    let pin = blips.get(key);
+    if (!pin) {
+      const el = Object.assign(document.createElement('div'), { className: `pin blip ${kind}` });
+      el.append(document.createElement('b'));
+      if (kind) el.append(Object.assign(document.createElement('span'), { textContent: kind === 'live' ? 'Live' : 'Hot potato' }));
+      pin = L.marker(at, { interactive: false, keyboard: false, zIndexOffset: 390, icon: L.divIcon({ html: el, className: '', iconSize: [120, 50], iconAnchor: [60, 15] }) }).addTo(map!);
+      blips.set(key, pin);
+    }
+    pin.setLatLng(at).setOpacity(fade);
+  }
+}
+/** The second line of the top bar: the next sweep, the next zone, and how many runners are left. */
+function drawZbar(g: Game, now: number) {
+  const next = zoneNext(g, now);
+  setText($('z-sweep'), timeText(sweepIn(g, now)));
+  $('z-sweep').parentElement!.classList.toggle('soon', phase() === 'run' && sweepIn(g, now) < 11_000);
+  show('z-zone-box', !!next);
+  if (next) setText($('z-zone'), next.inMs > 60_000 ? shortTime(next.inMs) : timeText(next.inMs));
+  setText($('z-left'), `${g.z!.alive.length} left`);
+}
+/** The list behind the number of runners left. */
+function drawPlayers(g: Game) {
+  if (!playing()) flagsOpen = false;
+  show('flags', flagsOpen);
+  show('collect', false);
+  setText($('orders'), amRunner() ? 'Be the last runner left. Every sweep shows the chasers where you are, and whoever is closest to a chaser gets coins.' : 'Catch every runner. Stay together, and your compasses reach further.');
+  setText($('flags-title'), `Runners left: ${g.z!.alive.length}`);
+  const out = [...g.z!.caught].reverse();
+  drawSpotList($('spots'), [
+    ...g.z!.alive.map((id) => ({ kind: 'flag' as const, name: nameOf(id), state: 'Still running', done: false })),
+    ...out.map((c) => ({ kind: 'flag' as const, name: nameOf(c.id), state: `Caught at ${timeText(Math.max(0, Math.floor((c.at - clockStart(g)) / 1000) * 1000))}`, done: true })),
+  ]);
+  if ($('photos').childElementCount) $('photos').replaceChildren();
+}
+function drawZombiesOver(g: Game, end: NonNullable<Game['end']>) {
+  if (overShown === `${g.id}${people.size}`) return;
+  overShown = `${g.id}${people.size}`;
+  const clock = (ms: number) => timeText(Math.max(0, Math.floor(ms / 1000) * 1000));
+  const rows = [
+    ...g.z!.alive.map((id) => ({ id, ms: end.at - clockStart(g), won: end.how !== 'cancelled' })),
+    ...[...g.z!.caught].reverse().map((c) => ({ id: c.id, ms: c.at - clockStart(g), won: false })),
+  ];
+  const winners = rows.filter((r) => r.won), mine = rows.find((r) => r.id === me());
+  const cancelled = end.how === 'cancelled';
+  $('over-top').className = `over-top ${cancelled ? '' : mine?.won ? 'runner' : 'chaser'}`;
+  setText($('over-who'), 'Zombies');
+  setText($('result'), cancelled ? 'Game cancelled' : mine?.won ? 'You win!' : winners.length === 1 ? `${plainName(winners[0].id)} wins` : winners.length ? 'They got away' : 'Everyone was caught');
+  setText($('result-detail'), cancelled ? 'Everyone agreed to stop.' : winners.length === 1 ? 'The last runner left.' : winners.length ? `${list(winners.map((w) => plainName(w.id)))} lasted the whole game.` : '');
+  show('score', !cancelled && !!mine);
+  if (mine) { setText($('score-time'), clock(mine.ms)); setText($('score-how'), 'How long you lasted as a runner'); }
+  $('recap').replaceChildren(...rows.map((r, i) => {
+    const li = document.createElement('li');
+    li.append(Object.assign(document.createElement('strong'), { textContent: clock(r.ms) }), icon(r.won ? 'flag' : 'white', 24), Object.assign(document.createElement('span'), { textContent: `${i + 1}. ${plainName(r.id)}` }));
+    return li;
+  }));
+}
+
+/** What bots know. */
+function botsInZombies(): NonNullable<BotView['zombies']> {
+  const g = whole!, now = Date.now();
+  return {
+    ready: (id) => readyAt(g, id) <= now,
+    dots: g.z!.pings.filter((p) => p.n === sweepNow(g, now) && g.runners.includes(p.by)).flatMap((p) => p.spots),
+    wander() {
+      const z = zoneNext(g, now)?.shown ? zoneNext(g, now)!.zone : zoneNow(g, now);
+      const about = z ?? { lat: APP.mapCentre[0], lng: APP.mapCentre[1], radiusM: 1_800 };
+      return travel(about, Math.random() * 360, Math.sqrt(Math.random()) * about.radiusM * 0.85);
+    },
+    goal(id) {
+      const e = g.z!.events.find((x) => !x.over && x.who.includes(id));
+      if (e?.holder === id) return spotted(g.runners.filter((r) => r !== id && r !== e.gave)).sort((a, b) => distanceM(a, lastFix(id)!) - distanceM(b, lastFix(id)!))[0] ?? null;
+      return e?.place ?? null;
+    },
+  };
+}
+const caughtFor = new Map<string, number>();
+/** Bots own up when a chaser has been right beside them, and a person is told when a bot has caught them. */
+function catchBots(now: number) {
+  const hunters = readyChasers();
+  for (const b of bots!.everyone) {
+    if (!b.at || !whole!.runners.includes(b.id)) continue;
+    const near = hunters.some((c) => distanceM(c, b.at!) <= 25);
+    const secs = near ? (caughtFor.get(b.id) ?? 0) + 1 : 0;
+    caughtFor.set(b.id, secs);
+    if (secs === 4) void room!.send({ type: 'caught', game: game!.id, how: 'touch', at: now }, b.secret);
+  }
+  // Two seconds in a row, so it isn't just passing by.
+  if (amRunner() && myFix && hunters.some((c) => isBot(c.id) && distanceM(c, myFix!) <= 15)) {
+    if (now - botCaughtMe > 12_000) { botCaughtMe = now; banner('A bot has touched you. Tap the white flag twice.', 10_000, 'trouble', 'white'); }
+  }
+}
+let botCaughtMe = 0;
+
 // ---------- Bots ----------
 
 const botView = (): BotView => ({
-  game: playing() ? game : null, phase: phase(), here: problem ? null : myFix, placeOf: (id) => lastFix(id), near: streetName,
+  game: playing() ? whole : null, phase: phase(), zombies: game?.z && playing() ? botsInZombies() : undefined, here: problem ? null : myFix, placeOf: (id) => lastFix(id), near: streetName,
   compass: (team) => touchOnly(game!) && !working(game!.cards, Date.now()).some(({ held, file }) => {
     const active = activeOf(held, Date.now(), team);
     const hides = isFor(file, active) && file.chasers?.hides;
@@ -2790,19 +3132,21 @@ const botView = (): BotView => ({
   }),
 });
 function runBots(now: number) {
+  runDuties(now);
   if (!bots?.count) return;
   bots.tick(now, botView(), (b, c) => say(c, b));
   if (!game || phase() !== 'run') return;
+  if (game.z) catchBots(now);
   // They walk into traps like anyone else.
-  for (const held of trapsSet(game.cards)) {
+  for (const held of trapsSet(whole!.cards)) {
     const { file } = CARDS.get(held.id)!;
     if (!held.place || !file.trap || (file.trap.manual && !held.firedAt)) continue;
-    const bot = bots.chasers.find((b) => distanceM(b.at, held.place!) <= file.trap!.radiusM);
+    const bot = bots.placed.find((b) => whole!.teams.flat().includes(b.id) && distanceM(b.at, held.place!) <= file.trap!.radiusM);
     if (!bot) continue;
     once(`bot${held.key}`, () => {
       const data = safely<unknown>(held.id, null, () => file.setUp?.(tableNow([], Math.max(0, game!.teams.findIndex((t) => t.includes(bot.id))))) ?? null);
       void room!.send({ type: 'card', game: game!.id, key: held.key, step: 'sprung', deck: held.deck, card: held.id, cost: 0, data, locked: null, bus: false, at: Math.max(now, held.changedAt + 1),
-        place: { name: held.place!.name, lat: bot.at.lat, lng: bot.at.lng } }, bot.secret);
+        place: { name: held.place!.name, lat: bot.at.lat, lng: bot.at.lng }, ...(game!.z ? { hits: groupWith(bot.id) } : {}) }, bot.secret);
     });
   }
 }
@@ -2828,7 +3172,7 @@ function tapTwice(id: string, question: string, action: () => void) {
 }
 sure($('caught'), () => {
   if (game && playing()) void room?.send({ type: 'caught', game: game.id, how: 'touch', at: Date.now() });
-}, () => banner('Been caught? Tap the flag again to end the game.', 4_000, 'careful'));
+}, () => banner(`Been caught? Tap the flag again to ${game?.z ? 'join the chasers' : 'end the game'}.`, 4_000, 'careful'));
 tapTwice('leave', 'Tap again to leave', () => void leave());
 tapTwice('cancel', 'Tap again to confirm', () => {
   if (game && playing()) void room?.send({ type: 'cancel', game: game.id });
@@ -2836,8 +3180,8 @@ tapTwice('cancel', 'Tap again to confirm', () => {
 
 /** What a setting's tile shows once an option is picked. */
 const short = (o: HTMLOptionElement, words: string) => { o.dataset.short = words; return o; };
-const SHORT: Record<string, string> = { full: '2 hours', quick: '10 min', practice: 'Practice' };
-for (const [value, l] of Object.entries(LENGTHS)) if (practice || value !== 'practice') $<HTMLSelectElement>('length').add(short(new Option(l.label, value), SHORT[value]));
+const SHORT: Record<string, string> = { full: '2 hours', quick: '10 min', zombies: 'Zombies', practice: 'Practice', practiceZombies: 'Zombies' };
+for (const [value, l] of Object.entries(LENGTHS)) if (practice || !value.startsWith('practice')) $<HTMLSelectElement>('length').add(short(new Option(l.label, value), SHORT[value]));
 for (const m of [RULES.captureDistanceM, RULES.captureFallbackM]) $<HTMLSelectElement>('distance').add(short(new Option(`${m} m`, String(m)), `${m} m`));
 
 $<HTMLSelectElement>('start-at').add(short(new Option('Where we are now', 'here'), 'Here'));
@@ -2853,6 +3197,7 @@ function drawButtons() {
     if (again) $(id).append(Object.assign(document.createElement('span'), { className: 'sure', textContent: again }));
   };
   put('fit', 'all'); put('show-trains', 'train'); put('show-buses', 'bus'); put('pocket', 'lock'); put('menu', 'menu'); put('chat', 'chat');
+  put('z-ping', 'sweep', 20); put('z-ring', 'zone', 20); put('z-run', 'white', 20);
   put('pop-close', 'cross', 18); put('menu-close', 'cross', 24); put('grace', 'dove', 36);
   put('ask', 'deck', 38, 'Get a challenge', 'Tap again');
   put('caught', 'white', 34, "I've been caught", 'Tap again');
@@ -2879,6 +3224,7 @@ $('menu').addEventListener('click', () => openMenu(!$('game').classList.contains
 $('menu-close').addEventListener('click', () => openMenu(false));
 document.querySelector('.map-area')!.addEventListener('pointerdown', (e) => { if (!(e.target as Element).closest('#menu')) openMenu(false); });
 $('pips').addEventListener('click', () => { const on = !flagsOpen; closePop(); openMenu(false); flagsOpen = on; render(); });
+$('zbar').addEventListener('click', () => { const on = !flagsOpen; closePop(); openMenu(false); flagsOpen = on; render(); });
 $('flags-close').addEventListener('click', () => { flagsOpen = false; render(); });
 
 /** Pages that cover the whole screen, opened from the menu. */
@@ -2923,6 +3269,12 @@ function howToPlay() {
       row('chaser', 'capture', 'Fill the capture meter', `Both of you need to stay within ${RULES.captureDistanceM} m of the runner. Touching them works too.`),
       row('chaser', 'compass', 'Two pairs? Use your compass', "It points at the runner. Ask the other pair which way theirs points to work out where they are, then touch them."),
       row('curse', 'deadzone', 'Watch for curses', "Circles on your map show what's stopping you."),
+      document.createElement('hr'),
+      title('gold', 'Zombies, for 7 or more'),
+      row('runner', 'flag', 'Be the last runner left', 'Everyone runs alone, with their own coins and cards. Get caught and you join the chasers.'),
+      row('gold', 'sweep', 'Watch the sweep', `Every ${ZOMBIES.sweepMs / 60_000} minutes chasers see a dot for every runner. The runner closest to a chaser gets ${ZOMBIES.bonus} coins.`),
+      row('runner', 'zone', 'Stay in the zone', 'It keeps shrinking. Outside it, chasers see you live and you lose coins.'),
+      row('chaser', 'compass', 'Chasers, stay together', `Your compass reaches ${ZOMBIES.compass.aloneM} m alone, and up to ${ZOMBIES.compass.mostM} m in a group.`),
       Object.assign(document.createElement('p'), { className: 'safe', textContent: 'Walk, never run. Look up near roads and platforms.' }),
       fullRules(),
     );
@@ -2957,6 +3309,11 @@ $('start').addEventListener('click', () => {
     startedAt: Math.max(Date.now(), game?.end?.how === 'cancelled' ? game.end.at + 1_000 : 0), introMs, headStartMs: !FAST && length === 'full' ? usual : headStartMs, timeLimitMs, captureFillMs, startingCoins, freeCards,
     captureM: touch ? 0 : Number($<HTMLSelectElement>('distance').value), runners, teams,
   };
+  if (zombiesChosen() && network) {
+    const pace = import.meta.env.DEV && params.has('pace') ? Number(params.get('pace')) : length === 'practiceZombies' ? ZOMBIES.practicePace : 1;
+    const net = network;
+    Object.assign(setup, { captureM: 0, freeCards: 1, headStartMs: LENGTHS[length].headStartMs, timeLimitMs: ZOMBIES.timeLimitMs * pace, zombies: { pace, zones: makeZones(net.edge, [...net.stops, ...net.stations], (p) => net.insideZone(p), pace) } });
+  }
   void room.send({ type: 'start', setup });
 });
 $('again').addEventListener('click', () => { if (game) store.set('seen', game.id); render(); });

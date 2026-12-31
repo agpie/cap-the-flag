@@ -11,7 +11,8 @@
     "test:phones": "tsx tests/two-phones.ts",
     "test:cards": "tsx tests/card-phones.ts",
     "test:five": "tsx tests/five-phones.ts",
-    "test:bots": "tsx tests/bot-phones.ts"
+    "test:bots": "tsx tests/bot-phones.ts",
+    "test:zombies": "tsx tests/zombie-phones.ts"
   },
   "dependencies": {
     "@fontsource/doto": "^6.0.0",

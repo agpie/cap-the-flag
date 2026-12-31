@@ -3,6 +3,7 @@ import { bearingDeg, card, distanceM, pickOne, travel, type Place } from '../../
 export default card<{ flag: number; place: Place }>({
   title: 'Flag swap',
   icon: '<path d="M8 35V6h15l-4 5 4 5H8"/><path d="M18 29h16M28 23l6 6-6 6"/>',
+  zombies: false,
   effect: 'Swap one flag you haven’t collected for a closer one.',
   secret: true,
   needsFlags: true,

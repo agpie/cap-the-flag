@@ -2,6 +2,7 @@ import { finalizeEvent, generateSecretKey, getPublicKey, type Event } from 'nost
 import type { Filter } from 'nostr-tools/filter';
 import * as nip44 from 'nostr-tools/nip44';
 import type { Closeness, Setup } from '../game';
+import type { EventKind, ZombieBody, ZombieSetup } from '../zombies';
 import type { Deck } from '../kit/card';
 import type { Place } from '../places';
 import { NETWORK, PHOTO } from '../settings';
@@ -45,7 +46,10 @@ export type Body =
       deck: Deck; card: string; cost: number; place: Place | null; data: unknown; locked: string[] | null; at: number;
       /** Set off from a bus. */
       bus: boolean;
+      /** The only chasers it affects. */
+      hits?: string[];
     }
+  | ZombieBody
   /** The runner left the map and lost their coins. */
   | { type: 'stray'; game: string; at: number }
   | { type: 'cancel'; game: string }
@@ -59,7 +63,7 @@ export interface Message { id: string; from: string; at: number; body: Body }
 const LIVE_KIND = 24_517;
 const STORED_KIND = 4_517;
 const STORED: readonly Body['type'][] = [
-  'join', 'leave', 'start', 'plan', 'flag', 'photo', 'exits', 'escaped', 'trip', 'earn', 'stray', 'challenge', 'card', 'caught', 'cancel', 'alert', 'chat',
+  'join', 'leave', 'start', 'plan', 'flag', 'photo', 'exits', 'escaped', 'trip', 'earn', 'stray', 'challenge', 'card', 'caught', 'cancel', 'alert', 'chat', 'zombie',
 ];
 const isStored = (b: Body) => STORED.includes(b.type);
 
@@ -87,7 +91,7 @@ const str = (v: unknown, max: number): v is string => typeof v === 'string' && v
 
 const HEX_ID = /^[0-9a-f]{64}$/;
 const isId = (v: unknown): v is string => typeof v === 'string' && HEX_ID.test(v);
-const isIds = (v: unknown): v is string[] => Array.isArray(v) && v.length > 0 && v.length <= 8 && v.every(isId);
+const isIds = (v: unknown): v is string[] => Array.isArray(v) && v.length > 0 && v.length <= 16 && v.every(isId);
 
 export function parsePlaces(v: unknown): Place[] | null {
   if (!Array.isArray(v) || !v.length || v.length > 6) return null;
@@ -96,6 +100,31 @@ export function parsePlaces(v: unknown): Place[] | null {
 }
 const isFlag = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0 && (v as number) < 10;
 const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/;
+
+const isSpot = (v: unknown): v is { lat: number; lng: number } => { const p = v as Place | null; return !!p && num(p.lat) && num(p.lng) && Math.abs(p.lat) <= 90 && Math.abs(p.lng) <= 180; };
+const EVENTS: readonly EventKind[] = ['rendezvous', 'race', 'potato', 'showdown'];
+function parseZombies(v: ZombieSetup): ZombieSetup | null {
+  if (!num(v.pace) || v.pace <= 0 || v.pace > 1 || !Array.isArray(v.zones) || !v.zones.length || v.zones.length > 10) return null;
+  if (!v.zones.every((q) => isSpot(q) && num(q.radiusM) && q.radiusM > 0 && num(q.at) && q.at >= 0)) return null;
+  return { pace: v.pace, zones: v.zones.map(({ lat, lng, radiusM, at }) => ({ lat, lng, radiusM, at })) };
+}
+function parseZombie(b: Record<string, unknown>): ZombieBody | null {
+  if (!isId(b.game) || !num(b.at) || !Number.isInteger(b.n) || (b.n as number) < 0) return null;
+  const base = { type: 'zombie' as const, game: b.game, n: b.n as number, at: b.at };
+  switch (b.do) {
+    case 'ping': return Array.isArray(b.spots) && b.spots.length <= 3 && b.spots.every(isSpot) && (b.near === null || num(b.near)) ? { ...base, do: 'ping', spots: b.spots.map(({ lat, lng }) => ({ lat, lng })), near: b.near, gold: b.gold === true } : null;
+    case 'bonus': case 'pass': return isId(b.to) ? { ...base, do: b.do, to: b.to } : null;
+    case 'over': return b.to === null || isId(b.to) ? { ...base, do: 'over', to: b.to } : null;
+    case 'outside': return typeof b.on === 'boolean' ? { ...base, do: 'outside', on: b.on } : null;
+    case 'sap': case 'reach': return { ...base, do: b.do };
+    case 'mark': return num(b.value) ? { ...base, do: 'mark', value: b.value } : null;
+    case 'event': {
+      const place = b.place === null ? null : parsePlaces([b.place])?.[0];
+      return place !== undefined && isIds(b.who) && EVENTS.includes(b.kind as EventKind) ? { ...base, do: 'event', kind: b.kind as EventKind, who: b.who, place } : null;
+    }
+    default: return null;
+  }
+}
 
 function parseSetup(v: unknown): Setup | null {
   if (typeof v !== 'object' || v === null) return null;
@@ -109,7 +138,9 @@ function parseSetup(v: unknown): Setup | null {
   if (!start || !['full', 'wide', 'quick'].includes(s.mode)) return null;
   const { startedAt, introMs = 0, headStartMs, timeLimitMs, captureM, captureFillMs, startingCoins, freeCards, runners, teams, mode } = s;
   if (![startingCoins, freeCards].every((n) => n === undefined || (num(n) && n >= 0 && n <= 10_000))) return null;
-  return { mode, start, startedAt, introMs, headStartMs, timeLimitMs, captureM, captureFillMs, startingCoins, freeCards, runners, teams };
+  const zombies = s.zombies && parseZombies(s.zombies);
+  if (zombies === null) return null;
+  return { mode, start, startedAt, introMs, headStartMs, timeLimitMs, captureM, captureFillMs, startingCoins, freeCards, runners, teams, ...(zombies ? { zombies } : {}) };
 }
 
 /** Checks a decrypted message really has the shape we expect. */
@@ -182,7 +213,7 @@ export function parseBody(v: unknown): Body | null {
       if (JSON.stringify(data).length > 8_000) return null;
       return {
         type: 'card', game: b.game, key: b.key, step: b.step as 'bought', deck: b.deck as Deck, card: b.card, cost: b.cost, place, data,
-        locked: b.locked as string[] | null, at: b.at, bus: b.bus === true,
+        locked: b.locked as string[] | null, at: b.at, bus: b.bus === true, ...(isIds(b.hits) ? { hits: b.hits } : {}),
       };
     }
     case 'stray':
@@ -191,6 +222,8 @@ export function parseBody(v: unknown): Body | null {
       return isId(b.game) ? { type: 'cancel', game: b.game } : null;
     case 'alert':
       return str(b.text, 200) ? { type: 'alert', text: b.text } : null;
+    case 'zombie':
+      return parseZombie(b);
     case 'chat':
       return isId(b.game) && isIds(b.to) && Array.isArray(b.keys) && b.keys.length === b.to.length && b.keys.every((k) => str(k, 400)) && str(b.sealed, 32_000)
         ? { type: 'chat', game: b.game, to: b.to, keys: b.keys as string[], sealed: b.sealed }
