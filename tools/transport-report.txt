@@ -1,9 +1,10 @@
-calls 491
+calls 487
 stations 69
 edges 135
 bus stops 1443
+with a letter 1342
 bus route directions 342
-by hand: the four Elizabeth line links
+by hand: Liverpool Street-Farringdon (elizabeth), Tottenham Court Road-Farringdon (elizabeth), Bond Street-Tottenham Court Road (elizabeth), Bond Street-Paddington (elizabeth)
 planner: Hoxton-Shoreditch High Street (windrush)
-estimate: none
+estimate: 
 problems: none
