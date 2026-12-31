@@ -137,7 +137,7 @@ describe('zombies', () => {
     expect(purse(viewAs(g, A)).coins).toBe(1300);
   });
   it('puts each circle near the middle of the runners, inside the one before, with streets', () => {
-    for (let i = 0; i < 25; i++) {
+    for (let i = 0; i < Number(process.env.TIMES ?? 40); i++) {
       // Everyone off to one side, some of them right by the edge of the map.
       const people = Array.from({ length: 5 }, () => streets[Math.floor(Math.random() * streets.length)]).map((p) => ({ lat: p.lat, lng: p.lng }));
       const mid = { lat: people.reduce((s, p) => s + p.lat, 0) / 5, lng: people.reduce((s, p) => s + p.lng, 0) / 5 };
@@ -146,7 +146,7 @@ describe('zombies', () => {
         const at: { lat: number; lng: number } = nextCentre(k, before, people, streets, inside)!;
         expect(inside(at)).toBe(true);
         if (before) expect(distanceM(at, before) + ZOMBIES.radiiM[k]).toBeLessThanOrEqual(before.radiusM + 1);
-        if (!k) expect(distanceM(at, mid)).toBeLessThan(3_500);
+        if (!k) expect(distanceM(at, mid)).toBeLessThan(2_500);
         before = { ...at, radiusM: ZOMBIES.radiiM[k] };
       }
       expect(streets.filter((s) => distanceM(s, before!) < 250).length).toBeGreaterThan(0);

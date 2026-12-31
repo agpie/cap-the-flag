@@ -265,15 +265,18 @@ export function nextCentre(n: number, before: Zone | null, runners: readonly Lat
   const room = before ? before.radiusM - r : Infinity;
   const held = (p: LatLng): LatLng => (before && distanceM(before, p) > room ? travel(before, bearingDeg(before, p), room * 0.999) : p);
   let best: { p: LatLng; score: number } | null = null;
-  for (let i = 0; i < 80; i++) {
+  // If it comes to it, any street that's close enough, starting with the nearest.
+  const fallback = streets.filter((s) => inside(s) && (!before || distanceM(before, s) <= room)).sort((a, b) => distanceM(a, mid) - distanceM(b, mid)).slice(0, 40);
+  for (let i = 0; i < 80 + fallback.length; i++) {
     // A small step away at first, and further only if nowhere near is any good.
-    const p = held(travel(mid, random() * 360, Math.sqrt(random()) * r * Z.drift * (1 + i / 20)));
+    const p = i < 80 ? held(travel(mid, random() * 360, Math.sqrt(random()) * r * Z.drift * (1 + i / 20))) : { lat: fallback[i - 80].lat, lng: fallback[i - 80].lng };
     const good = [0, 45, 90, 135, 180, 225, 270, 315].filter((way) => inside(travel(p, way, r * 0.8))).length;
-    const roads = streets.filter((s) => distanceM(s, p) <= r).length;
-    const score = (inside(p) ? 0 : 50) + (8 - good) * (before ? 1 : 3) + (roads < 5 ? 20 - roads : 0) + distanceM(p, mid) / r;
+    // Near the middle, so that the next circle can have some too.
+    const roads = streets.filter((s) => inside(s) && distanceM(s, p) <= r * 0.55).length;
+    const score = (inside(p) ? 0 : 50) + (8 - good) * 0.5 + (roads < 3 ? 30 - 8 * roads : 0) + (3 * distanceM(p, mid)) / r;
     if (!best || score < best.score) best = { p, score };
     // The first good one will do, or it would always be dead centre.
-    if (good >= 7 && roads >= 5 && inside(p)) return p;
+    if (good >= 5 && roads >= 3 && inside(p)) return p;
   }
   return best!.p;
 }
