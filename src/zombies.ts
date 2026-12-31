@@ -1,6 +1,6 @@
 /**
  * The rules of Zombies, for seven or more: a few chasers, everyone else runs
- * alone, and whoever is caught joins the chasers. The last runner left wins.
+ * alone, and whoever is caught joins the chasers. The last one to be caught wins.
  * Like the rest of the game, it is worked out from everyone's messages.
  */
 import type { Entry, Game } from './game';
@@ -9,13 +9,13 @@ import type { Place } from './places';
 import { CARDS } from './kit/card-engine';
 import { ZOMBIES as Z } from './settings';
 
-export interface Zone extends LatLng { radiusM: number; /** When it closes in, counted from when the chase begins. */ at: number }
+export interface Zone extends LatLng { radiusM: number }
 /** Chosen by whoever starts the game, and shown to everyone bit by bit. */
-export interface ZombieSetup { zones: Zone[]; /** 1 for a real game. Practice games go faster. */ pace: number }
+export interface ZombieSetup { zones: Zone[]; /** How far the edge of the map is from the middle of the first circle, which is where it starts moving in from. */ fromM: number; /** 1 for a real game. Practice games go faster. */ pace: number }
 
 export type EventKind = 'rendezvous' | 'race' | 'potato' | 'showdown';
 export interface ZEvent {
-  n: number; kind: EventKind; who: string[]; place: Place | null; at: number; until: number;
+  n: number; kind: EventKind; /** Whose phone began it. */ by: string; who: string[]; place: Place | null; at: number; until: number;
   reached: string[];
   /** Who has the hot potato, and who they got it from. */
   holder: string | null; gave: string | null; heldAt: number;
@@ -24,8 +24,9 @@ export interface ZEvent {
 }
 export interface Ping { n: number; by: string; spots: LatLng[]; near: number | null; gold: boolean; at: number }
 export interface ZState {
-  /** Everyone who began the game. */
+  /** Everyone who began the game, and how many of them were runners. */
   all: string[];
+  began: number;
   caught: { id: string; at: number }[];
   pings: Ping[];
   /** Who got the coins for being closest at each sweep. */
@@ -56,7 +57,7 @@ export type ZombieBody = { type: 'zombie'; game: string; n: number; at: number }
   | { do: 'over'; to: string | null }
 );
 
-export const newState = (all: string[]): ZState => ({ all, caught: [], pings: [], bonus: {}, outside: {}, revealed: {}, events: [], penalty: {}, saps: [], alive: [], curses: [] });
+export const newState = (all: string[], began: number): ZState => ({ all, began, caught: [], pings: [], bonus: {}, outside: {}, revealed: {}, events: [], penalty: {}, saps: [], alive: [], curses: [] });
 type Raw = Game & { z: ZState; zombies: ZombieSetup };
 const pay = (g: Game, by: string, entry: Entry) => g.money.push({ ...entry, by });
 const LASTS: Record<EventKind, number> = { rendezvous: Z.pairs.forMs, race: Z.pairs.forMs, potato: Z.potato.forMs, showdown: Z.showdown.forMs };
@@ -73,7 +74,7 @@ export function zombieStep(g: Raw, from: string, b: ZombieBody) {
     case 'bonus':
       if (z.bonus[b.n] || !g.runners.includes(b.to)) return;
       z.bonus[b.n] = b.to;
-      return void pay(g, b.to, { kind: 'earn', at: b.at, label: 'Closest to a chaser', amount: Z.bonus });
+      return void pay(g, b.to, { kind: 'earn', at: b.at, label: 'Closest to a chaser', amount: bonusNow(g, b.at) });
     case 'outside': if (alive) z.outside[from] = b.on ? b.at : 0; return;
     case 'sap': {
       const key = `${from}${b.n}`;
@@ -83,8 +84,9 @@ export function zombieStep(g: Raw, from: string, b: ZombieBody) {
     }
     case 'event': {
       const who = b.who.filter((id) => g.runners.includes(id));
-      if (e || who.length < 2) return;
-      z.events.push({ n: b.n, kind: b.kind, who, place: b.place, at: b.at, until: b.at + LASTS[b.kind] * g.zombies.pace, reached: [], holder: b.kind === 'potato' ? who[0] : null, gave: null, heldAt: b.at, marks: {}, over: false, winner: null, loser: null });
+      // One at a time, and only if nobody else's phone got there first.
+      if (e || who.length < 2 || z.events.some((x) => !x.over)) return;
+      z.events.push({ n: b.n, kind: b.kind, who, place: b.place, by: from, at: b.at, until: b.at + LASTS[b.kind] * g.zombies.pace, reached: [], holder: b.kind === 'potato' ? who[0] : null, gave: null, heldAt: b.at, marks: {}, over: false, winner: null, loser: null });
       return;
     }
     case 'reach':
@@ -94,7 +96,7 @@ export function zombieStep(g: Raw, from: string, b: ZombieBody) {
       if (on.kind === 'rendezvous') { on.reached = on.who; for (const id of on.who) if (g.runners.includes(id)) pay(g, id, { kind: 'earn', at: b.at, label: 'Rendezvous', amount: Z.rendezvous.coins }); }
       return;
     case 'pass':
-      if (on?.kind === 'potato' && on.holder === from && g.runners.includes(b.to) && b.to !== on.gave) Object.assign(on, { holder: b.to, gave: from, heldAt: b.at });
+      if (on?.kind === 'potato' && on.holder === from && g.runners.includes(b.to) && mayPass(g, on, b.to, b.at)) Object.assign(on, { holder: b.to, gave: from, heldAt: b.at });
       return;
     case 'mark': if (on?.kind === 'showdown' && alive) on.marks[from] ??= b.value; return;
     case 'over':
@@ -117,8 +119,10 @@ export function zombieCaught(g: Raw, id: string, at: number, stays: boolean) {
     // Nobody is left holding it, or nobody is left to meet or race.
     if (e.holder === id || (e.kind !== 'showdown' && e.who.filter((w) => g.runners.includes(w)).length < 2)) e.over = true;
   }
-  if (g.runners.length <= 1) g.end = { how: 'last', at };
+  if (!g.runners.length) g.end = { how: 'last', at };
 }
+/** Whether whoever has the hot potato can give it to someone. It can't go straight back. */
+export const mayPass = (g: Game, e: ZEvent, to: string, now: number) => to !== e.holder && (to !== e.gave || now - e.heldAt >= paced(g, Z.potato.backMs));
 
 /** The game as one player's phone needs it: a runner is alone against the chasers, with their own coins and cards. */
 export function viewAs(g: Game, me: string): Game {
@@ -137,25 +141,68 @@ export const paced = (g: Game, ms: number) => ms * (g.zombies?.pace ?? 1);
 export const sweepNow = (g: Game, now: number) => Math.floor(since(g, now) / paced(g, Z.sweepMs));
 export const sweepIn = (g: Game, now: number) => { const t = since(g, now), every = paced(g, Z.sweepMs); return t < 0 ? -t : every - (t % every); };
 export const sweepAt = (g: Game, n: number) => g.startedAt + (g.introMs ?? 0) + g.headStartMs + n * paced(g, Z.sweepMs);
+
+export interface Stage { from: Zone; to: Zone; /** When it starts and stops moving, counted from when the chase begins. */ startAt: number; endAt: number }
+/**
+ * When each circle closes in. Left alone they're evenly spread, and every catch
+ * brings the rest forward by the same share, so that with three runners left
+ * they all come one after another, and the last two are in the smallest one.
+ */
+export function stagesOf(g: Game): Stage[] {
+  const { zones, fromM } = g.zombies!, { caught, began } = g.z!;
+  const full = paced(g, Z.lastShrinkMs), least = paced(g, Z.leastWarnMs), share = (k: number) => (k + 1) / zones.length;
+  const due = zones.map((_, k) => share(k) * full);
+  let t = 0, done = 0, left = began;
+  for (const c of caught) {
+    const at = Math.max(t, since(g, c.at));
+    done = Math.min(1, done + (at - t) / full);
+    t = at;
+    left--;
+    done = left <= 3 ? 1 : done + (1 - done) / (left - 2);
+    // Nothing already on its way changes, and there's always a little warning.
+    due.forEach((was, k) => { if (was > at) due[k] = Math.min(was, Math.max(at + (share(k) - done) * full, at + least)); });
+  }
+  const out: Stage[] = [];
+  zones.forEach((to, k) => {
+    const from = out[k - 1]?.to ?? { ...to, radiusM: Math.max(fromM, to.radiusM) };
+    const startAt = Math.max(due[k], k ? out[k - 1].endAt + least : 0);
+    out.push({ from, to, startAt, endAt: startAt + paced(g, ((from.radiusM - to.radiusM) / Z.shrinkMps) * 1000) });
+  });
+  return out;
+}
+export interface ZoneNow extends Zone { moving: boolean; /** It's still closing in on the first circle, so the edge of the map counts too. */ first: boolean }
 /** The circle everyone has to be inside, or null while it's still the whole map. */
-export const zoneNow = (g: Game, now: number): Zone | null => g.zombies!.zones.filter((q) => q.at <= since(g, now)).at(-1) ?? null;
-/** The next one, and how long until it closes in. `shown` is whether players may see it yet. */
-export function zoneNext(g: Game, now: number): { zone: Zone; inMs: number; shown: boolean } | null {
-  const zone = g.zombies!.zones.find((q) => q.at > since(g, now));
-  if (!zone) return null;
-  const inMs = zone.at - since(g, now);
-  return { zone, inMs, shown: inMs <= paced(g, Z.warnMs) };
+export function zoneNow(g: Game, now: number): ZoneNow | null {
+  const t = since(g, now), stages = stagesOf(g);
+  const k = stages.filter((s) => s.startAt <= t).length - 1;
+  if (k < 0) return null;
+  const { from, to, startAt, endAt } = stages[k];
+  const part = Math.min(1, (t - startAt) / Math.max(1, endAt - startAt));
+  const mix = (a: number, b: number) => a + (b - a) * part;
+  return { lat: mix(from.lat, to.lat), lng: mix(from.lng, to.lng), radiusM: mix(from.radiusM, to.radiusM), moving: part < 1, first: k === 0 && part < 1 };
 }
-/** Everything the runners are set to do, in order. Showdowns are numbered from 100. */
-export function dueEvent(g: Game, now: number): { n: number; showdown: boolean } | null {
-  const t = since(g, now);
-  const fights = Math.floor((t - paced(g, Z.showdown.fromMs)) / paced(g, Z.showdown.everyMs));
-  if (fights >= 0) return { n: 100 + fights, showdown: true };
-  const n = Z.eventsAt.filter((at) => paced(g, at) <= t).length - 1;
-  return n < 0 ? null : { n, showdown: false };
+/** The circle that's coming, and how long until it starts closing in, or 0 while it is. `shown` is whether players may see it yet. */
+export function zoneNext(g: Game, now: number): { zone: Zone; n: number; inMs: number; shown: boolean } | null {
+  const t = since(g, now), stages = stagesOf(g);
+  const n = stages.findIndex((s) => s.endAt > t);
+  if (n < 0) return null;
+  const inMs = Math.max(0, stages[n].startAt - t);
+  return { zone: stages[n].to, n, inMs, shown: inMs <= paced(g, Z.warnMs) };
 }
-/** Someone just caught can't catch anyone straight away. */
-export const readyAt = (g: Game, id: string) => (g.z?.caught.find((c) => c.id === id)?.at ?? -Infinity) + paced(g, Z.turnMs);
+/** Whether the last circle has started closing in. Trains stop, buses cost more, and curses and traps are over. */
+export const isEndgame = (g: Game, now: number) => !!g.z && since(g, now) >= stagesOf(g).at(-1)!.startAt;
+/** What being the closest to a chaser is worth. It grows each time the zone has closed in. */
+export const bonusNow = (g: Game, now: number) => Z.bonus.first + Z.bonus.more * stagesOf(g).filter((s) => s.endAt <= since(g, now)).length;
+/** Which showdown is due, if any. They're numbered from 100. */
+export function dueShowdown(g: Game, now: number): number | null {
+  const t = since(g, now) - stagesOf(g).at(-1)!.startAt - paced(g, Z.showdown.afterMs);
+  return t < 0 ? null : 100 + Math.floor(t / paced(g, Z.showdown.everyMs));
+}
+/** Whether a runner asking for a challenge could get one with other runners. */
+export const eventAllowed = (g: Game, now: number) => {
+  const z = g.z!, last = z.events.at(-1);
+  return z.alive.length >= 2 && !isEndgame(g, now) && !z.events.some((e) => !e.over) && (!last || now - last.at >= paced(g, Z.events.gapMs));
+};
 
 // ---------- Compasses ----------
 
@@ -187,7 +234,7 @@ export const isHunted = (runner: LatLng, chasers: readonly Spotted[]) =>
 // ---------- Choosing places ----------
 
 /** Circles inside circles, ending somewhere busy. */
-export function makeZones(edge: readonly LatLng[], busy: readonly LatLng[], inside: (p: LatLng) => boolean, pace: number, random: () => number = Math.random): Zone[] {
+export function makeZones(edge: readonly LatLng[], busy: readonly LatLng[], inside: (p: LatLng) => boolean, random: () => number = Math.random): Zone[] {
   const radii = Z.radiiM, last = radii[radii.length - 1];
   const fits = (p: LatLng, r: number) => [0, 60, 120, 180, 240, 300].every((way) => inside(travel(p, way, r)));
   const tries = Array.from({ length: 60 }, () => busy[Math.floor(random() * busy.length)]).filter((p) => p && fits(p, last * 1.5));
@@ -202,7 +249,7 @@ export function makeZones(edge: readonly LatLng[], busy: readonly LatLng[], insi
       const moved = Array.from({ length: 12 }, () => travel(inner, random() * 360, Math.sqrt(random()) * room));
       at = moved.find((p) => fits(p, radii[i] * 0.8)) ?? moved.find(inside) ?? inner;
     }
-    out.unshift({ lat: at.lat, lng: at.lng, radiusM: radii[i], at: Z.shrinkAt[i] * pace });
+    out.unshift({ lat: at.lat, lng: at.lng, radiusM: radii[i] });
   }
   return out;
 }
@@ -222,8 +269,17 @@ export function fairSpot(people: readonly LatLng[], streets: readonly Place[], i
   return best?.place ?? null;
 }
 
-/** Points round a circle, for drawing it. */
-export const ringOf = (z: { lat: number; lng: number; radiusM: number }): LatLng[] => Array.from({ length: 72 }, (_, i) => travel(z, i * 5, z.radiusM));
+/** Points round a circle, for drawing it. While `within` is given, it's cut off where that ends. */
+export const ringOf = (z: Zone, within?: (p: LatLng) => boolean): LatLng[] => Array.from({ length: 120 }, (_, i) => {
+  let far = z.radiusM;
+  if (within && !within(travel(z, i * 3, far))) {
+    let near = 0;
+    for (let k = 0; k < 14; k++) { const half = (near + far) / 2; if (within(travel(z, i * 3, half))) near = half; else far = half; }
+  }
+  return travel(z, i * 3, far);
+});
+/** How far the edge of the map is from a circle's middle, at most. */
+export const reachOf = (edge: readonly LatLng[], z: LatLng) => Math.max(...edge.map((p) => distanceM(p, z)));
 export const inZone = (z: Zone, p: LatLng) => distanceM(z, p) <= z.radiusM;
 /** Somewhere to pretend to be: a fair way off, but still inside. */
 export function fakeSpot(at: LatLng, inside: (p: LatLng) => boolean, random: () => number = Math.random): LatLng {

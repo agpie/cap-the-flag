@@ -8,7 +8,7 @@ import { CARDS, deckName, takeCredit, type Held, spent } from './kit/card-engine
 import type { Fix, Message, Role } from './net/room';
 import type { Place } from './places';
 import { RULES, TRACKING, ZOMBIES, type Mode } from './settings';
-import { newState, zombieCaught, zombieStep, type ZombieSetup, type ZState } from './zombies';
+import { isEndgame, newState, zombieCaught, zombieStep, type ZombieSetup, type ZState } from './zombies';
 
 export interface Setup {
   mode: Mode;
@@ -31,7 +31,7 @@ export interface Setup {
   zombies?: ZombieSetup;
 }
 
-export type Ending = 'touch' | 'meter' | 'escaped' | 'survived' | 'cancelled' | /** Only one runner is left. */ 'last';
+export type Ending = 'touch' | 'meter' | 'escaped' | 'survived' | 'cancelled' | /** Every runner has been caught. */ 'last';
 export interface End { how: Ending; at: number }
 export interface Game extends Setup {
   id: string;
@@ -142,7 +142,7 @@ export function replay(messages: readonly Message[]): { people: Map<string, Pers
       }
     } else if (body.type === 'start') {
       // Two people can press start together. The first one counts.
-      if (!game || endOf(game, body.setup.startedAt)) game = { ...body.setup, id, end: null, cancelVotes: [], flags: [], flagTimes: [], exits: null, money: [], challenger: null, penaltyUntil: 0, cards: [], ...(body.setup.zombies ? { z: newState([...body.setup.runners, ...body.setup.teams.flat()]) } : {}) };
+      if (!game || endOf(game, body.setup.startedAt)) game = { ...body.setup, id, end: null, cancelVotes: [], flags: [], flagTimes: [], exits: null, money: [], challenger: null, penaltyUntil: 0, cards: [], ...(body.setup.zombies ? { z: newState([...body.setup.runners, ...body.setup.teams.flat()], body.setup.runners.length) } : {}) };
     } else if (body.type === 'flag' || body.type === 'exits' || body.type === 'escaped' || body.type === 'caught') {
       if (game?.id !== body.game || !game.runners.includes(from)) continue;
       if (body.at >= clockEnd(game) || body.at < game.startedAt || game.end) continue;
@@ -188,6 +188,9 @@ export function replay(messages: readonly Message[]): { people: Map<string, Pers
   return { people, game };
 }
 
+/** Whether it's the last part of the game, when curses and traps can only be traded in: after the third flag, or in the last circle. */
+export const isEscaping = (g: Game, now: number) => g.flags.length >= RULES.flags || isEndgame(g, now);
+
 /** Moves a card on, if this player can do that to it. */
 function cardStep(game: Game, from: string, body: Extract<Message['body'], { type: 'card' }>) {
   const { key, step, at } = body;
@@ -210,7 +213,7 @@ function cardStep(game: Game, from: string, body: Extract<Message['body'], { typ
     Object.assign(held, { firedAt: held.firedAt ?? at, changedAt: at });
   } else if (step === 'dropped' && runner && held.state === 'held') {
     held.state = 'done';
-  } else if (step === 'sold' && runner && held.state === 'held' && game.flags.length >= RULES.flags && spent(held.id)) {
+  } else if (step === 'sold' && runner && held.state === 'held' && isEscaping(game, at) && spent(held.id)) {
     held.state = 'done';
     // The runner's phone picks the amount, and every phone checks it's a fair one.
     const { least, most, step: by } = RULES.tradeIn, worth = Number(body.data);
@@ -306,7 +309,7 @@ export function teamAdvice(runners: number, chasers: number): string | null {
 export function zombieAdvice(runners: number, chasers: number): string | null {
   const all = runners + chasers, start = all >= 10 ? 3 : 2;
   if (!runners || !chasers) return 'You need at least one chaser to start with, and two runners.';
-  if (runners < 2) return 'You need at least two runners. The last one left wins.';
+  if (runners < 2) return 'You need at least two runners. The last one caught wins.';
   if (all > ZOMBIES.mostPlayers) return `Up to ${ZOMBIES.mostPlayers} people can play.`;
   if (all < 7) return `Fine for a test. A real game is 7 or more, with ${start} chasers to start with.`;
   return chasers === start ? null : `${all} players works best with ${start} chasers to start with.`;

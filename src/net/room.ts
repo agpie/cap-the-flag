@@ -105,8 +105,8 @@ const isSpot = (v: unknown): v is { lat: number; lng: number } => { const p = v 
 const EVENTS: readonly EventKind[] = ['rendezvous', 'race', 'potato', 'showdown'];
 function parseZombies(v: ZombieSetup): ZombieSetup | null {
   if (!num(v.pace) || v.pace <= 0 || v.pace > 1 || !Array.isArray(v.zones) || !v.zones.length || v.zones.length > 10) return null;
-  if (!v.zones.every((q) => isSpot(q) && num(q.radiusM) && q.radiusM > 0 && num(q.at) && q.at >= 0)) return null;
-  return { pace: v.pace, zones: v.zones.map(({ lat, lng, radiusM, at }) => ({ lat, lng, radiusM, at })) };
+  if (!v.zones.every((q) => isSpot(q) && num(q.radiusM) && q.radiusM > 0) || !num(v.fromM)) return null;
+  return { pace: v.pace, fromM: v.fromM, zones: v.zones.map(({ lat, lng, radiusM }) => ({ lat, lng, radiusM })) };
 }
 function parseZombie(b: Record<string, unknown>): ZombieBody | null {
   if (!isId(b.game) || !num(b.at) || !Number.isInteger(b.n) || (b.n as number) < 0) return null;

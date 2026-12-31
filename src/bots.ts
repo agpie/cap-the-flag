@@ -5,7 +5,7 @@ import { compassPoint } from './kit/challenge';
 import type { Chat } from './kit/chat';
 import type { Role, Room, RoomStorage } from './net/room';
 
-interface Bot { id: string; secret: number[]; name: string; role: Role; at: LatLng | null; sentAt: number; toldAt: number; joinedAt: number; goal?: LatLng | null }
+interface Bot { id: string; secret: number[]; name: string; role: Role; at: LatLng | null; sentAt: number; toldAt: number; joinedAt: number; goal?: LatLng | null; sweep?: number }
 const NAMES = ['Ash', 'Bea', 'Cy', 'Dot', 'Eve', 'Fin', 'Gus', 'Hal', 'Ivy', 'Jo', 'Kit', 'Lou', 'Max', 'Nia'];
 /** What a bot's phone is called, which is how every phone knows it's a bot. */
 export const BOT = 'Bot';
@@ -25,10 +25,13 @@ export interface BotView {
   near(at: LatLng): string;
   /** What bots need to know in Zombies. */
   zombies?: {
-    /** Whether a chaser can catch people yet. */
-    ready(id: string): boolean;
-    /** Dots from the last sweep. */
+    /** Dots from the last sweep, and which sweep that was. */
     dots: LatLng[];
+    sweep: number;
+    /** How many times faster than usual this practice game is. */
+    fast: number;
+    /** Whether a place is inside the zone, and the next one once it's been shown. */
+    inside(p: LatLng): boolean;
     /** Somewhere to walk to inside the zone. */
     wander(): LatLng;
     /** Where an event wants this runner to be, if anywhere. */
@@ -138,17 +141,20 @@ export class Bots {
     if (v.game!.runners.includes(bot.id)) {
       if (this.still && v.phase === 'run') return;
       const event = z.goal(bot.id);
-      if (!event && (!bot.goal || distanceM(bot.goal, at) < 20)) bot.goal = z.wander();
-      return to(event ?? bot.goal!, v.phase === 'head' ? 30 : 5);
+      if (!event && (!bot.goal || !z.inside(bot.goal) || distanceM(bot.goal, at) < 20)) bot.goal = z.wander();
+      return to(event ?? bot.goal!, v.phase === 'head' ? 30 : 5 * z.fast);
     }
-    if (v.phase !== 'run' || this.still || !z.ready(bot.id)) return;
-    const near = v.game!.runners.map((id) => v.placeOf(id)).filter((p): p is LatLng => !!p && distanceM(p, at) < 250).sort((a, c) => distanceM(a, at) - distanceM(c, at))[0];
-    if (near) { bot.goal = null; return distanceM(near, at) > 4 ? to(near, 7) : undefined; }
-    if (!bot.goal || distanceM(bot.goal, at) < 20) {
-      const dots = z.dots.filter((d) => distanceM(d, at) > 60);
-      bot.goal = dots.length ? dots[Math.floor(Math.random() * Math.min(3, dots.length))] : z.wander();
+    if (v.phase !== 'run' || this.still) return;
+    const near = v.game!.runners.map((id) => this.all.find((b) => b.id === id)?.at ?? v.placeOf(id)).filter((p): p is LatLng => !!p && distanceM(p, at) < 250).sort((a, c) => distanceM(a, at) - distanceM(c, at))[0];
+    if (near) { bot.goal = null; return distanceM(near, at) > 4 ? to(near, 7 * z.fast) : undefined; }
+    // Every sweep is a fresh start.
+    if (!bot.goal || bot.sweep !== z.sweep || distanceM(bot.goal, at) < 20) {
+      const fresh = bot.sweep !== z.sweep;
+      bot.sweep = z.sweep;
+      const dots = z.dots.filter((d) => distanceM(d, at) > 60).sort((a, c) => distanceM(a, at) - distanceM(c, at));
+      bot.goal = fresh && dots.length ? dots[Math.floor(Math.random() * Math.min(2, dots.length))] : z.wander();
     }
-    to(bot.goal, 7);
+    to(bot.goal, 7 * z.fast);
   }
 }
 

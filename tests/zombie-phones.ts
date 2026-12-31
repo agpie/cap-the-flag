@@ -25,7 +25,7 @@ for (const p of [r, c]) { await tools(p, true); await p.selectOption('#speed', {
 // They still spread out during the head start, and then hold still.
 await r.locator('#bots-still').evaluate((e: HTMLElement) => e.click());
 await r.click('#start');
-await has(r, 'splash-words', 'last runner left wins');
+await has(r, 'splash-words', 'last one caught wins');
 await shot(r, 'z-splash');
 await has(c, 'splash-words', 'Everyone you catch joins you');
 await has(r, 'coins', '1,000', 20_000);
@@ -58,18 +58,28 @@ await c.click('#chat');
 check(await c.isVisible('#chat-page'), 'chasers can message each other');
 await c.click('#chat-page [data-close]');
 
-// ---------- Zone, bonus and events ----------
-await r.waitForFunction(() => document.querySelectorAll('.leaflet-overlay-pane path[stroke="#00706b"]').length === 1, null, { timeout: 40_000 });
+// ---------- Challenges between runners ----------
+const ask = async (kind: string) => {
+  await r.locator('#ask-kind').evaluate((e: HTMLSelectElement, v) => { e.value = v; }, `together:${kind}`);
+  await r.click('#ask'); await r.click('#ask');
+};
+await ask('potato');
+await has(r, 'board', 'Hot potato', 15_000);
+await shot(r, 'z-event');
+await r.click('#board button');
+const inPotato = async () => (await log(r)).filter((m) => m.body.do === 'event').at(-1)!.body;
+check((await inPotato()).kind === 'potato', 'a runner can draw a challenge for everyone');
+check((await r.locator('#z-prize').isVisible()) && (await text(r, 'z-coins')) === '200' && !(await c.isVisible('#z-prize')), 'runners see what being the closest is worth');
+
+// ---------- Zone and bonus ----------
+await r.waitForFunction(() => document.querySelectorAll('.leaflet-overlay-pane path[stroke="#00706b"]').length === 1, null, { timeout: 60_000 });
 await r.evaluate(() => (window as unknown as { gameMap: { setView(at: number[], z: number, o: object): void } }).gameMap.setView([51.512, -0.13], 12.5, { animate: false }));
 await r.waitForTimeout(600);
 await shot(r, 'z-next');
 check(true, 'the next zone is shown before it closes in');
-await has(r, 'board', /Rendezvous|Race|Hot potato/, 60_000).catch(async () => {
-  const got = (await log(r)).filter((m) => m.body.do === 'event').map((m) => m.body.kind);
-  check(got.length > 0, `an event has begun (${got.join()})`);
-});
-await shot(r, 'z-event');
-if (await r.isVisible('#board button')) await r.click('#board button');
+await has(r, 'z-zone', 'closing', 60_000);
+await r.waitForTimeout(6_000);
+await shot(r, 'z-closing');
 await walk(r, { lat: 51.5700, lng: -0.1300 });
 await has(r, 'strip', 'Outside', 20_000);
 await c.waitForSelector('.pin.blip.live', { timeout: 15_000 });
@@ -91,16 +101,24 @@ const play = async (id: string, title: string) => {
 };
 if (await r.isVisible('#board button')) await r.click('#board button');
 // Zed comes to stand beside the runner, so theirs is the nearest group.
-await walk(c, { lat: 51.5139, lng: -0.1240 });
+await walk(c, { lat: 51.51305, lng: -0.1240 });
 await play('sixth-sense', 'Sixth sense');
 await has(r, 'working', 'On you!', 15_000);
 await shot(r, 'z-sense');
 check(true, 'sixth sense says when a chaser has you on their compass');
+// Bots may be standing there too, so make sure it's Zed's group.
+await c.waitForTimeout(1_000);
 await play('static', 'Static');
 await has(c, 'board', /Static[\s\S]*Compass/, 15_000);
 check(true, 'a curse reaches the nearest chasers');
 await c.click('#board button');
 await has(c, 'needle', 'No compass');
+
+// ---------- Closest ----------
+await c.waitForTimeout(500);
+await r.waitForSelector('#z-prize.mine');
+await shot(r, 'z-closest');
+check((await r.locator('.pin.me.closest').count()) === 1, 'a gold coin shows when you are the closest to a chaser');
 
 // ---------- Being caught ----------
 await r.click('#caught'); await r.click('#caught');
@@ -110,8 +128,10 @@ await r.click('#board button');
 check(await r.isVisible('#needle') && !(await r.isVisible('#purse')) && await r.isVisible('#chat') && !(await r.isVisible('#meter')), 'a caught runner becomes a chaser with a compass and messages');
 await shot(r, 'z-turned');
 await r.locator('#bots-still').evaluate((e: HTMLElement) => e.click());
-for (const p of [r, c]) await has(p, 'result', /wins|They got away/, 330_000);
+for (const p of [r, c]) await has(p, 'result', /win|They got away/, 760_000);
 await shot(r, 'z-over');
+const boards = (await log(c)).filter((m) => m.body.type === 'caught').length;
+console.log('caught', boards);
 check((await r.locator('#recap li').count()) === 7, 'the end lists every runner and how long they lasted');
 check((await text(r, 'recap')) === (await text(c, 'recap')).replace('Rae', 'Rae'), 'and both phones agree');
 const kinds = new Set((await log(c)).filter((m) => m.body.type === 'zombie').map((m) => m.body.do));
