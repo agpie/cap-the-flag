@@ -124,15 +124,17 @@ Chasers travel without spending coins.
 
 ### Compasses
 
-With two chasing pairs, nobody sees where the runner is. Once the head start ends, each chaser’s compass points at the runner from where they are standing, and draws the same line on their map. It doesn’t say how far away the runner is, but the runner is where two lines from different places cross.
+With two chasing pairs, nobody sees where the runner is. Once the head start ends, each chaser’s compass points at the runner from where they are standing, and an arrowhead beside their own dot points the same way. Each chaser only sees their own. It doesn’t say how far away the runner is, so the two pairs have to work out where their directions cross.
 
-- A chaser within 30 m of the runner is told so, because the compass can’t point well that close.
+- Within 500 m of the runner, the compass says “Nearby” and the arrowhead grows and turns gold.
 - If the runner’s signal drops, the compass points to their last known position and says how old it is.
 - The compass goes off whenever a card takes the map away.
 
 ### Messages
 
-Two chasing pairs can message each other in the game. They can type, send which way their compass points, or tap the map to send a waypoint with a picture of it. Waypoints stay on everyone’s map for 20 minutes and compass lines for 4 minutes. The runner can’t read any of it.
+Two chasing pairs can message each other in the game. They can send text, photos, and waypoints with a picture of the map. A waypoint fades off the chasers’ maps over 5 minutes, unless someone locks it. Tap one to lock it or let it fade. The runner can’t read any of it.
+
+Compasses can’t be sent, but chasers can say which way theirs points.
 
 Use these messages rather than another app or a call, so that Radio silence works.
 

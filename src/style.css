@@ -680,9 +680,17 @@ button.big { min-height: 56px; font-size: 21px; padding: 5px 14px 0; }
 .needle > .icon { flex: none; }
 .needle.ban > .icon, .needle > .icon:not([viewBox='0 0 100 100']) { margin-left: 8px; }
 .needle strong { font-size: 25px; }
-.sent-line b { width: 16px; height: 16px; border-radius: 50%; background: #fff; border: 4px solid var(--runner); }
+/* The arrowhead beside a chaser's own dot. It grows and turns gold when the runner is nearby. */
+.to-runner { display: block; pointer-events: none; overflow: visible; filter: drop-shadow(0 1px 2px #10162b80); }
+.to-runner path { fill: #e8551a; stroke: #fff; stroke-width: 3; stroke-linejoin: round; paint-order: stroke; }
+.to-runner.near path { fill: var(--gold); stroke: var(--ink); stroke-width: 5; }
+.to-runner.old { opacity: 0.5; }
+.to-runner.near .tip { animation: closing 0.9s ease-in-out infinite; }
+@keyframes closing { 50% { opacity: 0.15; } }
+@media (prefers-reduced-motion: reduce) { .to-runner.near .tip { animation: none; } }
+.tile.needle.near { background: var(--gold); }
 .waypoint { color: var(--chaser); }
-.waypoint .icon { filter: drop-shadow(0 0 2px #fff) drop-shadow(0 0 2px #fff); }
+.waypoint > .icon { filter: drop-shadow(0 0 2px #fff) drop-shadow(0 0 2px #fff); }
 
 /* Messages between chasers. */
 #chat { position: relative; }
@@ -700,8 +708,7 @@ button.big { min-height: 56px; font-size: 21px; padding: 5px 14px 0; }
 .mine .said { background: var(--chaser); color: #fff; }
 .said:has(img) { width: 288px; max-width: 100%; }
 .said img { display: block; width: calc(100% + 28px); max-width: none; aspect-ratio: 26 / 15; margin: -9px -14px 8px; }
-.said-place, .said-line { display: flex; align-items: center; gap: 8px; }
-.said-line strong { display: block; font-size: 21px; font-weight: 900; line-height: 1.1; padding-top: 3px; } .said-line small { font-size: 15px; font-weight: 700; }
+.said-place { display: flex; align-items: center; gap: 8px; }
 .said-at { font-size: 14px; font-weight: 600; color: #55607a; }
 .chat-foot { padding: 10px 12px calc(12px + env(safe-area-inset-bottom)); border-top: 2px solid #e2e7ed; display: grid; gap: 8px; }
 .chat-note { margin: 0; padding: 8px 12px 5px; border-radius: 6px; background: var(--curse); color: #fff; font-size: 16px; font-weight: 800; line-height: 1.2; }
@@ -715,3 +722,5 @@ button.big { min-height: 56px; font-size: 21px; padding: 5px 14px 0; }
 .chat-form input { flex: 1; min-width: 0; min-height: 52px; }
 .chat-form button { flex: none; width: 60px; min-height: 52px; padding: 0; display: grid; place-items: center; }
 .night .chat-log li:not(.mine) .said { background: #c9d1de; }
+.waypoint span .icon { display: inline-block; vertical-align: -1px; margin-right: 4px; }
+.ask-place span { font-size: 16px; font-weight: 700; }

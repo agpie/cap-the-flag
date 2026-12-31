@@ -1,20 +1,24 @@
-/** Messages between chasers: words, waypoints with a picture, and which way a compass points. */
-import type { LatLng } from '../geo';
+/** Messages between chasers: words, photos, and waypoints with a picture of the map. */
 import type { Place } from '../places';
 import { drawing, icon } from '../icons';
-import { compassPoint, compassShort } from './challenge';
 
-export interface Line { from: LatLng; bearing: number }
-export interface Chat { text: string; place?: Place; line?: Line; jpeg?: string }
+export interface Chat {
+  text: string;
+  jpeg?: string;
+  place?: Place;
+  /** A waypoint that stays until someone lets it fade. */
+  locked?: boolean;
+  /** Not a message: it locks a waypoint sent earlier, or lets it fade. */
+  keep?: { id: string; on: boolean };
+}
 export interface Said extends Chat { id: string; from: string; at: number }
 
 export const CHAT = {
   maxText: 160,
   /** A picture has to fit in one message. */
   maxJpeg: 18_000,
-  /** Waypoints and compass lines stay on the map this long. */
-  waypointMs: 20 * 60_000,
-  lineMs: 4 * 60_000,
+  /** How long a waypoint takes to fade off the map. */
+  waypointMs: 5 * 60_000,
   quick: ['Where are you?', "We're close", 'On our way', 'Going underground'],
 } as const;
 
@@ -28,19 +32,20 @@ export function parseChat(v: any): Chat | null {
     if (!spot(v.place) || typeof v.place.name !== 'string' || v.place.name.length > 60) return null;
     out.place = { name: v.place.name, lat: v.place.lat, lng: v.place.lng };
   }
-  if (v.line !== undefined) {
-    if (!spot(v.line.from) || !num(v.line.bearing)) return null;
-    out.line = { from: { lat: v.line.from.lat, lng: v.line.from.lng }, bearing: v.line.bearing };
+  if (v.locked === true) out.locked = true;
+  if (v.keep !== undefined) {
+    if (typeof v.keep?.id !== 'string' || v.keep.id.length > 80 || typeof v.keep.on !== 'boolean') return null;
+    out.keep = { id: v.keep.id, on: v.keep.on };
   }
   if (v.jpeg !== undefined) {
     if (typeof v.jpeg !== 'string' || v.jpeg.length > CHAT.maxJpeg || !/^[A-Za-z0-9+/]+={0,2}$/.test(v.jpeg)) return null;
     out.jpeg = v.jpeg;
   }
-  return out.text || out.place || out.line ? out : null;
+  return out.text || out.place || out.jpeg || out.keep ? out : null;
 }
 
 /** The same message in a few words, for the banner. */
-export const inShort = (c: Chat) => c.text || (c.place ? `Waypoint near ${c.place.name}` : `Runner is ${compassPoint(c.line!.bearing)} of us`);
+export const inShort = (c: Chat) => c.text || (c.place ? `Waypoint near ${c.place.name}` : 'Sent a photo');
 
 export interface ChatHost {
   said(): Said[];
@@ -51,9 +56,11 @@ export interface ChatHost {
   when(at: number): string;
   /** Starts choosing a spot on the map. */
   waypoint(): void;
-  /** This phone's compass, if it's working. */
-  line(): Line | null;
-  /** Shows a waypoint or a line on the map. */
+  /** Takes a photo and sends it. */
+  photo(): void;
+  /** Shows a photo big. */
+  look(jpeg: string): void;
+  /** Shows a waypoint on the map. */
   show(said: Said): void;
 }
 
@@ -62,7 +69,6 @@ const make = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', words = '
 export class ChatPage {
   private shown = '';
   private input = make('input');
-  private lineButton = make('button', '', '');
   private log = make('ol', 'chat-log');
   private note = make('p', 'chat-note');
   constructor(box: HTMLElement, private host: ChatHost) {
@@ -75,12 +81,13 @@ export class ChatPage {
     }
     const tools = make('div', 'chat-tools');
     const way = make('button');
-    way.type = this.lineButton.type = 'button';
+    const photo = make('button');
+    way.type = photo.type = 'button';
     way.append(icon('pin', 26), 'Waypoint');
     way.addEventListener('click', () => host.waypoint());
-    this.lineButton.append(icon('compass', 26), 'Compass');
-    this.lineButton.addEventListener('click', () => { const line = host.line(); if (line) host.send({ text: '', line }); });
-    tools.append(way, this.lineButton);
+    photo.append(icon('camera', 26), 'Photo');
+    photo.addEventListener('click', () => host.photo());
+    tools.append(way, photo);
     const form = make('form', 'chat-form');
     this.input.maxLength = CHAT.maxText;
     this.input.placeholder = 'Message';
@@ -102,10 +109,8 @@ export class ChatPage {
     box.append(this.log, foot);
   }
 
-  /** `compass` is whether this game has them, and `quiet` why some chasers can't be reached. */
-  update(compass: boolean, quiet: string) {
-    this.lineButton.hidden = !compass;
-    this.lineButton.disabled = !this.host.line();
+  /** `quiet` is why some chasers can't be reached. */
+  update(quiet: string) {
     this.note.hidden = !quiet;
     if (this.note.textContent !== quiet) this.note.textContent = quiet;
     const all = this.host.said();
@@ -122,22 +127,16 @@ export class ChatPage {
     const mine = this.host.mine(m.from);
     const li = make('li', mine ? 'mine' : '');
     if (!mine && before?.from !== m.from) li.append(make('b', '', this.host.nameOf(m.from)));
-    const body = m.place || m.line ? make('button', 'said') : make('div', 'said');
+    const body = m.place || m.jpeg ? make('button', 'said') : make('div', 'said');
     if (m.jpeg) {
       const img = make('img');
       img.src = `data:image/jpeg;base64,${m.jpeg}`;
-      img.alt = `Map near ${m.place?.name ?? 'here'}`;
+      img.alt = m.place ? `Map near ${m.place.name}` : 'Photo';
       body.append(img);
     }
     if (m.text) body.append(make('span', '', m.text));
     if (m.place) { const p = make('span', 'said-place'); p.append(icon('pin', 22), `Near ${m.place.name}`); body.append(p); }
-    if (m.line) {
-      const p = make('span', 'said-line');
-      p.append(dial(m.line.bearing, 58), Object.assign(make('span'), { innerHTML: '' }));
-      p.lastElementChild!.append(make('strong', '', compassPoint(m.line.bearing).replace(/^./, (c) => c.toUpperCase())), make('small', '', `${Math.round(m.line.bearing) % 360}° from ${mine ? 'you' : 'them'}`));
-      body.append(p);
-    }
-    if (body instanceof HTMLButtonElement) { body.type = 'button'; body.addEventListener('click', () => this.host.show(m)); }
+    if (body instanceof HTMLButtonElement) { body.type = 'button'; body.addEventListener('click', () => (m.place ? this.host.show(m) : this.host.look(m.jpeg!))); }
     li.append(body, make('small', 'said-at', this.host.when(m.at)));
     return li;
   }
@@ -151,4 +150,3 @@ export function dial(bearing: number, size: number, up = 0) {
      <g class="dial-needle" transform="rotate(${bearing - up} 50 50)"><path d="M50 12l17 48-17-10-17 10z" fill="#ff7a3d" stroke="#fff" stroke-width="3" stroke-linejoin="round"/></g>`,
     size, '0 0 100 100');
 }
-export { compassPoint, compassShort };
