@@ -9,7 +9,7 @@ import { ZOMBIES } from '../src/settings';
 import { Network } from '../src/transport';
 import { nearest, pickThing, readHunts, THINGS } from '../src/hunts';
 import { Duties } from '../src/zombie-phone';
-import { bonusNow, dueShowdown, fairSpot, groupsOf, isEndgame, isHunted, nextCentre, pickTarget, rangeOf, ringOf, stagesOf, sweepNow, viewAs, zoneDue, zoneNext, zoneNow } from '../src/zombies';
+import { bonusNow, dueShowdown, fairSpot, groupsOf, isEndgame, isHunted, nextCentre, pickTarget, radiiFor, rangeOf, ringOf, skipTo, stagesOf, sweepNow, viewAs, zoneDue, zoneNext, zoneNow } from '../src/zombies';
 
 const net = new Network(JSON.parse(readFileSync('public/transport.json', 'utf8')));
 const MIN = 60_000, start = STARTS[4], G = 'f'.repeat(64);
@@ -18,7 +18,8 @@ const [A, B, C, D, X] = ['a', 'b', 'c', 'd', 'e'].map(id);
 const inside = (p: { lat: number; lng: number }) => net.insideZone(p);
 const streets = [...net.stops, ...net.stations];
 const hunts = readHunts(JSON.parse(readFileSync('public/hunts.json', 'utf8')));
-const setup: Setup = { mode: 'full', start, startedAt: 0, introMs: 0, headStartMs: 0, timeLimitMs: ZOMBIES.timeLimitMs, captureM: 0, captureFillMs: 1, runners: [A, B, C, D], teams: [[X]], zombies: { pace: 1, fromM: 5_000 } };
+const RADII = [3_600, 2_100, 1_100, 550, 250];
+const setup: Setup = { mode: 'full', start, startedAt: 0, introMs: 0, headStartMs: 0, timeLimitMs: ZOMBIES.timeLimitMs, captureM: 0, captureFillMs: 1, runners: [A, B, C, D], teams: [[X]], zombies: { pace: 1, fromM: 5_000, radiiM: RADII } };
 let n = 0;
 const msg = (from: string, body: any): Message => ({ id: String(n++).padStart(4, '0'), from, at: Math.floor((body.at ?? body.sent ?? 0) / 1000) * 1000, body });
 const z = (from: string, what: string, num: number, at: number, more = {}) => msg(from, { type: 'zombie', game: G, do: what, n: num, at, ...more });
@@ -90,6 +91,42 @@ describe('zombies', () => {
     expect([bonusNow(g, 5 * MIN), bonusNow(g, 66 * MIN), bonusNow(g, 175 * MIN)]).toEqual([100, 130, 250]);
     expect(zoneNext(g, 175 * MIN)).toBeNull();
   });
+  it('works out the circles from the size of the map and the number of players', () => {
+    const wide = new Network(JSON.parse(readFileSync('public/transport-2.json', 'utf8')));
+    const [one, two, many] = [radiiFor(net.edge, 7), radiiFor(wide.edge, 7), radiiFor(net.edge, 14)];
+    for (const r of [one, two, many]) { expect(r).toHaveLength(5); for (let k = 1; k < 5; k++) expect(r[k]).toBeLessThan(r[k - 1] * 0.75); }
+    expect([one[4], two[4], many[4]]).toEqual([250, 250, 355]);
+    expect(radiiFor(net.edge, 3)[4]).toBe(250);
+    expect(one[0], 'wider than the old 5 km').toBeGreaterThan(3_400);
+    expect(two[0]).toBeGreaterThan(one[0] * 1.5);
+    // Even from the far side of the bigger map, no circle takes more than a quarter of an hour, and it all fits in three hours.
+    const g = play();
+    Object.assign(g, { zombies: { pace: 1, radiiM: two, fromM: 12_000 } });
+    const s = stagesOf(g);
+    for (const x of s) expect(x.endAt - x.startAt).toBeLessThanOrEqual(15 * MIN);
+    expect(s.map((x) => Math.round(x.startAt / MIN))).toEqual([33, 67, 100, 134, 167]);
+  });
+  it('lets a practice game jump to just before each circle, with everything so far that much older', () => {
+    const quick = (...m: Message[]) => replay([{ id: G, from: X, at: 0, body: { type: 'start', setup: { ...setup, zombies: { pace: 0.2, fromM: 5_000, radiiM: RADII } } } as Body }, ...m]).game!;
+    const log: Message[] = [caught(A, 30_000)];
+    let now = 40_000;
+    for (let k = 0; k < 5; k++) {
+      const to = skipTo(quick(...log), now)!;
+      expect(to.n).toBe(k);
+      log.push(z(B, 'skip', k, now, { ms: to.ms }));
+      expect(stagesOf(quick(...log))[k].startAt - (now - clockStart(quick(...log)))).toBeCloseTo(ZOMBIES.skipToMs, -2);
+      now += 1000;
+      expect(zoneDue(quick(...log), now)).toBe(k);
+      log.push(z(B, 'zone', k, now, { lat: start.lat, lng: start.lng, fromM: 5_000 }));
+      expect(skipTo(quick(...log), now + 100), 'only once it has begun').toBeNull();
+      now += 12_000;
+      expect(zoneNow(quick(...log), now)!.moving).toBe(true);
+    }
+    const g = quick(...log);
+    expect(isEndgame(g, now)).toBe(true);
+    expect(g.z!.caught[0].at, 'the catch is still 30 seconds in').toBe(clockStart(g) + 30_000);
+    expect(play(z(B, 'skip', 0, 60_000, { ms: 1e6 })).startedAt, 'never in a real game').toBe(0);
+  });
   it('chooses each circle ten minutes ahead, once the one before has finished', () => {
     expect([zoneDue(play(), 20 * MIN), zoneDue(play(), 24 * MIN)]).toEqual([null, 0]);
     const g = play(...circles([24]));
@@ -104,10 +141,10 @@ describe('zombies', () => {
     const g = play(...circles()), [first] = stagesOf(g);
     const half = zoneNow(g, (first.startAt + first.endAt) / 2)!;
     expect(half).toMatchObject({ moving: true, first: true });
-    expect(half.radiusM).toBeCloseTo((5000 + 2500) / 2, -1);
+    expect(half.radiusM).toBeCloseTo((5000 + 3600) / 2, -1);
     for (const p of ringOf(half, inside)) expect(inside(p) || distanceM(p, half) < half.radiusM).toBe(true);
-    expect(zoneNow(g, first.endAt + 1)).toMatchObject({ moving: false, first: false, radiusM: 2500 });
-    expect(2500 / ((first.endAt - first.startAt) / 1000)).toBeCloseTo(ZOMBIES.shrinkMps);
+    expect(zoneNow(g, first.endAt + 1)).toMatchObject({ moving: false, first: false, radiusM: 3600 });
+    expect(1400 / ((first.endAt - first.startAt) / 1000)).toBeCloseTo(ZOMBIES.shrinkMps);
   });
   it('speeds up as people are caught, so the last two are always in the endgame, with warning', () => {
     const plain = stagesOf(play()), one = stagesOf(play(caught(A, 10 * MIN)));
@@ -143,15 +180,15 @@ describe('zombies', () => {
       const mid = { lat: people.reduce((s, p) => s + p.lat, 0) / 5, lng: people.reduce((s, p) => s + p.lng, 0) / 5 };
       let before: { lat: number; lng: number; radiusM: number } | null = null;
       for (let k = 0; k < 5; k++) {
-        const at: { lat: number; lng: number } = nextCentre(k, before, people, streets, inside)!;
+        const at: { lat: number; lng: number } = nextCentre(RADII[k], before, people, streets, inside)!;
         expect(inside(at)).toBe(true);
-        if (before) expect(distanceM(at, before) + ZOMBIES.radiiM[k]).toBeLessThanOrEqual(before.radiusM + 1);
+        if (before) expect(distanceM(at, before) + RADII[k]).toBeLessThanOrEqual(before.radiusM + 1);
         if (!k) expect(distanceM(at, mid)).toBeLessThan(2_500);
-        before = { ...at, radiusM: ZOMBIES.radiiM[k] };
+        before = { ...at, radiusM: RADII[k] };
       }
       expect(streets.filter((s) => distanceM(s, before!) < 250).length).toBeGreaterThan(0);
     }
-    expect(nextCentre(0, null, [], streets, inside)).toBeNull();
+    expect(nextCentre(2500, null, [], streets, inside)).toBeNull();
   });
   it('has something fair to look for in almost any last circle', () => {
     expect(Object.keys(hunts).sort()).toEqual(Object.keys(THINGS).sort());
@@ -228,7 +265,7 @@ describe('zombies', () => {
   });
   it('checks what other phones send, and advises on numbers', () => {
     expect(parseBody({ type: 'start', setup })).toMatchObject({ setup: { zombies: { pace: 1 } } });
-    expect(parseBody({ type: 'start', setup: { ...setup, zombies: { pace: 0, fromM: 5 } } })).toBeNull();
+    expect(parseBody({ type: 'start', setup: { ...setup, zombies: { pace: 0, fromM: 5, radiiM: RADII } } })).toBeNull();
     expect(parseBody({ type: 'zombie', game: G, n: 1, at: 1, do: 'ping', spots: [{ lat: 900, lng: 0 }], near: null })).toBeNull();
     expect(parseBody({ type: 'zombie', game: G, n: 1, at: 1, do: 'nonsense' })).toBeNull();
     expect([zombieAdvice(5, 2), zombieAdvice(7, 3)]).toEqual([null, null]);

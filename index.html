@@ -49,10 +49,11 @@
             <span id="clock-label" class="unseen"></span><strong id="clock" role="timer"></strong>
           </div>
           <button id="pips" class="pips" type="button"></button>
+          <button id="z-left" class="z-left" type="button" hidden><b></b><span class="unseen">Show who</span></button>
           <button id="purse" class="purse" type="button" hidden><strong id="coins"></strong><i class="coin" aria-hidden="true"></i><span class="unseen">coins. Show what they were spent on</span></button>
         </div>
         <button id="zbar" class="zbar" type="button" hidden>
-          <span><i id="z-ping"></i><em>Sweep</em><b id="z-sweep"></b></span><span id="z-zone-box"><i id="z-ring"></i><em>Zone</em><b id="z-zone"></b></span><span><i id="z-run"></i><b id="z-left"></b></span><span id="z-prize" class="prize" hidden><i class="coin"></i><b id="z-coins"></b></span>
+          <span><i id="z-ping"></i><em>Sweep</em><b id="z-sweep"></b></span><span id="z-zone-box"><i id="z-ring"></i><em>Zone</em><b id="z-zone"></b></span>
         </button>
         <div class="gone" aria-hidden="true"><i id="gone"></i></div>
       </header>
@@ -67,6 +68,7 @@
           <label class="tool"><i id="tool-move"></i><select id="speed" aria-label="How to move"></select></label>
           <label class="tool"><i id="tool-ask"></i><select id="ask-kind" aria-label="Which challenge" hidden></select></label>
           <label class="tool"><i id="tool-give"></i><select id="give" aria-label="Take a card" hidden></select></label>
+          <button id="skip" type="button" hidden>Skip to the next zone</button>
           <button id="bots-still" type="button" hidden>Stop the bots</button>
           <button id="gift" type="button" hidden>+500<i class="coin"></i></button>
           <div id="walk-pad" class="walk-pad" hidden>

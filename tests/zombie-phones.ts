@@ -15,7 +15,7 @@ await join(c, r.url(), 'Zed', 'Chaser');
 await r.waitForFunction(() => document.querySelectorAll('#players li').length === 2);
 await r.selectOption('#length', 'practiceZombies');
 await has(r, 'advice', 'at least two runners');
-check(!(await r.isVisible('#zones')), 'Zombies has its own settings and advice');
+check(await r.isVisible('label:has(#zones)') && !(await r.isVisible('label:has(#distance)')), 'Zombies has its own settings and advice');
 for (let i = 0; i < 6; i++) await r.click('#bot-runner');
 await r.click('#bot-chaser');
 await r.waitForFunction(() => document.querySelectorAll('#players li').length === 9 && !(document.getElementById('start') as HTMLButtonElement).disabled, null, { timeout: 20_000 });
@@ -32,7 +32,7 @@ await has(r, 'coins', '1,000', 20_000);
 await walk(r, { lat: 51.5195, lng: -0.1500 });
 await has(c, 'clock-label', 'Time played', 30_000);
 if (await r.isVisible('#hand .accept')) await r.click('#hand .accept');
-check(!(await c.isVisible('#pips')) && (await text(c, 'z-left')) === '7 left' && (await text(r, 'z-left')) === '7 left', 'both sides see how many runners are left');
+check(!(await c.isVisible('#pips')) && (await text(c, 'z-left')).startsWith('7 left') && (await text(r, 'z-left')).startsWith('7 left'), 'both sides see how many runners are left');
 await c.waitForFunction(() => document.querySelectorAll('.pin.blip').length === 7);
 check((await r.locator('.pin.blip').count()) === 0 && !/Rae|bot/.test((await c.locator('.pin.blip').allInnerTexts()).join()), 'the first sweep shows the chasers seven dots with no names');
 await shot(c, 'z-sweep');
@@ -69,7 +69,6 @@ await shot(r, 'z-event');
 await r.click('#board button');
 const inPotato = async () => (await log(r)).filter((m) => m.body.do === 'event').at(-1)!.body;
 check((await inPotato()).kind === 'potato', 'a runner can draw a challenge for everyone');
-check((await r.locator('#z-prize').isVisible()) && (await text(r, 'z-coins')) === '100' && !(await c.isVisible('#z-prize')), 'runners see what being the closest is worth');
 
 // ---------- Zone and bonus ----------
 await r.waitForFunction(() => document.querySelectorAll('.leaflet-overlay-pane path[stroke="#00706b"]').length === 1, null, { timeout: 60_000 });
@@ -116,9 +115,9 @@ await has(c, 'needle', 'No compass');
 
 // ---------- Closest ----------
 await c.waitForTimeout(500);
-await r.waitForSelector('#z-prize.mine');
+await r.waitForSelector('.pin.me.closest');
 await shot(r, 'z-closest');
-check((await r.locator('.pin.me.closest').count()) === 1, 'a gold coin shows when you are the closest to a chaser');
+check((await r.locator('.pin.me.closest').count()) === 1, 'your dot glows when you are the closest to a chaser');
 
 // ---------- Being caught ----------
 await r.click('#caught'); await r.click('#caught');
