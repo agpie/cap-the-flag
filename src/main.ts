@@ -37,6 +37,7 @@ import { bearingDeg, distanceM, pastLine, travel, type LatLng } from './geo';
 import { pictureOf, recap } from './recap';
 import { reinIn } from './rein';
 import { Film } from './replay/film';
+import { nearTo } from './replay/spots';
 import { Keeper } from './replay/keeper';
 import { isNight } from './sun';
 import { CODE_LENGTH, isPartyCode, newPartyCode, showCode, tidyCode } from './net/crypto';
@@ -251,6 +252,7 @@ const keeper = new Keeper($('keep'), {
   bots: () => bots?.everyone ?? [], flags: () => (amRunner() ? flagsNow() : null),
   photos: () => [...(whole?.flags ?? [])].flatMap((flag) => (room?.messages ?? []).flatMap((m) => (m.body.type === 'photo' && m.body.game === whole!.id && m.body.flag === flag ? [{ flag, jpeg: m.body.jpeg }] : [])).slice(-1)),
   thing: (id) => THINGS[id]?.name ?? 'something nearby',
+  near: (p) => nearTo(p, network?.stations),
   watch: (r) => void new Film(r, { sounds, closed: () => {} }).open(),
 });
 
@@ -3654,6 +3656,23 @@ function restoreDraft() {
     document.querySelector<HTMLInputElement>(`input[name="role"][value="${draft.role === 'runner' ? 'runner' : 'chaser'}"]`)!.checked = true;
   } catch { /* storage blocked */ }
 }
+
+/** Makes up a whole game and plays its replay, without anyone having to play one. */
+for (const kind of ['zombies', 'classic'] as const) $(`made-up-${kind}`).addEventListener('click', async (e) => {
+  const button = e.currentTarget as HTMLButtonElement, words = button.textContent;
+  button.disabled = true; button.textContent = 'Making up a game…';
+  try {
+    const get = async (name: string) => (await fetch(`${import.meta.env.BASE_URL}${name}.json`)).json();
+    const [{ madeUpGame }, net, walks, streets] = await Promise.all([import('./replay/example'), loadNetwork(), get('streets'), get('ground').catch(() => null)]);
+    const seed = import.meta.env.DEV ? Number(params.get('seed')) : 0;
+    let s = seed;
+    const { replay: r } = madeUpGame(kind, { net, ground: streets && readGround(streets), walks, things: Object.keys(THINGS), thing: (id) => THINGS[id]?.name ?? 'something nearby', near: (p) => nearTo(p, net.stations), photo: pretendPhoto }, seed ? () => { s = (s * 1_664_525 + 1_013_904_223) % 4_294_967_296; return s / 4_294_967_296; } : Math.random);
+    const film = new Film(r, { sounds, closed: () => {} });
+    if (import.meta.env.DEV) Object.assign(window, { film });
+    void film.open();
+  } catch (err) { console.warn('No made-up game:', err); $('made-up-note').textContent = 'That needs the internet. Check your connection and try again.'; }
+  button.disabled = false; button.textContent = words;
+});
 
 drawSky(Date.now());
 showChecks();

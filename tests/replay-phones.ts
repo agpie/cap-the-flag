@@ -62,6 +62,21 @@ await play();
 await r.page.click('#caught'); await r.page.click('#caught');
 await c.page.waitForFunction(() => { const b = document.querySelector<HTMLButtonElement>('#keep .watch'); return b && !b.disabled; }, null, { timeout: 30_000 });
 check((await saved(c.page, 'route')) === 3, 'the next game has a replay of its own');
+
+// ---------- Made-up games ----------
+const solo = await phone(51.5117, -0.1233);
+await solo.page.goto(`${base}&seed=4`);
+await solo.page.click('.debug summary');
+await shot(solo.page, 'r-debug');
+for (const kind of ['zombies', 'classic']) {
+  await solo.page.click(`#made-up-${kind}`);
+  await solo.page.waitForSelector('.film', { timeout: 30_000 });
+  await solo.page.waitForSelector('.film-wait', { state: 'hidden', timeout: 60_000 });
+  const clips = await solo.page.locator('.film-track i').count(), long = Number(await solo.page.locator('.film-slide').getAttribute('max'));
+  check(clips >= 9 && long > 60_000, `a made-up ${kind} game plays a long film (${clips} clips, ${Math.round(long / 1000)} s)`);
+  await solo.page.keyboard.press('Escape');
+}
+check(!(await solo.page.isVisible('#game')) && (await saved(solo.page, 'route')) === 0, 'and leaves nothing behind');
 check(!errors.length, `no errors ${errors.join(' ')}`);
 await browser.close(); await site.close(); await relay.stop();
 process.exit();

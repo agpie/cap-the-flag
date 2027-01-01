@@ -28,6 +28,7 @@ export interface KeeperHost {
   flags(): Place[] | null;
   photos(): { flag: number; jpeg: string }[];
   thing(id: string): string;
+  near(p: LatLng): string | null;
   watch(r: Replay): void;
 }
 type Saved = ReturnType<RouteRecorder['toJSON']>;
@@ -117,7 +118,7 @@ export class Keeper {
     for (const [id, r] of this.heardFrom) if (r.game === g.id && !all.has(id)) all.set(id, r.steps);
     if (![...all.values()].some((s) => s.length > 1)) return null;
     const flags = [...routes.values()].find((r) => r.flags)?.flags ?? this.host.flags() ?? [];
-    return makeReplay({ game: g, messages: this.host.room()!.messages, routes: all, flags, photos: this.host.photos(), thing: this.host.thing, now: Date.now() });
+    return makeReplay({ game: g, messages: this.host.room()!.messages, routes: all, flags, photos: this.host.photos(), thing: this.host.thing, near: this.host.near, now: Date.now() });
   }
 
   /** The button on the screen at the end of a game. */

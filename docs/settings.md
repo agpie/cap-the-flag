@@ -150,7 +150,10 @@ Every number the game uses. Coins and times for single cards and challenges are 
 
 | Setting | Value |
 | --- | --- |
-| Length | About 1 to 2 minutes, longer with more players |
+| Length | About 1 to 3 minutes, longer with more players |
+| The last clip | 9.5 seconds |
+| Camera styles | 10, never the same one twice running |
+| Places named in captions | Within 380 m |
 | Wait for everyone’s route | 20 seconds |
 | A chaser gets a catch if they were within | 80 m |
 | A close call is within | 70 m, with no catch for 3 minutes |

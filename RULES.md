@@ -398,7 +398,9 @@ Curses only hit the nearest group of chasers, and a group can only have one curs
 
 ## The replay
 
-When a game ends, everyone can press **Watch the replay** for a two-minute 3D film of it. It picks out the biggest moments, such as catches, close calls and traps, with at least one clip of everyone. Everybody gets the same film.
+When a game ends, everyone can press **Watch the replay** for a 3D film of it, one to three minutes long. It picks out the biggest moments, such as catches, close calls, curses and traps, with at least one clip of everyone. The sun, shadows and night lights match the time you played, and the camera work comes from your game, so no two films are alike. Everybody who played gets the same one.
+
+To see a long one without playing, open the **debug menu** on the join screen and choose **Zombies** or **Classic game** under **Watch a made-up replay**. It’s different every time.
 
 To make it, each phone notes its own route during the game. Nobody can see these until the game is over, and then the phones swap them. Going back to the lobby deletes the replay for good. It can’t be saved or shared from the app.
 
