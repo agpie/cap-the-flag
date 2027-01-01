@@ -2,14 +2,16 @@
 import 'maplibre-gl/dist/maplibre-gl.css';
 import type { GeoJSONSource, Map as Maplibre } from 'maplibre-gl';
 import { CHIMES, KeepAwake, type Sounds } from '../device';
-import { travel, type LatLng } from '../geo';
+import { bearingDeg, distanceM, travel, type LatLng } from '../geo';
 import { drawing, ICONS, icon, type Icon } from '../icons';
-import { in3d, TILES } from '../map-style';
-import { City, paint, type Lit } from './city';
+import { flatPaint, in3d, TILES } from '../map-style';
+import { archetypes } from './archetypes';
+import { City, paint, type Burst, type Figure, type Lit, type Post } from './city';
 import { closeCalls, cut, sideAt, type Shot } from './cut';
 import type { Replay } from './types';
 import { whereAt } from './route';
-import { Timeline, zoneOf, type Piece } from './timeline';
+import { act, type Act } from './scenes';
+import { lineUp, nextZone, Timeline, zoneOf, type Piece } from './timeline';
 import { awards, dayOf, longClock as clock, titleOf } from './words';
 
 const make = (tag: string, cls = '', words = '') => Object.assign(document.createElement(tag), { className: cls, textContent: words });
@@ -18,12 +20,17 @@ const LOOK: Record<Shot['kind'], [colour: string, art: Icon, label: string]> = {
   exits: ['#0f6b34', 'exit', 'Exits'], trap: ['#8a5200', 'warn', 'Trap'], curse: ['#6b2fa0', 'deadzone', 'Curse'], handicap: ['#c4161c', 'deck', 'Cursed challenge'], power: ['#00706b', 'plus', 'Power-up'],
   zone: ['#c4161c', 'zone', 'Zone'], endgame: ['#c4161c', 'zone', 'The end is near'], together: ['#00706b', 'pin', 'Rendezvous'], meet: ['#00706b', 'pin', 'Rendezvous'], racing: ['#0f6b34', 'flag', 'Race'], holding: ['#8a5200', 'swap', 'Hot potato'], race: ['#0f6b34', 'flag', 'Race'], potato: ['#8a5200', 'swap', 'Hot potato'], pass: ['#8a5200', 'swap', 'Hot potato'],
   showdown: ['#0f6b34', 'help', 'Showdown'], found: ['#0f6b34', 'tick', 'Showdown'], lost: ['#c4161c', 'help', 'Showdown'], challenge: ['#1b3fa0', 'deck', 'Challenge'], stray: ['#c4161c', 'leave', 'Off the map'],
-  close: ['#ffc21a', 'capture', 'So close'], journey: ['#10162b', 'map', 'Meanwhile'],
+  ride: ['#1b3fa0', 'map', 'Journey'], far: ['#1b3fa0', 'map', 'Furthest away'], close: ['#ffc21a', 'capture', 'So close'], journey: ['#10162b', 'map', 'Meanwhile'],
 };
 /** Saying these any earlier would give them away. */
 const SURPRISE: ReadonlySet<Shot['kind']> = new Set(['caught', 'escaped', 'survived', 'trap', 'lost', 'potato', 'race', 'found', 'pass', 'close', 'meet', 'curse']);
 const SOUND: Partial<Record<Shot['kind'], keyof typeof CHIMES>> = { caught: 'caught', escaped: 'away', survived: 'away', flag: 'flag', trap: 'trap', curse: 'curse', exits: 'exits', endgame: 'exits', zone: 'careful', close: 'near', lost: 'failed', found: 'coins', race: 'coins' };
-const TITLE_MS = 2_800;
+const TITLE_MS = 3_600;
+/** People turn from dots into characters between these zooms. They're a bit taller than real people, and never smaller than this many pixels. */
+const PEOPLE_FROM = 17.5, PEOPLE_BY = 18.1, TALL_M = 2.8, LEAST_PX = 38;
+/** The city sinks away between these. */
+const CITY_FROM = 14, CITY_BY = 14.55;
+const clamp = (v: number) => Math.min(1, Math.max(0, v));
 const TINT: Partial<Record<Shot['kind'], [number, number, number]>> = { start: [0.25, 0.45, 1], challenge: [0.25, 0.45, 1], race: [0.1, 1, 0.4], meet: [0.1, 0.85, 0.75], caught: [1, 0.1, 0.06], escaped: [0.1, 1, 0.4] };
 
 export interface FilmHost { sounds: Sounds; closed(): void }
@@ -38,6 +45,9 @@ export class Film {
   private over = Object.assign(make('canvas', 'film-over') as HTMLCanvasElement, { ariaHidden: 'true' });
   private time = make('strong', 'film-clock');
   private card = make('div', 'film-card');
+  private bars = make('div', 'film-bars');
+  private flat = false;
+  private paints: { flat: ReturnType<typeof flatPaint>; lit: ReturnType<typeof flatPaint> } = { flat: [], lit: [] };
   private photo = make('img', 'film-photo') as HTMLImageElement;
   private intro = make('div', 'film-intro');
   private wait = make('div', 'film-wait');
@@ -79,8 +89,7 @@ export class Film {
     mute.addEventListener('click', () => { this.quiet = !this.quiet; mute.setAttribute('aria-pressed', String(!this.quiet)); this.wake(); });
     top.append(this.time, mute, shut);
 
-    this.card.append(make('b'), make('div'));
-    this.card.lastElementChild!.append(make('small'), make('strong'), make('span'), make('em'));
+    this.card.append(make('small'), make('strong'), make('span'));
     this.card.setAttribute('role', 'status');
     this.photo.alt = 'Photo of the flag';
     this.intro.append(make('small', '', dayOf(r.when)), make('h2', '', titleOf(r.when)), make('p', '', `${r.game === 'zombies' ? 'Zombies' : 'Cap the Flag'}, from ${r.start.name}. ${r.detail}`));
@@ -102,7 +111,7 @@ export class Film {
     }));
     this.bar.append(this.play_, track);
     this.buildEnd();
-    this.el.append(this.stage, this.glow, this.over, top, this.photo, this.card, this.back, this.bar, this.intro, this.end, this.wait);
+    this.el.append(this.stage, this.glow, this.over, this.bars, top, this.photo, this.card, this.back, this.bar, this.intro, this.end, this.wait);
     this.photo.hidden = this.card.hidden = this.end.hidden = true;
     this.stage.addEventListener('pointerdown', () => this.wake());
     this.el.addEventListener('keydown', (e) => { if (e.key === 'Escape') this.close(); if (e.key === ' ' && e.target === this.el) { e.preventDefault(); this.play_.click(); } });
@@ -113,14 +122,16 @@ export class Film {
   private buildEnd() {
     const { r } = this, box = make('div');
     const rows = r.players.map((p, i) => ({ p, i })).sort((a, b) => Number(!!b.p.won) - Number(!!a.p.won) || (b.p.ms ?? -1) - (a.p.ms ?? -1));
-    const list = make('ol');
-    for (const { p } of rows) {
-      const li = make('li', p.side);
-      li.append(icon(p.won ? 'flag' : p.side, 22), make('strong', '', p.name), make('span', '', [p.ms !== undefined ? clock(p.ms) : '', p.catches ? `${p.catches} ${p.catches === 1 ? 'catch' : 'catches'}` : '', `${p.km.toFixed(1)} km`].filter(Boolean).join(' · ')));
+    const list = make('ol'), close = closeCalls(r), kinds = archetypes(r, close);
+    for (const { p, i } of rows) {
+      const li = make('li', p.side), who = make('div'), kind = kinds[i];
+      who.append(make('strong', '', p.name));
+      if (kind) who.append(make('b', '', kind.title), make('em', '', kind.words));
+      li.append(icon(p.won ? 'flag' : p.side, 22), who, make('span', '', [p.ms !== undefined ? clock(p.ms) : '', p.catches ? `${p.catches} ${p.catches === 1 ? 'catch' : 'catches'}` : '', `${p.km.toFixed(1)} km`].filter(Boolean).join(' · ')));
       list.append(li);
     }
     const notes = make('ul', 'film-notes');
-    notes.append(...awards(r, closeCalls(r)).map((w) => make('li', '', w)));
+    notes.append(...awards(r, close).map((w) => make('li', '', w)));
     const again = make('button', 'main wide', 'Watch again') as HTMLButtonElement, done = make('button', 'wide', 'Close') as HTMLButtonElement;
     for (const b of [again, done]) b.type = 'button';
     again.addEventListener('click', () => { this.seek(0); this.play(); });
@@ -141,8 +152,11 @@ export class Film {
       setWorkerUrl(new URL(workerUrl, location.href).href);
       const c = this.line.cameraAt(0), look = paint(this.line.middle, this.r.when + this.r.ms / 2);
       this.el.classList.toggle('dark', look.night);
+      const style = in3d(look.night, look.lit, look.sky);
+      const flat = flatPaint(look.night).filter((f) => style.layers.some((l) => l.id === f.id && f.name in (l.paint ?? {})));
+      this.paints = { flat, lit: flat.map((f) => ({ ...f, value: (style.layers.find((l) => l.id === f.id)!.paint as Record<string, unknown>)[f.name] })) };
       const map = this.map = new Map({
-        container: this.stage, style: in3d(look.night, look.lit, look.sky), center: [c.lng, c.lat], zoom: c.zoom, pitch: c.pitch, bearing: c.bearing,
+        container: this.stage, style, center: [c.lng, c.lat], zoom: c.zoom, pitch: c.pitch, bearing: c.bearing,
         attributionControl: false, maxPitch: 85, fadeDuration: 0, maxTileCacheSize: 400, pixelRatio: Math.min(2, devicePixelRatio || 1),
       });
       map.addControl(new AttributionControl({ compact: false }), 'top-left');
@@ -166,16 +180,16 @@ export class Film {
   }
 
   private async warmUp(map: Maplibre) {
-    const until = Date.now() + 9_000, line = this.wait.querySelector('i')!;
+    const until = Date.now() + 12_000, line = this.wait.querySelector('i')!;
     const idle = (ms: number) => new Promise<void>((done) => { const t = setTimeout(done, ms); map.once('idle', () => { clearTimeout(t); done(); }); });
     await idle(6_000);
     if (!map.isStyleLoaded()) return;
-    const stops = this.line.pieces.map((p) => (p.shot ? this.line.keyOf(p) : p.start + p.ms / 2));
+    const stops = this.line.pieces.flatMap((p) => (p.style === 'opening' ? [p.start, p.start + p.ms * 0.36, p.start + p.ms * 0.9] : p.style === 'closing' ? [p.start, p.start + p.ms * 0.9] : [p.shot ? this.line.keyOf(p) : p.start + p.ms / 2]));
     for (const [i, at] of stops.entries()) {
       if (this.dead || Date.now() > until) return;
       const c = this.line.cameraAt(at);
       map.jumpTo({ center: [c.lng, c.lat], zoom: c.zoom, pitch: c.pitch, bearing: c.bearing });
-      await Promise.race([this.city?.prepare(c, 900), new Promise((done) => setTimeout(done, 1_500))]);
+      if (c.zoom > CITY_FROM) await Promise.race([this.city?.prepare(c, 900), new Promise((done) => setTimeout(done, 1_500))]);
       line.style.width = `${((i + 1) / stops.length) * 100}%`;
       await idle(1_200);
     }
@@ -239,12 +253,82 @@ export class Film {
     if (!city) return;
     const at = this.line.gameAt(film), x = this.line.pieceAt(film), c = this.line.cameraAt(film);
     city.time = film / 1000 + 20;
-    // It rises as the title plays.
-    city.grow = this.calm ? 1 : Math.min(1, Math.max(0, (this.at + TITLE_MS) / (TITLE_MS + 400)));
+    const zoom = this.map?.getZoom() ?? c.zoom;
+    city.flatness = clamp((CITY_BY - zoom) / (CITY_BY - CITY_FROM));
+    this.flatten(city.flatness > 0.5);
     city.watching = c; city.cut = x.shot ? 1 : 0;
-    city.places = this.lights(film, at);
     city.wall = zoneOf(this.r, at);
+    this.stagePeople(film, at, zoom);
+    city.places = this.lights(film, at, city.people.length ? city.people[0].solid : 0);
+    city.places.push(...this.beams);
   }
+  /** The ordinary map's colours when it's zoomed right out, and the real light when it isn't. */
+  private flatten(flat: boolean) {
+    if (flat === this.flat || !this.map?.isStyleLoaded()) return;
+    this.flat = flat;
+    for (const { id, name, value } of flat ? this.paints.flat : this.paints.lit) if (this.map.getLayer(id)) this.map.setPaintProperty(id, name as 'fill-color', value as string);
+    if (this.map.getLayer('zone')) this.map.setPaintProperty('zone', 'fill-opacity', flat ? 0.22 : 0.13);
+  }
+
+  private beams: Lit[] = [];
+  /** Which way everyone last faced, for when they're standing still. */
+  private faced: number[] = [];
+  /** Who does something special in this clip, and when it began. */
+  private acting(film: number): { who: number; what: Parameters<typeof act>[0]; since: number }[] {
+    const { pieces } = this.line, now = this.line.pieceAt(film), x = now.shot ? now : pieces[pieces.indexOf(now) - 1], shot = x?.shot;
+    if (!shot) return [];
+    const since = (film - this.line.keyOf(x)) / 1000, { who } = shot;
+    if (since < 0 || (!now.shot && film - now.start > 900)) return [];
+    const all = (what: Parameters<typeof act>[0], list = who) => list.map((i) => ({ who: i, what, since })), name = (i: number) => this.r.players[i].name;
+    if (shot.scene) return all(shot.scene, shot.kind === 'trap' ? who.slice(0, 1) : who);
+    switch (shot.kind) {
+      case 'caught': { const last = x === pieces.at(-1), runners = who.filter((i) => this.r.players[i].side === 'runner' && !(this.r.players[i].caught! < shot.key)), by = who.filter((i) => !runners.includes(i)); return last && this.r.game === 'zombies' ? all('won', runners) : [...all('caught', runners), ...(last ? all('won', by) : all('surprise', by))]; }
+      case 'escaped': case 'survived': case 'meet': case 'found': case 'challenge': return all('won');
+      case 'race': return all('won', who.filter((i) => shot.title.startsWith(name(i))));
+      case 'potato': return all('blast');
+      case 'lost': return all('eye');
+      case 'pass': case 'close': return all('surprise', shot.kind === 'pass' ? who.slice(1) : who.slice(0, 1));
+      default: return [];
+    }
+  }
+  /** Little people in place of the dots, once the camera is down in the street. */
+  private stagePeople(film: number, at: number, zoom: number) {
+    const city = this.city!, { r } = this, solid = clamp((zoom - PEOPLE_FROM) / (PEOPLE_BY - PEOPLE_FROM)), people: Figure[] = [], bursts: Burst[] = [], posts: Post[] = [];
+    this.beams = [];
+    Object.assign(city, { people, bursts, posts });
+    if (!solid) return;
+    const c = this.map!.getCenter(), pixel = (78_271.517 * Math.cos((c.lat * Math.PI) / 180)) / 2 ** zoom, high = Math.max(TALL_M, LEAST_PX * pixel), big = high / TALL_M;
+    const x = this.line.pieceAt(film), acts = this.acting(film), { shot } = x, camera = this.map!.getBearing() + 180, soon = this.line.gameAt(film + 120);
+    r.players.forEach((_, i) => {
+      const now = whereAt(r.routes[i], at);
+      if (!now || (now.gap && shot?.kind !== 'start')) return;
+      const a = whereAt(r.routes[i], at - 9_000), b = whereAt(r.routes[i], at + 9_000), next = whereAt(r.routes[i], Math.max(at, soon));
+      if (a && b && distanceM(a, b) > 4) this.faced[i] = bearingDeg(a, b);
+      // Everyone has their own spot, so nobody stands inside anyone else.
+      let spot = travel(now, i * 137.5, 0.85 * Math.sqrt(i + 0.6) * big);
+      if (x.style === 'opening') {
+        // Lined up for the camera, runners in front and chasers behind, until they set off.
+        const gone = clamp((distanceM(now, r.start) - 6) / 25), side = r.players.map((p, k) => ({ p, k })).filter(({ p }) => p.side === r.players[i].side), n = side.findIndex(({ k }) => k === i), way = lineUp(x), wide = Math.min(2.3, 13 / side.length);
+        const place = travel(travel(r.start, way + 90, (n - (side.length - 1) / 2) * wide * big), way, (r.players[i].side === 'chaser' ? 3 : 0) * big);
+        spot = { lat: place.lat + (spot.lat - place.lat) * gone, lng: place.lng + (spot.lng - place.lng) * gone };
+      }
+      const mine = acts.find((a) => a.who === i), step = next ? distanceM(now, next) : 0;
+      const walk = x.style === 'opening' && film < x.start + x.ms * 0.42 ? 0 : Math.min(1, step / 0.25), stride = (film / 1000) * 9 + i * 1.9;
+const pose = { lift: Math.abs(Math.cos(stride)) * 0.12 * walk, spin: 0, roll: 0, tip: -0.13 * walk, squash: 1, arms: 0, gait: walk, stride };
+      let facing = this.faced[i] ?? camera;
+      if (walk < 0.5 || mine) facing = camera + (i % 3 - 1) * 22;
+      if (mine && mine.since < 7) {
+        const doing: Act = act(mine.what, this.calm ? 1 : mine.since);
+        if (!this.calm) Object.assign(pose, doing.pose);
+        for (const bit of doing.bits) bursts.push({ ...spot, ...bit, age: mine.since, big });
+        if (doing.posts) for (let k = 0; k < doing.posts.n; k++) posts.push({ ...travel(spot, (k * 360) / doing.posts.n, 1.7 * big), ink: doing.posts.ink, high: 2.1 * big * doing.posts.up });
+        if (doing.beam) this.beams.push({ ...spot, r: 7 * big, colour: doing.beam.ink, power: doing.beam.power, beam: true, narrow: 1.5 * big });
+      }
+      people.push({ ...spot, ...pose, high, chaser: sideAt(r, i, at) === 'chaser', facing, solid });
+      this.heads[i] = { ...spot, up: high * 1.08 + pose.lift * big };
+    });
+  }
+  private heads: (LatLng & { up: number })[] = [];
   /** Draws less if the phone can't keep up. */
   private pace(ms: number) {
     const { city, slow } = this;
@@ -258,23 +342,28 @@ export class Film {
   private words(film: number) {
     const x = this.line.pieceAt(film), { shot } = x, key = this.line.keyOf(x);
     const on = !!shot && this.at >= 0 && (!SURPRISE.has(shot.kind) || shot.key <= shot.from || film >= key - 120);
-    const name = on ? `${x.start}` : '';
+    // The fact comes in once there's been time to read the rest.
+    const later = on && !!shot.fact && film > Math.max(x.start, SURPRISE.has(shot.kind) ? key : 0) + 2_600;
+    const name = on ? `${x.start}${later ? 'b' : ''}` : '';
     this.intro.hidden = this.at >= 0;
+    this.el.classList.toggle('grand', ['opening', 'closing', 'finale'].includes(x.style) && !!this.end.hidden);
     this.time.textContent = clock(this.line.gameAt(film));
     this.slide.value = String(film);
     this.slide.style.setProperty('--done', `${(film / this.line.ms) * 100}%`);
     if (!this.end.hidden) return;
     if (this.shown === name) return;
+    const same = name && this.shown.replace('b', '') === `${x.start}`;
     this.shown = name;
     this.card.hidden = !on;
-    this.photo.hidden = true;
+    if (!same) this.photo.hidden = true;
     if (!shot || !on) return;
-    const [colour, art, label] = LOOK[shot.kind] ?? LOOK.power;
+    const [colour, , label] = LOOK[shot.kind] ?? LOOK.power;
     this.card.style.setProperty('--tone', colour);
-    this.card.classList.toggle('light', colour === '#ffc21a');
-    this.card.firstElementChild!.replaceChildren(drawing(ICONS[art], 34));
-    const [small, strong, span, em] = this.card.lastElementChild!.children;
-    small.textContent = label; strong.textContent = shot.title; span.textContent = shot.words; em.textContent = shot.fact;
+    const [small, strong, span] = this.card.children;
+    small.textContent = shot.meanwhile ? 'Meanwhile' : label; small.classList.toggle('sr', !shot.meanwhile);
+    strong.replaceChildren(...this.named(shot.title, this.line.gameAt(film)));
+    span.replaceChildren(...this.named(later ? shot.fact : shot.words, this.line.gameAt(film)));
+    if (same) { span.getAnimations().forEach((a) => a.cancel()); if (!this.calm) span.animate([{ opacity: 0 }, { opacity: 1 }], 350); return; }
     const jpeg = this.r.photos.find((p) => p.flag === shot.photo)?.jpeg;
     if (jpeg) { this.photo.src = `data:image/jpeg;base64,${jpeg}`; this.photo.hidden = false; }
     if (this.playing && !this.quiet && this.chimed !== x.start) {
@@ -282,6 +371,18 @@ export class Film {
       const tune = SOUND[shot.kind];
       if (tune) this.host.sounds.play(CHIMES[tune], []);
     }
+  }
+
+  /** Players' names in the colour of their side, so it's clear who is who. */
+  private named(words: string, at: number): (Node | string)[] {
+    const names = this.r.players.map((p) => p.name).filter(Boolean).sort((a, b) => b.length - a.length);
+    if (!names.length) return [words];
+    const parts = words.split(new RegExp(`(${names.map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})`, 'g')), letter = /[\p{L}\p{N}]/u;
+    return parts.map((w, k) => {
+      const i = this.r.players.findIndex((p) => p.name === w);
+      // "Sam" isn't in "Samuel".
+      return i < 0 || letter.test((parts[k - 1] ?? '').slice(-1)) || letter.test((parts[k + 1] ?? '').slice(0, 1)) ? w : make('b', sideAt(this.r, i, at - 1_000), w);
+    });
   }
 
   // ---------- Drawing ----------
@@ -293,16 +394,16 @@ export class Film {
     if (city.broken) { map.removeLayer('city'); this.city = null; } else map.setLayoutProperty('towers', 'visibility', 'none');
   }
   /** What to light up right now: flags, traps, exits, and wherever this clip is about. */
-  private lights(film: number, at: number): Lit[] {
+  private lights(film: number, at: number, street: number): Lit[] {
     const { r } = this, x = this.line.pieceAt(film), { shot } = x, key = this.line.keyOf(x), out: Lit[] = [];
     // Swells towards the moment, then fades slowly.
     const swell = film < key ? Math.max(0, 1 - (key - film) / 1_800) * 0.7 : Math.max(0.25, 1 - (film - key) / 2_600);
     const near = (p: LatLng) => shot?.place && Math.abs(shot.place.lat - p.lat) < 1e-4 && Math.abs(shot.place.lng - p.lng) < 1e-4;
     for (const f of r.flags) { const got = f.at !== null && at >= f.at; out.push({ ...f, r: 55, colour: got ? [0.1, 0.9, 0.35] : [1, 0.42, 0.08], power: shot?.kind === 'flag' && near(f) ? swell : 0.16, flag: got ? [0.03, 0.42, 0.13] : [0.78, 0.14, 0.02], beam: shot?.kind === 'flag' && !!near(f) }); }
-    for (const t of r.traps) if (t.set <= at && (t.at === null || at < t.at + 180_000)) { const sprung = t.at !== null && at >= t.at; out.push({ ...t, r: t.r, colour: sprung ? [1, 0.1, 0.06] : [1, 0.6, 0.08], power: near(t) ? Math.max(0.35, swell) : 0.3, dome: true }); }
+    for (const t of r.traps) if (t.set <= at && (t.at === null || at < t.at + 180_000)) { const sprung = t.at !== null && at >= t.at; out.push({ ...t, r: t.r, colour: sprung ? [1, 0.1, 0.06] : [1, 0.6, 0.08], power: (near(t) ? Math.max(0.35, swell) : 0.3) * (1 - 0.8 * street), dome: true }); }
     const opened = r.moments.find((m) => m.kind === 'exits')?.at ?? Infinity;
     if (at >= opened) for (const e of r.exits) out.push({ ...e, r: 60, colour: [0.1, 1, 0.4], power: 0.6, beam: true });
-    if (shot?.place && !['flag', 'trap'].includes(shot.kind)) out.push({ ...shot.place, r: 60, colour: TINT[shot.kind] ?? [0.1, 0.75, 0.7], power: shot.kind === 'start' ? 0.5 : swell, beam: shot.kind !== 'start' });
+    if (shot?.place && !['flag', 'trap'].includes(shot.kind)) out.push({ ...shot.place, r: 60, colour: TINT[shot.kind] ?? [0.1, 0.75, 0.7], power: (shot.kind === 'start' ? 0.4 : swell) * (1 - 0.7 * street), beam: shot.kind !== 'start' && street < 0.5 });
     return out;
   }
   /** Bright things spill light, and a low sun throws rays. It's done small and blurred, so it costs very little. */
@@ -348,25 +449,28 @@ export class Film {
     c.setTransform(k, 0, 0, k, 0, 0);
     c.clearRect(0, 0, w, h);
     const see = this.lens(w, h);
-    const { r } = this, shot = x.shot;
+    const { r } = this, shot = x.shot, street = this.city?.people.length ? this.city.people[0].solid : 0;
 
     const mark = (p: LatLng, colour: string, art: Icon, big = 1) => {
       const s = see(p);
       if (!s || s.x < -40 || s.y < -40 || s.x > w + 40 || s.y > h + 40) return;
+      c.globalAlpha = 1 - street;
       c.fillStyle = colour; c.strokeStyle = '#fff'; c.lineWidth = 3;
       c.beginPath(); c.moveTo(s.x, s.y); c.lineTo(s.x, s.y - 26 * big); c.stroke();
       c.beginPath(); c.roundRect(s.x - 15 * big, s.y - 50 * big, 30 * big, 30 * big, 7); c.fill(); c.stroke();
-      this.picture(c, art, s.x, s.y - 35 * big, 20 * big);
+      this.picture(c, art, s.x, s.y - 35 * big, 20 * big); c.globalAlpha = 1;
     };
     const circle = (p: LatLng, metres: number, colour: string) => {
       const pts = Array.from({ length: 36 }, (_, i) => see(travel(p, i * 10, metres)));
       if (pts.some((q) => !q)) return;
       c.beginPath(); pts.forEach((q, i) => (i ? c.lineTo(q!.x, q!.y) : c.moveTo(q!.x, q!.y))); c.closePath();
-      c.globalAlpha = this.city ? 0 : 0.25; c.fillStyle = colour; c.fill(); c.globalAlpha = 1; c.strokeStyle = colour; c.lineWidth = 2.5; c.stroke();
+      c.globalAlpha = this.city ? 0 : 0.25; c.fillStyle = colour; c.fill(); c.globalAlpha = 1 - 0.7 * street; c.strokeStyle = colour; c.lineWidth = 2.5; c.stroke(); c.globalAlpha = 1;
     };
-    for (const t of r.traps) if (t.set <= at && (t.at === null || at < t.at + 180_000)) { circle(t, t.r, t.at !== null && at >= t.at ? '#c4161c' : '#ffc21a'); mark(t, t.at !== null && at >= t.at ? '#c4161c' : '#8a5200', 'warn', 0.85); }
+    const aim = this.city?.flatness !== 0 || shot?.kind === 'endgame' ? nextZone(r, at) : null;
+    if (aim) { c.setLineDash([7, 7]); circle(aim, aim.r, '#c4161c'); c.setLineDash([]); }
+    if (!this.city || this.city.flatness < 0.5) for (const t of r.traps) if (t.set <= at && (t.at === null || at < t.at + 180_000)) { circle(t, t.r, t.at !== null && at >= t.at ? '#c4161c' : '#ffc21a'); mark(t, t.at !== null && at >= t.at ? '#c4161c' : '#8a5200', 'warn', 0.85); }
     // With the real city, flags are flags.
-    if (!this.city) r.flags.forEach((f) => mark(f, f.at !== null && at >= f.at ? '#0f6b34' : '#c2410c', f.at !== null && at >= f.at ? 'tick' : 'flag'));
+    if (this.at >= 0 && (!this.city || this.city.flatness > 0.5)) r.flags.forEach((f) => mark(f, f.at !== null && at >= f.at ? '#0f6b34' : '#c2410c', f.at !== null && at >= f.at ? 'tick' : 'flag'));
     const opened = r.moments.find((m) => m.kind === 'exits')?.at ?? Infinity;
     if (at >= opened) r.exits.forEach((e) => mark(e, '#0f6b34', 'exit'));
     if (at < 60_000) mark(r.start, '#1b3fa0', 'flag');
@@ -387,7 +491,7 @@ export class Film {
       c.lineCap = 'round'; c.lineJoin = 'round';
       for (let j = 1; j < pts.length; j++) {
         const a = pts[j - 1], b = pts[j], age = (b.at - from) / Math.max(1, at - from);
-        c.globalAlpha = (star ? 0.95 : 0.45) * (0.15 + 0.85 * age);
+        c.globalAlpha = (star ? 0.95 : 0.45) * (0.15 + 0.85 * age) * (1 - 0.72 * street);
         c.setLineDash(b.gap ? [2, 10] : []);
         c.strokeStyle = '#fff'; c.lineWidth = (star ? 9 : 6) * (0.4 + 0.6 * age); c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(b.x, b.y); c.stroke();
         c.strokeStyle = colour; c.lineWidth = (star ? 5.5 : 3.5) * (0.4 + 0.6 * age); c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(b.x, b.y); c.stroke();
@@ -395,27 +499,39 @@ export class Film {
       c.setLineDash([]); c.globalAlpha = 1;
     }
 
+    // How far someone got, measured from the start.
+    if (shot?.kind === 'far') {
+      const a = see(r.start), to = people[shot.who[0]]?.now, b = to && see(to);
+      if (a && b) {
+        c.setLineDash([3, 9]); c.lineCap = 'round'; c.strokeStyle = '#10162b'; c.lineWidth = 4; c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(b.x, b.y); c.stroke(); c.setLineDash([]);
+        const far = `${(distanceM(r.start, to) / 1000).toFixed(1)} km`, mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+        c.font = '900 17px Overpass, sans-serif'; const wide = c.measureText(far).width + 18;
+        c.fillStyle = '#10162b'; c.beginPath(); c.roundRect(mx - wide / 2, my - 13, wide, 26, 6); c.fill(); c.fillStyle = '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(far, mx, my + 1);
+      }
+    }
+
     // A ring bursts out from the moment itself.
-    if (shot && shot.kind !== 'start') {
+    if (shot && !['start', 'ride', 'far'].includes(shot.kind) && street < 1) {
       const since = film - this.line.keyOf(x), from = shot.who.length ? people[shot.who[0]]?.now : shot.place;
       const s = from && see(from);
       if (s && since >= 0 && since < 1_300) for (const late of [0, 220]) {
         const p = (since - late) / 1_000;
         if (p <= 0 || p >= 1) continue;
-        c.globalAlpha = 1 - p; c.strokeStyle = LOOK[shot.kind]?.[0] ?? '#fff'; c.lineWidth = 7 * (1 - p) + 1;
+        c.globalAlpha = (1 - p) * (1 - street); c.strokeStyle = LOOK[shot.kind]?.[0] ?? '#fff'; c.lineWidth = 7 * (1 - p) + 1;
         c.beginPath(); c.ellipse(s.x, s.y, 20 + 110 * p, (20 + 110 * p) * 0.6, 0, 0, Math.PI * 2); c.stroke(); c.globalAlpha = 1;
       }
     }
 
     // Whoever it's about goes on top.
     const names: { x: number; y: number; words: string; colour: string }[] = [], spots: { x: number; y: number }[] = [];
-    for (const { p, side, now, star } of [...people].sort((a, b) => Number(a.star) - Number(b.star))) {
+    for (const { p, i, side, now, star } of [...people].sort((a, b) => Number(a.star) - Number(b.star))) {
       const s = now && see(now);
+      const head = street > 0.5 && this.heads[i] ? this.city!.project(this.heads[i], this.heads[i].up) : null;
       // Side by side rather than on top of each other, such as when someone is caught.
-      if (s && star) { while (spots.some((o) => Math.hypot(o.x - s.x, o.y - s.y) < 26)) s.x += 27; spots.push({ x: s.x, y: s.y }); }
+      if (s && star && !head && shot?.kind !== 'start') { while (spots.some((o) => Math.hypot(o.x - s.x, o.y - s.y) < 26)) s.x += 27; spots.push({ x: s.x, y: s.y }); }
       if (!s || s.x < -30 || s.y < -30 || s.x > w + 30 || s.y > h + 30) continue;
       const size = star ? 11 : 7.5, colour = side === 'runner' ? '#c2410c' : '#1b3fa0';
-      c.globalAlpha = star ? 1 : 0.8;
+      c.globalAlpha = (star ? 1 : 0.8) * (1 - street);
       c.shadowColor = '#0006'; c.shadowBlur = 8; c.shadowOffsetY = 3;
       c.fillStyle = '#fff'; c.beginPath();
       if (side === 'runner') c.roundRect(s.x - size - 3, s.y - size - 3, size * 2 + 6, size * 2 + 6, 7); else c.arc(s.x, s.y, size + 3, 0, Math.PI * 2);
@@ -425,14 +541,17 @@ export class Film {
       c.fill();
       c.fillStyle = '#fff'; c.beginPath(); c.arc(s.x, s.y, size * 0.34, 0, Math.PI * 2); c.fill();
       c.globalAlpha = 1;
+      if (head && now && !now.gap && (star || shot?.kind === 'start')) { names.push({ x: head.x, y: head.y - 25, words: p.name, colour }); continue; }
       if (star && (shot ? people.length <= 5 || shot.who.length > 0 : people.length <= 5)) names.push({ x: s.x, y: s.y + size + 8, words: p.name, colour });
     }
     c.font = '900 15px Overpass, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'top';
     const taken: { x: number; y: number; w: number }[] = [];
     for (const t of names.reverse()) {
       const wide = c.measureText(t.words).width + 14;
+      // With everyone together there isn't room for every name, so they show as there is.
+      if (shot?.kind === 'start' && taken.some((o) => Math.abs(o.x - t.x) < (o.w + wide) / 2 && Math.abs(o.y - t.y) < 23)) continue;
       // Push names down until they don't sit on each other.
-      while (taken.some((o) => Math.abs(o.x - t.x) < (o.w + wide) / 2 && Math.abs(o.y - t.y) < 23)) t.y += 23;
+      while (taken.some((o) => Math.abs(o.x - t.x) < (o.w + wide) / 2 && Math.abs(o.y - t.y) < 23)) t.y += street > 0.5 ? -23 : 23;
       taken.push({ x: t.x, y: t.y, w: wide });
       c.fillStyle = t.colour; c.beginPath(); c.roundRect(t.x - wide / 2, t.y, wide, 21, 5); c.fill();
       c.fillStyle = '#fff'; c.fillText(t.words, t.x, t.y + 4);

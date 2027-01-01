@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { replay as play, type Setup } from '../src/game';
 import { distanceM, travel } from '../src/geo';
 import { parseBody, type Body, type Message } from '../src/net/room';
+import { archetypes } from '../src/replay/archetypes';
+import { act, limbs } from '../src/replay/scenes';
 import { closeCalls, cut } from '../src/replay/cut';
 import { makeReplay } from '../src/replay/make';
 import { lengthM, packRoute, RouteRecorder, thin, unpackRoute, whereAt, type Step } from '../src/replay/route';
@@ -66,7 +68,7 @@ describe('a replay', () => {
     for (const m of r.moments) { expect(m.at).toBeLessThanOrEqual(r.ms); expect(`${m.title} ${m.words ?? ''}`).not.toMatch(/undefined|null|Someone/); }
     expect(zoneOf(r, 0)).toBeNull();
   });
-  it('is cut down to a couple of minutes, in order, with a clip of everyone', () => {
+  it('is cut down to a few minutes, nearly in order, with a clip of everyone', () => {
     const shots = cut(r), line = new Timeline(r, shots, { w: 390, h: 800 });
     expect(cut(r), 'the same every time').toEqual(shots);
     // Every phone uses the routes as they were sent, in whatever order they came.
@@ -74,13 +76,13 @@ describe('a replay', () => {
     const onPhone = (routes: typeof sent, now: number) => cut(makeReplay({ game: ex.game, messages: ex.messages, routes: new Map(routes), flags: [], photos: [], now }));
     expect(onPhone([...sent].reverse(), ex.end + 90_000), 'and on every phone').toEqual(onPhone(sent, ex.end + 5));
     expect(line.ms).toBeGreaterThan(50_000);
-    expect(line.ms).toBeLessThan(200_000);
+    expect(line.ms).toBeLessThan(300_000);
     r.players.forEach((p, i) => expect(shots.some((s) => s.who.includes(i)), `${p.name} is in it`).toBe(true));
     expect(shots.at(-1)!.kind).toBe('caught');
     let last = -Infinity;
     for (let t = 0; t <= line.ms; t += 50) {
       const now = line.gameAt(t), c = line.cameraAt(t);
-      expect(now, `time never runs backwards, at ${t}`).toBeGreaterThanOrEqual(last - 1);
+      if (line.pieceAt(t).shot) expect(now, `time never runs backwards in a clip, at ${t}`).toBeGreaterThanOrEqual(t && line.pieceAt(t) === line.pieceAt(t - 50) ? last - 1 : last - 9 * MIN);
       last = now;
       for (const v of Object.values(c)) expect(Number.isFinite(v)).toBe(true);
       if (t) { const b = line.cameraAt(t - 50); expect(Math.abs(c.zoom - b.zoom), `the camera never jumps, at ${t}`).toBeLessThan(0.45); }
@@ -92,7 +94,7 @@ describe('a replay', () => {
     const mine = styles(r);
     expect(styles(r), 'the same on every phone').toEqual(mine);
     expect(new Set(mine).size).toBeGreaterThan(5);
-    mine.forEach((s, i) => i && expect(s).not.toBe(mine[i - 1]));
+    mine.forEach((s, i) => i && s !== 'map' && expect(s).not.toBe(mine[i - 1]));
     expect(mine.at(-1)).toBe('finale');
     expect(styles({ ...r, when: r.when + 86_400_000 })).not.toEqual(mine);
   });
@@ -109,6 +111,31 @@ describe('a replay', () => {
     const facts = shots.filter((s) => s.kind === 'caught').map((s) => s.fact);
     expect(facts.every(Boolean)).toBe(true);
     expect(new Set(facts).size).toBe(facts.length);
+  });
+  it('gives everyone a kind of player to be, and never the same one twice', () => {
+    const kinds = archetypes(r, closeCalls(r));
+    expect(kinds.every(Boolean)).toBe(true);
+    expect(new Set(kinds.map((k) => k!.trait)).size).toBe(r.players.length);
+    for (const k of kinds) expect(`${k!.title} ${k!.words}`).not.toMatch(/undefined|NaN/);
+    expect(kinds[r.players.findIndex((p) => p.won)]!.trait).toBe('survivor');
+  });
+  it('can go back a little to follow someone else, but not for catches, and never for the ending', () => {
+    for (let n = 0; n < 6; n++) {
+      // The same game, with a few more things happening to different people at once.
+      const busy = { ...r, moments: [...r.moments, ...[0, 1, 2, 3, 4].map((i) => ({ at: (12 + i * 1.4 + n) * MIN, kind: 'challenge' as const, who: [i % 3], title: `Dare ${i}`, words: '' }))].sort((a, b) => a.at - b.at) };
+      const shots = cut(busy), caught = shots.filter((s) => s.kind === 'caught').map((s) => s.key);
+      expect(caught).toEqual([...caught].sort((a, b) => a - b));
+      expect(shots.at(-1)!.key).toBe(Math.max(...shots.map((s) => s.key)));
+      shots.forEach((s, i) => { if (i && s.key < shots[i - 1].key) { expect(s.meanwhile).toBe(true); expect(shots[i - 1].key - s.key).toBeLessThan(6 * MIN + 1); } });
+    }
+  });
+  it('has scenes where the figures never fall apart', () => {
+    for (const s of ['coins', 'drain', 'blast', 'barrier', 'signal', 'bolt', 'ice', 'eye', 'flip', 'launch', 'dark', 'fog', 'static', 'spin', 'caught', 'won', 'surprise'] as const) for (let t = 0; t < 7; t += 0.13) {
+      const { pose } = act(s, t), { from, to } = limbs({ arms: 0, gait: 0, stride: 0, ...pose });
+      for (const v of [...Object.values(pose), ...from, ...to]) expect(Number.isFinite(v)).toBe(true);
+      expect([from.length, to.length]).toEqual([40, 30]);
+      expect(pose.lift ?? 0).toBeGreaterThan(-1.3);
+    }
   });
   it('spots close calls, but not catches', () => {
     for (const c of closeCalls(r)) expect(r.moments.some((m) => m.kind === 'caught' && m.who[0] === c.who[0] && Math.abs(m.at - c.at) < 3 * MIN)).toBe(false);

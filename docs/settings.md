@@ -150,14 +150,17 @@ Every number the game uses. Coins and times for single cards and challenges are 
 
 | Setting | Value |
 | --- | --- |
-| Length | About 1 to 3 minutes, longer with more players |
-| The last clip | 9.5 seconds |
-| Camera styles | 10, never the same one twice running |
+| Length | About 2 to 4½ minutes, longer with more players |
+| First clip / last clip | 13 seconds / 14.5 seconds |
+| A trap, race or close call | 10.5 / 10.5 / 9.5 seconds |
+| Going back to show someone else | Up to 6 minutes in the first third of the game, then 3½ |
+| Curse clips | 1 at most |
+| Flat map | When zoomed out past the width of a few streets |
 | Places named in captions | Within 380 m |
 | Wait for everyone’s route | 20 seconds |
 | A chaser gets a catch if they were within | 80 m |
 | A close call is within | 70 m, with no catch for 3 minutes |
-| Moments closer together than this share one clip | 45 seconds |
+| Moments closer together than this share one clip, if they’re about the same people | 45 seconds |
 | Encrypted routes stay on the message servers for | Up to 1 hour |
 
 ## Practice mode

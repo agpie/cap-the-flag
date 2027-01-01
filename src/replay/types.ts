@@ -1,12 +1,13 @@
 /** A finished game, as the film needs it. It's only ever made on the spot, and never saved. */
 import type { LatLng } from '../geo';
+import type { Scene } from '../kit/card';
 import type { Step } from './route';
 
 export type MomentKind =
   | 'caught' | 'escaped' | 'survived' | 'flag' | 'exits' | 'trap' | 'curse' | 'handicap' | 'power' | 'zone' | 'endgame'
   | 'together' | 'meet' | 'racing' | 'race' | 'holding' | 'potato' | 'pass' | 'showdown' | 'found' | 'lost' | 'challenge' | 'stray';
 /** Times are in milliseconds, counted from when the chase began. */
-export interface Moment { at: number; kind: MomentKind; /** People, by their place in the list. */ who: number[]; title: string; words?: string; place?: LatLng; /** Somewhere well known nearby. */ near?: string; /** Who played a card, and what it was called. */ by?: number; card?: string }
+export interface Moment { at: number; kind: MomentKind; /** People, by their place in the list. */ who: number[]; title: string; words?: string; place?: LatLng; /** Somewhere well known nearby. */ near?: string; /** Who played a card, and what it was called. */ by?: number; card?: string; scene?: Scene }
 export interface Player {
   name: string;
   side: 'runner' | 'chaser';
@@ -16,7 +17,16 @@ export interface Player {
   caught?: number;
   km: number;
   catches: number;
+  /** Coins from challenges, bus rides, curses played, and traps that caught someone. */
+  coins: number; buses: number; curses: number; traps: number;
+  /** How long they were out of sight underground. */
+  hiddenMs: number;
+  /** The furthest they got from the start, and when. */
+  far: { m: number; at: number };
+  /** Their longest single journey. */
+  ride?: Ride;
 }
+export interface Ride { mode: 'train' | 'bus'; from: number; to: number; words: string }
 export interface Circle extends LatLng { r: number }
 export interface Replay {
   /** When the chase began. */
