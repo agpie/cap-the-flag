@@ -1,15 +1,18 @@
 /** Hats to tell people apart: which there are, what colour each starts out, and a small picture of each for the dots on the map. */
 export const HATS = {
-  bobble: { name: 'Bobble hat', ink: '#d6336c' }, cap: { name: 'Baseball cap', ink: '#1f9d55' }, duck: { name: 'Rubber duck', ink: '#ffc21a' }, top: { name: 'Top hat', ink: '#3b3f52' },
-  cone: { name: 'Traffic cone', ink: '#ff6a1f' }, crown: { name: 'Crown', ink: '#ffc21a' }, wizard: { name: 'Wizard hat', ink: '#6b2fa0' }, beret: { name: 'Beret', ink: '#c4161c' },
-  propeller: { name: 'Propeller cap', ink: '#2b7de9' }, party: { name: 'Party hat', ink: '#e64980' }, chef: { name: 'Chef’s hat', ink: '#f4f4f0' },
+  bobble: { name: 'Bobble hat', ink: '#ee5a9b' }, cap: { name: 'Baseball cap', ink: '#1f9d55' }, duck: { name: 'Rubber duck', ink: '#ffc21a' }, top: { name: 'Top hat', ink: '#2b2f3f' },
+  cone: { name: 'Traffic cone', ink: '#ff6a1f' }, crown: { name: 'Crown', ink: '#ffc21a' }, wizard: { name: 'Wizard hat', ink: '#7b3fc4' }, beret: { name: 'Beret', ink: '#d6242c' },
+  propeller: { name: 'Propeller cap', ink: '#2b7de9' }, party: { name: 'Party hat', ink: '#00a4a7' }, chef: { name: 'Chef’s hat', ink: '#f4f4f0' },
 } as const;
 export type Hat = keyof typeof HATS;
-/** What someone chose to wear. `ink` is any colour, such as #d6336c. */
+/** What someone chose to wear. `ink` is one of the ten colours. */
 export interface Wearing { hat: Hat; ink: string }
 export const isHat = (v: unknown): v is Hat => typeof v === 'string' && Object.hasOwn(HATS, v);
-/** Checks what another phone sent. */
-export const readHat = (v: unknown): Wearing | null => { const w = v as Partial<Wearing> | null; return w && typeof w === 'object' && isHat(w.hat) && typeof w.ink === 'string' && /^#[0-9a-f]{6}$/i.test(w.ink) ? { hat: w.hat, ink: w.ink.toLowerCase() } : null; };
+/** The ten colours to choose from, in two rows. */
+export const INKS = [['#d6242c', 'Red'], ['#ff6a1f', 'Orange'], ['#ffc21a', 'Yellow'], ['#1f9d55', 'Green'], ['#00a4a7', 'Teal'], ['#2b7de9', 'Blue'], ['#7b3fc4', 'Purple'], ['#ee5a9b', 'Pink'], ['#f4f4f0', 'White'], ['#2b2f3f', 'Black']] as const;
+const apart = (a: string, b: string) => [1, 3, 5].reduce((n, i) => n + (parseInt(a.slice(i, i + 2), 16) - parseInt(b.slice(i, i + 2), 16)) ** 2, 0);
+/** Checks what another phone sent, or this one saved. Any other colour becomes the nearest of the ten. */
+export const readHat = (v: unknown): Wearing | null => { const w = v as Partial<Wearing> | null; return w && typeof w === 'object' && isHat(w.hat) && typeof w.ink === 'string' && /^#[0-9a-f]{6}$/i.test(w.ink) ? { hat: w.hat, ink: INKS.map(([ink]) => ink).sort((a, b) => apart(a, w.ink!) - apart(b, w.ink!))[0] } : null; };
 
 const dark = (ink: string, k = 0.78) => `#${[1, 3, 5].map((i) => Math.round(parseInt(ink.slice(i, i + 2), 16) * k).toString(16).padStart(2, '0')).join('')}`;
 /** Drawn in a 40 by 40 box, with the brim at the bottom. */
@@ -37,5 +40,3 @@ export function hatEl(w: Wearing, cls = 'hat'): HTMLElement {
   el.setAttribute('aria-hidden', 'true');
   return el;
 }
-/** Colours to choose from. Any other can be picked too. */
-export const INKS = ['#c4161c', '#ff6a1f', '#ffc21a', '#1f9d55', '#00a4a7', '#2b7de9', '#6b2fa0', '#e64980', '#8a5a2b', '#f4f4f0', '#8b93a7', '#2b2f3f'];

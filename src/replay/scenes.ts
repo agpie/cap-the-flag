@@ -47,9 +47,10 @@ const GOLD: [number, number, number] = [1, 0.72, 0.08], RED: [number, number, nu
 
 /** How long any of these last, in seconds. */
 export const ACT_S = 5;
+/** Only for the very end of a game, in the colour of whoever won it. */
+export const confetti = (side: 'runner' | 'chaser'): Bits => ({ mode: 6, ink: side === 'runner' ? [1, 0.36, 0.04] : [0.1, 0.34, 0.95] });
 /** `t` is seconds since it happened. */
-/** Only for the very end of a game: reaching an exit, or the last runner being caught. */
-export const CONFETTI: Bits = { mode: 6, ink: GOLD };
+
 export function act(scene: Scene | 'caught' | 'won' | 'surprise' | 'photo', t: number): Act {
   const shake = (fast: number, far: number) => Math.sin(t * fast) * far, startled = Math.max(0, 1 - t / 4.5);
   switch (scene) {

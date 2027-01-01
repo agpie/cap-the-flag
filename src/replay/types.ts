@@ -51,7 +51,7 @@ export interface Replay {
   moments: Moment[];
   flags: (LatLng & { name: string; at: number | null })[];
   exits: LatLng[];
-  traps: (LatLng & { title: string; r: number; set: number; at: number | null })[];
+  traps: (LatLng & { title: string; r: number; set: number; at: number | null; /** Whose it was, and who walked into it. */ by: number; hit?: number })[];
   /** Each circle of the zone, and when it closed in from the one before. */
   zones: (Circle & { from: Circle; begin: number; end: number })[];
   trips: Trip[];

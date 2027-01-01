@@ -5,7 +5,8 @@ import { readGround } from '../src/ground';
 import { THINGS } from '../src/hunts';
 import { cut, headStart } from '../src/replay/cut';
 import { madeUpGame, type Kit } from '../src/replay/example';
-import { Timeline } from '../src/replay/timeline';
+import { inksOf, pinsOf } from '../src/replay/atlas';
+import { lapOf, recallAt, Timeline } from '../src/replay/timeline';
 import { whereAt } from '../src/replay/route';
 import { Network } from '../src/transport';
 
@@ -24,7 +25,27 @@ describe('made-up games', () => {
       const line = new Timeline(r, shots, { w: 390, h: 800 });
       expect(line.ms).toBeLessThan(330_000);
       for (let t = 50; t < line.ms; t += 50) if (line.cameraAt(t).zoom < 18 && line.cutAt(t) > 0) throw new Error(`buildings are cut open from far away, at ${t}`);
-      for (const p of line.pieces) if (p.style === 'reveal') for (const e of r.exits) { const c = line.cameraAt(p.start + p.ms * 0.6), px = (78_271.517 * Math.cos((c.lat * Math.PI) / 180)) / 2 ** c.zoom; expect(distanceM(c, e) / px, 'every exit is on the screen').toBeLessThan(330); }
+      for (const p of line.pieces) if (p.style === 'reveal') {
+        const path = Array.from({ length: 100 }, (_, k) => line.cameraAt(p.start + (p.ms * k) / 99)), lap = lapOf(r, p.shot!);
+        for (const e of r.exits) expect(Math.min(...path.map((c) => distanceM(c, e))), 'it goes past every exit').toBeLessThan(320);
+        expect(Math.min(...path.map((c) => c.zoom)), 'without going up to the flat map').toBeGreaterThan(14.56);
+        expect(lap.exits.map((e) => e.i).sort()).toEqual(r.exits.map((_, k) => k));
+      }
+      for (const p of line.pieces) if (p.style === 'recall') {
+        expect(line.gameAt(p.start + p.ms * 0.4), 'time stops').toBe(line.gameAt(p.start + p.ms * 0.95));
+        expect(line.cameraAt(p.start + p.ms * 0.25).zoom, 'after a close-up').toBeGreaterThan(18);
+        expect(line.cameraAt(p.start + p.ms * 0.7).zoom, 'on the flat map').toBeLessThan(14.1);
+        expect(recallAt(p, p.start + p.ms * 0.5)).toBeNull();
+        expect(recallAt(p, p.start + p.ms * 0.9)!.beat.mode).toBe('rest');
+      }
+      // Everything that gets a pin on the map of the game is somewhere, and says what it is.
+      const pins = pinsOf(r);
+      expect(pins.length).toBeGreaterThan(8);
+      for (const x of pins) { expect(Number.isFinite(x.lat + x.lng)).toBe(true); expect(x.title).toBeTruthy(); expect(`${x.title} ${x.words}`).not.toMatch(/undefined|null|NaN|Someone/); for (const w of x.who) expect(r.players[w]).toBeTruthy(); }
+      expect(pins.filter((x) => x.photos).length).toBe(r.photos.length + r.moments.filter((m) => m.snaps).length);
+      expect(pins.filter((x) => x.kind === 'traps').length).toBe(r.traps.length);
+      if (r.game === 'classic') expect(pins.filter((x) => x.art === 'exit').length).toBeGreaterThanOrEqual(r.exits.length);
+      expect(new Set(inksOf(r)).size).toBe(r.players.length);
     }
     expect(of('race').length).toBeGreaterThan(1);
     for (const { s } of of('race')) { expect(s.from).toBeLessThan(s.key - 60_000); expect(s.fact).toMatch(/ went .*m, and .*m$/); }

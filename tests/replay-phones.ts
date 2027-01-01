@@ -74,7 +74,20 @@ for (const kind of ['zombies', 'classic']) {
   await solo.page.waitForSelector('.film-wait', { state: 'hidden', timeout: 60_000 });
   const clips = await solo.page.locator('.film-track i').count(), long = Number(await solo.page.locator('.film-slide').getAttribute('max'));
   check(clips >= 9 && long > 60_000, `a made-up ${kind} game plays a long film (${clips} clips, ${Math.round(long / 1000)} s)`);
+  await solo.page.locator('.film-slide').evaluate((e: HTMLInputElement) => { e.value = String(Number(e.max) - 300); e.dispatchEvent(new Event('input')); });
+  await solo.page.click('.film-play');
+  await solo.page.waitForSelector('.film-end:not([hidden])', { timeout: 15_000 });
+  await solo.page.click('.film-whole');
+  await solo.page.waitForSelector('.atlas-pin', { state: 'attached', timeout: 15_000 });
+  const shown = () => solo.page.locator('.atlas-pin:not([hidden])').count(), all = await shown();
+  await solo.page.locator('.atlas-row').nth(1).locator('button').first().click();
+  check(all > 5 && (await shown()) < all, `the map of the whole game has a pin for everything, and switches to hide them (${all}, then ${await shown()})`);
+  await solo.page.locator('.atlas-row').first().locator('button').first().click();
+  check((await solo.page.locator('.atlas-pin:not([hidden])').evaluateAll((list) => list.filter((b) => !/^(Exit|.*Square|.*Street)/.test(b.getAttribute('aria-label')!)).length)) < all, 'and each player can be hidden');
+  await shot(solo.page, `r-atlas-${kind}`);
   await solo.page.keyboard.press('Escape');
+  check((await solo.page.locator('.atlas').count()) === 0 && (await solo.page.isVisible('.film-end')), 'closing it goes back to the last screen');
+  await solo.page.locator('.film-x').evaluate((b: HTMLElement) => b.click());
 }
 check(!(await solo.page.isVisible('#game')) && (await saved(solo.page, 'route')) === 0, 'and leaves nothing behind');
 check(!errors.length, `no errors ${errors.join(' ')}`);
