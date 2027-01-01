@@ -25,3 +25,18 @@ export function phoneStorage(prefix: string, area: () => Storage = () => localSt
     },
   };
 }
+
+/** Clears out parties nobody has used for days. Relays have forgotten them by then too. */
+export function tidyUp(prefix: string, keep: string | null, now = Date.now(), area: () => Storage = () => localStorage) {
+  const OLD_MS = 2 * 86_400_000;
+  try {
+    const all = area(), keys = Array.from({ length: all.length }, (_, i) => all.key(i)!);
+    for (const key of keys.filter((k) => k.startsWith(`${prefix}log:`))) {
+      const code = key.slice(prefix.length + 4);
+      if (code === keep) continue;
+      const log = JSON.parse(all.getItem(key) ?? '[]') as { at?: number }[];
+      if (now - Math.max(0, ...log.map((m) => m.at ?? 0)) < OLD_MS) continue;
+      for (const k of keys) if (k.startsWith(prefix) && k.endsWith(`:${code}`)) all.removeItem(k);
+    }
+  } catch { /* storage blocked */ }
+}

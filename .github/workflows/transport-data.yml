@@ -8,7 +8,7 @@ on:
       zones:
         description: Which zones
         type: choice
-        options: ['1', '2', places, hunts, hunts-2, ground]
+        options: ['1', '2', places, hunts, hunts-2, ground, example]
         default: '1'
 
 permissions:
@@ -37,6 +37,8 @@ jobs:
           ZONES: ${{ inputs.zones == 'hunts-2' && '2' || '1' }}
       - if: inputs.zones == 'ground'
         run: npx tsx tools/ground.ts
+      - if: inputs.zones == 'example'
+        run: npx tsx tools/example-walks.ts
       - run: cat tools/*report.txt
       - name: Save it to this branch
         run: |

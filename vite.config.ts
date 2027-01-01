@@ -1,8 +1,32 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import type { Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
+import { summaryOf } from './src/replay/file';
+
+/** Lists the games in public/replays for Match history. A file that can't be read is left out, never an error. */
+function pastGames(folder = 'public/replays'): Plugin {
+  const name = 'virtual:past-games', id = `\0${name}`;
+  return {
+    name: 'past-games',
+    resolveId: (x) => (x === name ? id : null),
+    load(x) {
+      if (x !== id) return null;
+      let files: string[] = [];
+      try { files = readdirSync(folder).filter((f) => f.endsWith('.txt')); } catch { /* no games yet */ }
+      const games = files.flatMap((file) => {
+        const s = summaryOf(readFileSync(`${folder}/${file}`, 'utf8').replace(/\r/g, ''));
+        if (!s) console.warn(`Not a replay, so it's left out: ${file}`);
+        return s ? [{ ...s, file }] : [];
+      });
+      return `export default ${JSON.stringify(games.sort((a, b) => b.when - a.when))};`;
+    },
+  };
+}
 
 // A relative base lets the same build work on GitHub Pages and locally.
 export default defineConfig({
   base: './',
+  plugins: [pastGames()],
   build: { target: 'es2022', chunkSizeWarningLimit: 1_200 },
   worker: { format: 'es' },
   test: { include: ['tests/**/*.test.ts'], testTimeout: 15000 },

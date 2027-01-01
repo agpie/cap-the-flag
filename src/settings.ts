@@ -253,6 +253,8 @@ export const NETWORK = {
 } as const;
 
 export const APP = {
+  /** Where the site's files live, for keeping replays. */
+  repo: 'agpie/cap-the-flag',
   pocketHoldMs: 1_500,
   mapCentre: [51.5117, -0.1233] as [number, number],
   mapZoom: 14,
