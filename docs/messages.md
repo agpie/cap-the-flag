@@ -649,6 +649,18 @@ Whichever is most unusual replaces the second line.
 | Close call | *Zara* goes right past *Alex* | The same, within 15 m |
 | *Zara* walks into *Pickpocket* | *Mia*’s trap. *Mia* gains 600 coins | A trap goes off. The last part comes from the card itself, so change it in Every card |
 
+#### Building up to a moment
+
+Short shots before some of the clips above, with the same words for a catch and a close call, so nobody knows which it will be.
+
+| First line | Second line | When it shows |
+| --- | --- | --- |
+| *Theo* is after *Sam* | Getting closer / Not far behind | Before a catch or a close call. From above, it also shows how far apart they are, such as *85 m* |
+| *Zara* is heading for a trap | *Pickpocket* | Before a trap goes off |
+| *Omar* is close to a flag |  | Before a flag |
+| *Rae* heads for an exit |  | Before an escape |
+| *Priya* still has the hot potato |  | Before it’s passed on |
+
 #### The zone, in Zombies
 
 | First line | Second line | When it shows |
@@ -694,6 +706,15 @@ Real players write their own, or leave them out. Then the photo has their name u
 
 Each player’s name has one title under it. Nobody gets two, and nobody shares one. The departure board over a runner’s head shows how long they lasted, such as *1:53:59*. Chasers don’t have one, unless they started as a runner.
 
+Tapping the board opens the leaderboard:
+
+| Words | What it is |
+| --- | --- |
+| Runners | Everyone who was a runner, longest first. Each has their place, name and time |
+| Chasers | Everyone who was a chaser, most catches first, such as *3 catches* |
+| You | Beside your own name |
+| Close the leaderboard | Read out for the cross |
+
 | Title | Who gets it |
 | --- | --- |
 | The survivor | The winner of Zombies |
@@ -725,7 +746,7 @@ Each goes to one person at most, and to nobody if nobody did enough.
 
 | Name | First line | Second line | Who gets it |
 | --- | --- | --- | --- |
-| Ghost (purple) | Never had a chaser close | No chaser got within *260 m* before the endgame. | No chaser within 200 m, over at least 45 minutes. In Zombies it only counts until the endgame |
+| Ghost (purple) | Never had a chaser close | No chaser got within *260 m*, all game. | A runner who was never caught, with no chaser within 200 m all game |
 | Venomous (purple) | Three catches in half an hour | *Ruby*, *Omar* and *Isla*, in *28 minutes*. | The quickest three |
 | Chameleon (purple) | Closest miss of the game | *Zara* was *10 m* away, and didn’t notice. | Under 25 m |
 | Natural (purple) | Went everywhere on foot | *6.2 km*, with no trains or buses. | Over 5 km. The furthest, if there are several |

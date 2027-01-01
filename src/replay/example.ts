@@ -51,7 +51,7 @@ function invent(kind: 'zombies' | 'classic', kit: Kit, random: () => number): Ma
 
   // ---------- Who, where and when ----------
 
-  const z = kind === 'zombies', HEAD = z ? 10 * MIN : LONG, starts = ['Charing Cross', 'Covent Garden', 'Holborn', 'Piccadilly Circus', 'Waterloo', 'St Paul’s', 'Russell Square', 'Green Park'].filter((n) => SPOTS[n]);
+  const z = kind === 'zombies', HEAD = z ? 10 * MIN : LONG, starts = ['Charing Cross', 'Covent Garden', 'Holborn', 'Piccadilly Circus', 'Waterloo', 'Chancery Lane', 'Russell Square', 'Green Park'].filter((n) => SPOTS[n]);
   const startName = pick(starts), start = streets.nearest({ lat: SPOTS[startName][0], lng: SPOTS[startName][1] }), home = streets.nodes[start];
   // Any day and any light: morning, afternoon, dusk or dark.
   const day = Math.floor(Date.now() / 86_400_000) - Math.floor(between(1, 340)), began = day * 86_400_000 + Math.round(between(9, 20.5) * 60) * MIN;

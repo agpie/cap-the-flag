@@ -13,6 +13,13 @@ describe('bridges and landmarks', () => {
     // All of them would fit in one city tile or two.
     expect(all.reduce((n, m) => n + m.faces.length / 3, 0)).toBeLessThan(150_000);
   });
+  it('counts landmarks as buildings, and not bridges', () => {
+    const solid = (name: string) => models().find((m) => m.name === name)!.solid, paul = solid('St Paul’s')!;
+    expect(Math.max(...paul.high)).toBeGreaterThan(90);
+    expect(paul.high[(paul.n / 2) * paul.n + paul.n / 2]).toBeGreaterThan(20);
+    expect(paul.high[0], 'but not the ground beside it').toBe(0);
+    expect(solid('Tower Bridge')).toBeUndefined();
+  });
   it('knows how high the road is', () => {
     const tower = { lat: 51.505505, lng: -0.07537 };
     expect(roadAt(tower)).toBeGreaterThan(5);

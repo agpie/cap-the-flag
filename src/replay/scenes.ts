@@ -6,11 +6,12 @@ import type { Scene } from '../kit/card';
  * (1 is normal). Arms go from 0, by their sides, to 1, straight up. Gait is how big their steps are, from 0 to 1,
  * and stride is where they are in a step. Droop is how far the head and shoulders hang, kick swings one leg out in front,
  * and hold brings both hands up in front of the face, such as to take a photo.
+ * Cheer puts one fist in the air and the other hand on their hip, for whoever won.
  */
-export interface Pose { lift: number; spin: number; roll: number; tip: number; squash: number; arms: number; gait: number; stride: number; droop?: number; kick?: number; hold?: number }
+export interface Pose { lift: number; spin: number; roll: number; tip: number; squash: number; arms: number; gait: number; stride: number; droop?: number; kick?: number; hold?: number; cheer?: number }
 type V = [number, number, number];
 /** The figure's ten parts, for someone 1 tall: two points and a thickness each. x is to their right, y is ahead, and z is up. */
-export function limbs({ arms, gait, stride, droop = 0, kick = 0, hold = 0 }: Pick<Pose, 'arms' | 'gait' | 'stride' | 'droop' | 'kick' | 'hold'>): { from: number[]; to: number[] } {
+export function limbs({ arms, gait, stride, droop = 0, kick = 0, hold = 0, cheer = 0 }: Pick<Pose, 'arms' | 'gait' | 'stride' | 'droop' | 'kick' | 'hold' | 'cheer'>): { from: number[]; to: number[] } {
   const from: number[] = [], to: number[] = [], part = (a: V, b: V, r: number) => { from.push(...a, r); to.push(...b); };
   const plus = (a: V, b: V, k: number): V => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
   const mixed = (a: V, b: V, k: number): V => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
@@ -20,14 +21,14 @@ export function limbs({ arms, gait, stride, droop = 0, kick = 0, hold = 0 }: Pic
   for (const side of [-1, 1]) {
     const beat = stride + (side > 0 ? Math.PI : 0), swing = Math.sin(beat) * gait;
     // The knee bends as the leg comes forward, and the arms go the other way from the legs.
-    const a = swing * 0.72 + gait * 0.12 + (side > 0 ? kick : 0), knee = gait * (0.18 + 1.05 * Math.max(0, Math.cos(beat))), hip: V = [side * 0.05, 0, 0.49];
-    const bend = plus(hip, [0, Math.sin(a), -Math.cos(a)], 0.225);
-    part(hip, bend, 0.05); part(bend, plus(bend, [0, Math.sin(a - knee), -Math.cos(a - knee)], 0.215), 0.048);
+    const a = swing * 0.72 + gait * 0.12 + (side > 0 ? kick : 0), knee = gait * (0.18 + 1.05 * Math.max(0, Math.cos(beat))), hip: V = [side * 0.05, 0, 0.49], apart = side * 0.2 * cheer;
+    const bend = plus(hip, [apart, Math.sin(a), -Math.cos(a)], 0.225);
+    part(hip, bend, 0.05); part(bend, plus(bend, [apart, Math.sin(a - knee), -Math.cos(a - knee)], 0.215), 0.048);
     const out = 0.16 + arms * 2.55, fore = -swing * 0.85 * (1 - arms), elbow = gait * 1.45 * (1 - arms), shoulder: V = [side * (0.118 - 0.012 * droop), 0.055 * droop, 0.725 - 0.045 * droop];
     const reach = (s: number): V => [side * Math.sin(out), Math.sin(s) * Math.abs(Math.cos(out)), -Math.cos(out) * Math.cos(s)];
     // Hanging arms fall straight down from the shoulders, a little in front.
-    const joint = mixed(mixed(plus(shoulder, reach(fore), 0.16), plus(shoulder, [side * 0.05, 0.12, -1], 0.16), droop), [side * 0.155, 0.1, 0.68], hold);
-    part(shoulder, joint, 0.038); part(joint, mixed(mixed(plus(joint, reach(fore + elbow), 0.155), plus(joint, [0, 0.16, -1], 0.155), droop), [side * 0.06, 0.2, 0.86], hold), 0.036);
+    const joint = mixed(mixed(mixed(plus(shoulder, reach(fore), 0.16), plus(shoulder, [side * 0.05, 0.12, -1], 0.16), droop), [side * 0.155, 0.1, 0.68], hold), side > 0 ? [0.185, 0.03, 0.86] : [-0.255, -0.03, 0.6], cheer);
+    part(shoulder, joint, 0.038); part(joint, mixed(mixed(mixed(plus(joint, reach(fore + elbow), 0.155), plus(joint, [0, 0.16, -1], 0.155), droop), [side * 0.06, 0.2, 0.86], hold), side > 0 ? [0.165, 0.05, 1.02] : [-0.1, 0.05, 0.5], cheer), 0.036);
   }
   return { from, to };
 }

@@ -8,6 +8,7 @@ import { archetypes } from '../src/replay/archetypes';
 import { closeCalls } from '../src/replay/cut';
 import { madeUpGame } from '../src/replay/example';
 import type { Moment, Player, Replay } from '../src/replay/types';
+import { ranking } from '../src/replay/words';
 import { Network } from '../src/transport';
 
 const MIN = 60_000, HOME = { lat: 51.51, lng: -0.12 };
@@ -63,14 +64,18 @@ describe('badges and awards', () => {
     const away = (r: Replay, i: number, m: number) => { r.routes[i] = r.routes[i].map((s) => ({ ...s, ...travel(HOME, 0, m) })); };
     expect(at('ghost', (_, __, r) => away(r, 1, 190))).toBe(-1);
     expect(at('ghost', (_, __, r) => { away(r, 1, 260); away(r, 2, 900); })).toBe(2);
-    expect(at('ghost', (p, __, r) => { away(r, 1, 900); p[1].caught = 90 * MIN; }), 'caught before the endgame').toBe(-1);
-    expect(at('ghost', (p, __, r) => { away(r, 1, 900); p[1].caught = 110 * MIN; }), 'caught during it').toBe(1);
+    expect(at('ghost', (_, m, r) => { away(r, 1, 900); m.push(caught(119, 1, 3)); }), 'nobody who was caught').toBe(-1);
   });
   it('only calls someone a turncoat if they were caught before the endgame, and were quick', () => {
     const go = (out: number, next: number) => holder(game((p, m) => { p[0].caught = out * MIN; m.push(caught(out, 0, 3), caught(next, 1, 0)); }), 'turncoat');
     expect(go(40, 54)).toBe(0);
     expect(go(40, 56)).toBe(-1);
     expect(go(101, 104), 'they reached the endgame').toBe(-1);
+  });
+  it('ranks runners by time and chasers by catches, with ties sharing a place', () => {
+    const r = game((p) => { p[0].ms = 50 * MIN; p[0].catches = 2; p[1].ms = 90 * MIN; p[2].ms = 50 * MIN; p[3].catches = 2; }), { runners, chasers } = ranking(r);
+    expect(runners.map(({ i, place }) => [i, place])).toEqual([[1, 1], [0, 2], [2, 2]]);
+    expect(chasers.map(({ i, place }) => [i, place]), 'someone who was caught and then caught two people is in both').toEqual([[0, 1], [3, 1]]);
   });
   it('works for whole made-up games, one award to one person, with words that make sense', { timeout: 60_000 }, () => {
     const json = (name: string) => JSON.parse(readFileSync(`public/${name}.json`, 'utf8')), kit = { net: new Network(json('transport')), ground: readGround(json('ground')), walks: json('streets'), things: Object.keys(THINGS) };

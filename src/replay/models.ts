@@ -8,7 +8,7 @@ import { STRIDE, UNIT } from './mesh';
 type P3 = [number, number, number];
 type Ink = [number, number, number];
 /** `corners` and `faces` are laid out like a tile's. `half` is how far it reaches from the middle. */
-export interface Model { name: string; middle: LatLng; half: number; corners: ArrayBuffer; faces: Uint32Array; /** The ground it stands on, whose own boxes are left out. */ plots: Plot[] }
+export interface Model { name: string; middle: LatLng; half: number; corners: ArrayBuffer; faces: Uint32Array; /** The ground it stands on, whose own boxes are left out. */ plots: Plot[]; /** How tall it is, for the landmarks, in a square of cells this many metres wide. Bridges can be seen past, and walked over. */ solid?: { cell: number; n: number; high: Uint8Array } }
 /** A strip of ground from one place to another, this many metres wide. */
 export interface Plot { from: LatLng; to: LatLng; wide: number }
 
@@ -273,7 +273,21 @@ const LANDMARKS: Record<string, () => Model> = {
 };
 
 let built: Model[] | null = null;
-export const models = (): Model[] => (built ??= [...Object.entries(BRIDGES).map(([name, b]) => bridge(name, b)), ...Object.values(LANDMARKS).map((make) => make())]);
+/** The highest thing over each bit of ground a landmark stands on. */
+function solidOf(m: Model): NonNullable<Model['solid']> {
+  const cell = 2, n = Math.ceil(m.half / cell) * 2 + 2, high = new Uint8Array(n * n), at = new Int16Array(m.corners), to = (v: number) => v / cell + n / 2;
+  for (let f = 0; f < m.faces.length; f += 3) {
+    const [a, b, c] = [0, 1, 2].map((k) => { const s = (m.faces[f + k] * STRIDE) / 2; return [to(at[s] * UNIT), to(at[s + 1] * UNIT), at[s + 2] * UNIT]; });
+    const area = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]), z = Math.min(255, Math.max(a[2], b[2], c[2]));
+    if (Math.abs(area) < 1e-3) continue;
+    for (let y = Math.max(0, Math.floor(Math.min(a[1], b[1], c[1]))); y <= Math.min(n - 1, Math.max(a[1], b[1], c[1])); y++) for (let x = Math.max(0, Math.floor(Math.min(a[0], b[0], c[0]))); x <= Math.min(n - 1, Math.max(a[0], b[0], c[0])); x++) {
+      const px = x + 0.5, py = y + 0.5, u = ((b[0] - px) * (c[1] - py) - (c[0] - px) * (b[1] - py)) / area, v = ((c[0] - px) * (a[1] - py) - (a[0] - px) * (c[1] - py)) / area;
+      if (u > -0.01 && v > -0.01 && u + v < 1.01) high[y * n + x] = Math.max(high[y * n + x], z);
+    }
+  }
+  return { cell, n, high };
+}
+export const models = (): Model[] => (built ??= [...Object.entries(BRIDGES).map(([name, b]) => bridge(name, b)), ...Object.values(LANDMARKS).map((make) => { const m = make(); return { ...m, solid: solidOf(m) }; })]);
 
 const spansOf = Object.values(BRIDGES).map((b) => { const s = new Sculpt({ lat: b.ends[0], lng: b.ends[1] }, { lat: b.ends[2], lng: b.ends[3] }); return { s, b, deck: deckOf(b, s.long) }; });
 /** The bridge at a place, if there's one of this kind, and how far along it. GPS wanders, so it's generous about being beside a bridge rather than on it. */
