@@ -8,6 +8,7 @@ import type { LatLng } from '../geo';
 import { icon } from '../icons';
 import type { Room, RoomStorage } from '../net/room';
 import type { Place } from '../places';
+import type { RailLeg } from '../transport';
 import { makeReplay } from './make';
 import { packRoute, RouteRecorder, unpackRoute, type Step } from './route';
 import type { Replay } from './types';
@@ -29,6 +30,7 @@ export interface KeeperHost {
   photos(): { flag: number; jpeg: string }[];
   thing(id: string): string;
   near(p: LatLng): string | null;
+  rail(label: string, cost: number): RailLeg[];
   watch(r: Replay): void;
 }
 type Saved = ReturnType<RouteRecorder['toJSON']>;
@@ -118,7 +120,7 @@ export class Keeper {
     for (const [id, r] of this.heardFrom) if (r.game === g.id && !all.has(id)) all.set(id, r.steps);
     if (![...all.values()].some((s) => s.length > 1)) return null;
     const flags = [...routes.values()].find((r) => r.flags)?.flags ?? this.host.flags() ?? [];
-    return makeReplay({ game: g, messages: this.host.room()!.messages, routes: all, flags, photos: this.host.photos(), thing: this.host.thing, near: this.host.near, now: Date.now() });
+    return makeReplay({ game: g, messages: this.host.room()!.messages, routes: all, flags, photos: this.host.photos(), thing: this.host.thing, near: this.host.near, rail: this.host.rail, now: Date.now() });
   }
 
   /** The button on the screen at the end of a game. */

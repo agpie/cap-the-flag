@@ -1,4 +1,5 @@
 /** Pretend players for practice games, run by the phone that added them. */
+import { HATS, type Hat } from './hats';
 import { bearingDeg, distanceM, travel, type LatLng } from './geo';
 import type { Game, Phase } from './game';
 import { compassPoint } from './kit/challenge';
@@ -41,6 +42,9 @@ export interface BotView {
   };
 }
 
+/** Bots dress themselves. */
+const aHat = () => { const all = Object.keys(HATS) as Hat[], hat = all[Math.floor(Math.random() * all.length)]; return { hat, ink: HATS[hat].ink }; };
+
 export class Bots {
   private all: Bot[];
   /** Set to make a pair of bots stand still. Partners of people still keep up. */
@@ -60,7 +64,7 @@ export class Bots {
     const bot: Bot = { id, secret, name, role, at: null, sentAt: 0, toldAt: 0, joinedAt: Date.now() };
     this.all.push(bot);
     this.save();
-    void this.room.send({ type: 'join', name: `${name} (bot)`, role, phone: this.phone }, secret);
+    void this.room.send({ type: 'join', name: `${name} (bot)`, role, phone: this.phone, hat: aHat() }, secret);
   }
   remove(id: string) {
     const bot = this.all.find((b) => b.id === id);

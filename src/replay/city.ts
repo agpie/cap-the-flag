@@ -6,18 +6,21 @@
 import type { CustomLayerInterface, CustomRenderMethodInput, Map as Maplibre } from 'maplibre-gl';
 import type { LatLng } from '../geo';
 import { sunAt } from '../sun';
+import type { Wearing } from '../hats';
+import { body, PROP_NUMBERS, props } from './props';
 import { limbs, type Bits, type Pose } from './scenes';
-import { buildMesh, STRIDE, type Mesh } from './mesh';
-import { BITS_FRAG, BITS_VERT, BUILDING_FRAG, BUILDING_VERT, FIGURE_FRAG, FIGURE_VERT, PARTS, SHADOW_FRAG, SIGN_FRAG, SIGN_VERT, TREE_FRAG, TREE_VERT, WATER_FRAG, WATER_VERT } from './shaders';
+import { buildMesh, SQUARES, STRIDE, type Mesh } from './mesh';
+import { models, type Model } from './models';
+import { BITS_FRAG, BITS_VERT, BUILDING_FRAG, BUILDING_VERT, FIGURE_FRAG, FIGURE_VERT, PARTS, PROP_FRAG, PROP_VERT, SHADOW_FRAG, SIGN_FRAG, SIGN_VERT, TREE_FRAG, TREE_VERT, WATER_FRAG, WATER_VERT } from './shaders';
 
 type V3 = [number, number, number];
 /** A place to light up: how wide, what colour, and how strongly from 0 to 1. */
 export interface Lit extends LatLng { r: number; colour: V3; power: number; beam?: boolean; /** How wide the beam is, if it isn't the usual. */ narrow?: number; dome?: boolean; flag?: V3 }
 /** Someone standing in the street: how tall in metres, whether they're a chaser, which way they face, and how solid they are. */
-export interface Figure extends LatLng, Pose { high: number; chaser: boolean; facing: number; solid: number }
+export interface Figure extends LatLng, Pose { /** How high the ground is, such as on a bridge. */ ground: number; high: number; chaser: boolean; facing: number; solid: number; hat?: Wearing | null; phone?: boolean }
 /** Something flying about: where, how long ago it began in seconds, and how big. */
-export interface Burst extends LatLng, Bits { age: number; big: number }
-export interface Post extends LatLng { high: number; ink: V3 }
+export interface Burst extends LatLng, Bits { ground: number; age: number; big: number }
+export interface Post extends LatLng { ground: number; high: number; ink: V3 }
 interface Tile { vao: WebGLVertexArrayObject; faces: number; wet: WebGLVertexArrayObject | null; drops: number; wood: WebGLVertexArrayObject | null; trees: number; /** Its top left corner, and when it was last in view. */ corner: [number, number]; used: number; buffers: WebGLBuffer[] }
 interface Program { p: WebGLProgram; at: Map<string, WebGLUniformLocation | null> }
 
@@ -26,7 +29,7 @@ const Z = 14, KEEP = 46, FETCH_M = 1_500;
 let worker: Worker | null | undefined, jobs = 0;
 const waiting = new Map<number, (got: { mesh?: Mesh; error?: string }) => void>();
 /** Builds a tile in the background, or right here if the phone can't do that. */
-async function build(data: ArrayBuffer, size: number): Promise<Mesh> {
+async function build(data: ArrayBuffer, size: number, plots: number[]): Promise<Mesh> {
   if (worker === undefined) {
     try {
       worker = new Worker(new URL('./mesh-worker.ts', import.meta.url), { type: 'module' });
@@ -34,9 +37,9 @@ async function build(data: ArrayBuffer, size: number): Promise<Mesh> {
       worker.onerror = () => { worker = null; for (const done of waiting.values()) done({ error: 'worker' }); waiting.clear(); };
     } catch { worker = null; }
   }
-  if (!worker) return buildMesh(data, size);
-  const id = jobs++, got = await new Promise<{ mesh?: Mesh; error?: string }>((done) => { waiting.set(id, done); worker!.postMessage({ id, data, size }); });
-  return got.mesh ?? buildMesh(data, size);
+  if (!worker) return buildMesh(data, size, plots);
+  const id = jobs++, got = await new Promise<{ mesh?: Mesh; error?: string }>((done) => { waiting.set(id, done); worker!.postMessage({ id, data, size, plots }); });
+  return got.mesh ?? buildMesh(data, size, plots);
 }
 /** Where a place is on a flat map of the world that's 1 wide, which is how the map measures everything. */
 const flat = (p: LatLng) => ({ x: (p.lng + 180) / 360, y: (1 - Math.log(Math.tan(Math.PI / 4 + (p.lat * Math.PI) / 360)) / Math.PI) / 2 });
@@ -70,6 +73,10 @@ export class City implements CustomLayerInterface {
   readonly renderingMode = '3d' as const;
   /** How much of the city has risen, how far into the film it is, and what the camera is watching. */
   grow = 1; time = 0; cut = 0;
+  /** Whether trees move out of the way. */
+  prune = 0;
+  /** Whether bridges and landmarks are opened up too. Not for anyone standing on one. */
+  under = false;
   watching: LatLng;
   places: Lit[] = [];
   people: Figure[] = []; bursts: Burst[] = []; posts: Post[] = [];
@@ -85,10 +92,14 @@ export class City implements CustomLayerInterface {
   private map!: Maplibre;
   private gl!: WebGL2RenderingContext;
   private tiles = new Map<string, Tile | null>();
+  /** How tall everything is, kept after a tile is let go because it's small. */
+  private heights = new Map<string, Uint8Array>();
+  private stands: { m: Model; at: [number, number]; vao: WebGLVertexArrayObject; n: number }[] = [];
   private coming = new Map<string, Promise<void>>();
-  private programs: Record<'building' | 'shadow' | 'water' | 'tree' | 'treeShadow' | 'sign' | 'figure' | 'bits', Program> | null = null;
+  private programs: Record<'building' | 'shadow' | 'water' | 'tree' | 'treeShadow' | 'sign' | 'figure' | 'prop' | 'bits', Program> | null = null;
   private ball!: { buffer: WebGLBuffer; faces: WebGLBuffer; n: number };
   private body!: { vao: WebGLVertexArrayObject; n: number };
+  private things!: { vao: WebGLVertexArrayObject; where: ReturnType<typeof props>['where'] };
   private bits!: { vao: WebGLVertexArrayObject; n: number };
   /** What the last picture was drawn with, for putting names over people's heads. */
   private seen_: { view: Float32Array; w: number; h: number } | null = null;
@@ -122,9 +133,10 @@ export class City implements CustomLayerInterface {
       if (!(gl instanceof WebGL2RenderingContext)) throw new Error('needs WebGL 2');
       this.programs = {
         building: this.program(BUILDING_VERT, BUILDING_FRAG), shadow: this.program(BUILDING_VERT, SHADOW_FRAG), water: this.program(WATER_VERT, WATER_FRAG),
-        tree: this.program(TREE_VERT, TREE_FRAG), treeShadow: this.program(TREE_VERT, SHADOW_FRAG), sign: this.program(SIGN_VERT, SIGN_FRAG), figure: this.program(FIGURE_VERT, FIGURE_FRAG), bits: this.program(BITS_VERT, BITS_FRAG),
+        tree: this.program(TREE_VERT, TREE_FRAG), treeShadow: this.program(TREE_VERT, SHADOW_FRAG), sign: this.program(SIGN_VERT, SIGN_FRAG), figure: this.program(FIGURE_VERT, FIGURE_FRAG), prop: this.program(PROP_VERT, PROP_FRAG), bits: this.program(BITS_VERT, BITS_FRAG),
       };
       this.shapes();
+      this.stand();
     } catch (e) { console.warn('Plain buildings instead:', e); this.broken = true; }
   }
   private gone = false;
@@ -149,15 +161,15 @@ export class City implements CustomLayerInterface {
     for (let i = 0; i < M; i++) for (let j = 0; j < N; j++) { const k = i * (N + 1) + j; faces.push(k, k + 1, k + N + 2, k, k + N + 2, k + N + 1); }
     gl.bindVertexArray(null);
     this.ball = { buffer: this.buffer(Float32Array.from(pts)), faces: this.buffer(Uint16Array.from(faces), gl.ELEMENT_ARRAY_BUFFER), n: faces.length };
-    const fine: number[] = [], joins: number[] = [], A = 10, B = 14;
-    for (let k = 0; k < PARTS; k++) {
-      const first = fine.length / 4;
-      for (let i = 0; i <= A; i++) for (let j = 0; j <= B; j++) { const a = (i / A - 0.5) * Math.PI, b = (j / B) * Math.PI * 2; fine.push(Math.cos(a) * Math.cos(b), Math.cos(a) * Math.sin(b), Math.sin(a), k); }
-      for (let i = 0; i < A; i++) for (let j = 0; j < B; j++) { const q = first + i * (B + 1) + j; joins.push(q, q + 1, q + B + 2, q, q + B + 2, q + B + 1); }
-    }
+    const { points, faces: joins } = body(PARTS);
     const person = gl.createVertexArray()!;
-    gl.bindVertexArray(person); this.buffer(Float32Array.from(fine)); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 0, 0); this.buffer(Uint16Array.from(joins), gl.ELEMENT_ARRAY_BUFFER); gl.bindVertexArray(null);
+    gl.bindVertexArray(person); this.buffer(points); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 0, 0); this.buffer(joins, gl.ELEMENT_ARRAY_BUFFER); gl.bindVertexArray(null);
     this.body = { vao: person, n: joins.length };
+    const all = props(), worn = gl.createVertexArray()!;
+    gl.bindVertexArray(worn); this.buffer(all.numbers as Float32Array<ArrayBuffer>);
+    for (const i of [0, 1, 2]) { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, 3, gl.FLOAT, false, PROP_NUMBERS * 4, i * 12); }
+    gl.bindVertexArray(null);
+    this.things = { vao: worn, where: all.where };
     const bits: number[] = [];
     for (let i = 0; i < 220; i++) for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]]) bits.push(x, y, i);
     const fly = gl.createVertexArray()!;
@@ -168,6 +180,21 @@ export class City implements CustomLayerInterface {
     const vao = gl.createVertexArray()!;
     gl.bindVertexArray(vao); this.buffer(Float32Array.from(grid)); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0); gl.bindVertexArray(null);
     this.grid = { vao, n: grid.length / 2 };
+  }
+
+  private corners() {
+    const { gl } = this;
+    for (const [i, size, type, norm, at] of [[0, 4, gl.SHORT, false, 0], [1, 2, gl.UNSIGNED_SHORT, false, 8], [2, 3, gl.BYTE, true, 12], [3, 4, gl.UNSIGNED_BYTE, true, 16]] as const) { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, size, type, norm, STRIDE, at); }
+  }
+  /** Bridges and landmarks. They're small, so they all stay ready. */
+  private stand() {
+    const { gl } = this;
+    this.stands = models().map((m) => {
+      const vao = gl.createVertexArray()!;
+      gl.bindVertexArray(vao); this.buffer(m.corners); this.buffer(m.faces as Uint32Array<ArrayBuffer>, gl.ELEMENT_ARRAY_BUFFER); this.corners();
+      gl.bindVertexArray(null);
+      return { m, at: this.local(m.middle), vao, n: m.faces.length };
+    });
   }
 
   /** The tiles around a place, nearest first. */
@@ -187,12 +214,15 @@ export class City implements CustomLayerInterface {
   }
   private async load(key: string, x: number, y: number) {
     try {
-      const mesh = await build(await this.fetchTile(Z, x, y), this.across), n = 2 ** Z, { gl } = this;
+      const n = 2 ** Z, corner: [number, number] = [(x / n - this.origin.x) / this.unit, (y / n - this.origin.y) / this.unit];
+      const plots = models().flatMap((m) => m.plots).flatMap((p) => { const [a, b] = [this.local(p.from), this.local(p.to)]; return [a[0] - corner[0], a[1] - corner[1], b[0] - corner[0], b[1] - corner[1], p.wide / 2]; });
+      const mesh = await build(await this.fetchTile(Z, x, y), this.across, plots), { gl } = this;
       if (this.gone) return;
+      this.heights.set(key, mesh.heights);
       const buffers: WebGLBuffer[] = [], add = (d: AllowSharedBufferSource, target?: number) => { const b = this.buffer(d, target); buffers.push(b); return b; };
       const vao = gl.createVertexArray()!;
       gl.bindVertexArray(vao); add(mesh.corners); add(mesh.faces as Uint32Array<ArrayBuffer>, gl.ELEMENT_ARRAY_BUFFER);
-      for (const [i, size, type, norm, at] of [[0, 4, gl.SHORT, false, 0], [1, 2, gl.UNSIGNED_SHORT, false, 8], [2, 3, gl.BYTE, true, 12], [3, 4, gl.UNSIGNED_BYTE, true, 16]] as const) { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, size, type, norm, STRIDE, at); }
+      this.corners();
       let wet: WebGLVertexArrayObject | null = null, wood: WebGLVertexArrayObject | null = null;
       if (mesh.water.length) { wet = gl.createVertexArray()!; gl.bindVertexArray(wet); add(mesh.water as Float32Array<ArrayBuffer>); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0); }
       if (mesh.trees.length) {
@@ -202,7 +232,7 @@ export class City implements CustomLayerInterface {
         gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.ball.faces);
       }
       gl.bindVertexArray(null);
-      this.tiles.set(key, { vao, faces: mesh.faces.length, wet, drops: mesh.water.length / 2, wood, trees: mesh.trees.length / 4, buffers, used: this.frame, corner: [(x / n - this.origin.x) / this.unit, (y / n - this.origin.y) / this.unit] });
+      this.tiles.set(key, { vao, faces: mesh.faces.length, wet, drops: mesh.water.length / 2, wood, trees: mesh.trees.length / 4, buffers, used: this.frame, corner });
       this.tidy();
       this.map.triggerRepaint();
     } catch (e) { console.warn('No buildings for', key, e); this.tiles.set(key, null); }
@@ -213,6 +243,21 @@ export class City implements CustomLayerInterface {
     for (const [key, t] of all.slice(0, Math.max(0, all.length - KEEP))) { this.drop(t); this.tiles.delete(key); this.coming.delete(key); }
   }
   private drop(t: Tile | null) { if (!t) return; for (const v of [t.vao, t.wet, t.wood]) if (v) this.gl.deleteVertexArray(v); for (const b of t.buffers) this.gl.deleteBuffer(b); }
+
+  /** How tall the buildings are at a spot, in metres from the middle, or 0 if it's open or nobody knows. */
+  private heightAt(x: number, y: number): number {
+    const n = 2 ** Z, u = this.unit, tx = (x * u + this.origin.x) * n, ty = (y * u + this.origin.y) * n, h = this.heights.get(`${Math.floor(tx)}/${Math.floor(ty)}`);
+    return h ? h[Math.floor((ty % 1) * SQUARES) * SQUARES + Math.floor((tx % 1) * SQUARES)] * 2 : 0;
+  }
+  tall(p: LatLng): number { return this.heightAt(...this.local(p)); }
+  /** How many metres of building are between a camera pointing at one place, and somewhere this far off the ground. */
+  hidden(centre: LatLng, camera: { away: number; pitch: number; bearing: number }, p: LatLng = centre, up = 1.5): number {
+    const [cx, cy] = this.local(centre), [x, y] = this.local(p), tilt = (camera.pitch * Math.PI) / 180, turn = (camera.bearing * Math.PI) / 180, back = Math.sin(tilt) * camera.away, high = Math.cos(tilt) * camera.away, step = 2.5;
+    const dx = cx - Math.sin(turn) * back - x, dy = cy + Math.cos(turn) * back - y, flat = Math.hypot(dx, dy);
+    let walls = 0;
+    for (let d = 1; d < flat; d += step) { const z = up + ((high - up) * d) / flat; if (z > 320) break; if (this.heightAt(x + (dx * d) / flat, y + (dy * d) / flat) > z - (d < 12 ? 1.5 : 0)) walls += step; }
+    return walls;
+  }
 
   /** Roughly where the sun is on a screen this big, and how strongly it throws rays, or null if it's behind the camera or too high. */
   sunOnScreen(w: number, h: number): { x: number; y: number; strength: number } | null {
@@ -249,10 +294,10 @@ export class City implements CustomLayerInterface {
     const reach = Math.min(5_200, 1_100 + away * 2.4), size = this.across;
     this.frame++; this.drawn = 0;
     /** Whether any of a tile could be on screen. Every corner being off the same side means it can't be. */
-    const inView = ([x, y]: [number, number], down = false) => {
+    const inView = ([x, y]: [number, number], down = false, wide = size) => {
       const off = [0, 0, 0, 0, 0];
       for (let i = 0; i < 8; i++) {
-        const px = x + (i & 1 ? size : 0), py = y + (i & 2 ? size : 0), pz = i & 4 ? (down ? -220 : 220) : 0;
+        const px = x + (i & 1 ? wide : 0), py = y + (i & 2 ? wide : 0), pz = i & 4 ? (down ? -310 : 310) : 0;
         const [cx, cy, , cw] = [0, 1, 2, 3].map((k) => view[k] * px + view[4 + k] * py + view[8 + k] * pz + view[12 + k]);
         if (cx < -cw) off[0]++; if (cx > cw) off[1]++; if (cy < -cw) off[2]++; if (cy > cw) off[3]++; if (cw <= 0) off[4]++;
       }
@@ -283,6 +328,8 @@ export class City implements CustomLayerInterface {
       return s;
     };
     type Set = ReturnType<typeof common>;
+    const stands = this.stands.filter(({ at, m }) => Math.hypot(at[0] - c[0], at[1] - c[1]) < reach + m.half && inView([at[0] - m.half, at[1] - m.half], false, m.half * 2));
+    const statues = (s: Set) => { for (const { at, vao, n } of stands) { s.v2('uShift', at); this.drawn += n / 3; gl.bindVertexArray(vao); gl.drawElements(gl.TRIANGLES, n, gl.UNSIGNED_INT, 0); } };
     const walls = (s: Set, ts: Tile[]) => { for (const t of ts) { s.v2('uShift', t.corner); this.drawn += t.faces / 3; gl.bindVertexArray(t.vao); gl.drawElements(gl.TRIANGLES, t.faces, gl.UNSIGNED_INT, 0); } };
     const water = (s: Set, ts: Tile[]) => { for (const t of ts) { s.v2('uShift', t.corner); gl.bindVertexArray(t.wet); gl.drawArrays(gl.TRIANGLES, 0, t.drops); } };
     const woods = (s: Set) => { for (const t of seen) if (t.wood) { s.v2('uShift', t.corner); gl.bindVertexArray(t.wood); gl.drawElementsInstanced(gl.TRIANGLES, this.ball.n, gl.UNSIGNED_SHORT, 0, t.trees); } };
@@ -296,7 +343,7 @@ export class City implements CustomLayerInterface {
     if (this.detail > 0 && away < 5_000 && this.flatness < 0.5) {
       const long = Math.min(6, 1 / Math.tan(height)), slide: V3 = [(sun[0] / Math.cos(height)) * long, (sun[1] / Math.cos(height)) * long, 1], tint = [...blend([0.06, 0.085, 0.16], [0, 0.01, 0.04], night), mix(0.56, 0.4, night)];
       gl.stencilFunc(gl.EQUAL, 0, 255); gl.stencilOp(gl.KEEP, gl.KEEP, gl.INCR);
-      const s = common(programs.shadow, true); s.v3('uShadow', slide); s.v4('uTint', tint); walls(s, seen.slice(0, 9));
+      const s = common(programs.shadow, true); s.v3('uShadow', slide); s.v4('uTint', tint); walls(s, seen.slice(0, 9)); statues(s);
       if (this.detail > 1) { const q = common(programs.treeShadow, true); q.v3('uShadow', slide); q.v4('uTint', tint); woods(q); }
       gl.clear(gl.STENCIL_BUFFER_BIT);
     }
@@ -308,14 +355,16 @@ export class City implements CustomLayerInterface {
       if (this.detail > 1) {
         gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.stencilFunc(gl.EQUAL, 1, 255); gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP);
         const s = common(programs.building); s.f('uFlip', -1); s.f('uMirror', 1); s.f('uCut', 0);
-walls(s, seen.filter((t) => wet.some((v) => Math.hypot(v.corner[0] - t.corner[0], v.corner[1] - t.corner[1]) < size * 1.1)).slice(0, 5));
+        statues(s);
+        walls(s, seen.filter((t) => wet.some((v) => Math.hypot(v.corner[0] - t.corner[0], v.corner[1] - t.corner[1]) < size * 1.1)).slice(0, 5));
         gl.clear(gl.DEPTH_BUFFER_BIT); gl.disable(gl.DEPTH_TEST);
       }
       w = common(programs.water); w.f('uOver', 1); water(w, wet);
     }
     gl.disable(gl.STENCIL_TEST); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.disable(gl.BLEND);
-    walls(common(programs.building), seen);
-    if (this.detail > 0) woods(common(programs.tree));
+    const solid = common(programs.building);
+    walls(solid, seen); solid.f('uCut', this.under ? this.prune : 0); statues(solid);
+    if (this.detail > 0) { const q = common(programs.tree); q.f('uCut', this.prune); woods(q); }
     this.folk(common, sun, height, turn, pitch);
     this.signs(lit, common);
 
@@ -337,35 +386,50 @@ walls(s, seen.filter((t) => wet.some((v) => Math.hypot(v.corner[0] - t.corner[0]
       const s = common(this.programs!.figure), long = Math.min(4, 1 / Math.tan(height)), slide: V3 = [(sun[0] / Math.cos(height)) * long, (sun[1] / Math.cos(height)) * long, 1];
       gl.bindVertexArray(this.body.vao);
       const poses = this.people.map(limbs), pixel = (78_271.517 * Math.cos((this.map.getCenter().lat * Math.PI) / 180)) / 2 ** this.map.getZoom();
-      const body = (f: Figure, k: number) => { s.v4('uWhere', [...this.local(f), 0, f.lift * (f.high / 2.8)]); s.f('uTall', f.high); s.v4('uPose', [((f.facing * Math.PI) / 180) + f.spin, f.roll, f.tip, f.squash]); s.list4('uFrom[0]', poses[k].from); s.list3('uTo[0]', poses[k].to); gl.drawElements(gl.TRIANGLES, this.body.n, gl.UNSIGNED_SHORT, 0); };
+      const shape = (f: Figure, k: number) => { s.v4('uWhere', [...this.local(f), f.ground, f.lift * (f.high / 2.8)]); s.f('uTall', f.high); s.v4('uPose', [((f.facing * Math.PI) / 180) + f.spin, f.roll, f.tip, f.squash]); s.list4('uFrom[0]', poses[k].from); s.list3('uTo[0]', poses[k].to); gl.drawElements(gl.TRIANGLES, this.body.n, gl.UNSIGNED_SHORT, 0); };
       const ink = (f: Figure): V3 => (f.chaser ? [0.106, 0.247, 0.627] : [0.9, 0.29, 0.04]);
       gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); s.f('uRim', 0);
       // Shadows, then a faint shape through any wall that's in the way, then the people themselves with a thin white line round them, like the dots.
       gl.depthMask(false); s.v3('uShadow', slide); s.f('uKind', 9);
-      this.people.forEach((f, k) => { s.v4('uInk', [0, 0, 0, 0.16 * f.solid]); body(f, k); });
+      this.people.forEach((f, k) => { s.v4('uInk', [0, 0, 0, 0.16 * f.solid]); shape(f, k); });
       s.v3('uShadow', [0, 0, 0]); gl.depthFunc(gl.GREATER);
-      this.people.forEach((f, k) => { s.v4('uInk', [...ink(f).map((v) => v * 0.3 * f.solid), 0.3 * f.solid]); body(f, k); });
+      this.people.forEach((f, k) => { s.v4('uInk', [...ink(f).map((v) => v * 0.3 * f.solid), 0.3 * f.solid]); shape(f, k); });
       gl.depthFunc(gl.LEQUAL); gl.depthMask(true);
       this.people.forEach((f, k) => {
-        s.f('uKind', 1); s.f('uRim', 1.7 * pixel); s.v4('uInk', [1, 1, 1, f.solid]); body(f, k);
-        s.f('uKind', 0); s.f('uRim', 0); s.v4('uInk', [...ink(f), f.solid]); body(f, k);
+        s.f('uKind', 1); s.f('uRim', 1.7 * pixel); s.v4('uInk', [1, 1, 1, f.solid]); shape(f, k);
+        s.f('uKind', 0); s.f('uRim', 0); s.v4('uInk', [...ink(f), f.solid]); shape(f, k);
       });
+      const dressed = this.people.flatMap((f, k) => [...(f.hat ? [{ f, k, what: f.hat.hat, ink: f.hat.ink }] : []), ...(f.phone && (f.hold ?? 0) > 0.5 ? [{ f, k, what: 'phone' as const, ink: '#10162b' }] : [])]);
+      if (dressed.length) {
+        const q = common(this.programs!.prop);
+        gl.bindVertexArray(this.things.vao);
+        const wear = ({ f, k, what, ink }: (typeof dressed)[number]) => {
+          const [first, count] = this.things.where.get(what)!, [x, y, z] = poses[k].from, n = parseInt(ink.slice(1), 16);
+          q.v4('uWhere', [...this.local(f), f.ground, f.lift * (f.high / 2.8)]); q.f('uTall', f.high); q.v4('uPose', [((f.facing * Math.PI) / 180) + f.spin, f.roll, f.tip, f.squash]);
+          q.v4('uOn', what === 'phone' ? [0, 0.235, 0.9, 0] : [x, y, z, (f.droop ?? 0) * 0.75]); q.v3('uTint', [(n >> 16) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255].map((v) => v ** 2.2)); q.f('uSolid', f.solid);
+          gl.drawArrays(gl.TRIANGLES, first, count);
+        };
+        q.v3('uShadow', slide); q.f('uRim', 0); q.f('uKind', 9); gl.depthMask(false); dressed.forEach(wear); gl.depthMask(true); q.v3('uShadow', [0, 0, 0]);
+        q.f('uKind', 1); q.f('uRim', 1.7 * pixel); dressed.forEach(wear);
+        q.f('uKind', 0); q.f('uRim', 0); dressed.forEach(wear);
+        gl.useProgram(this.programs!.figure.p); gl.bindVertexArray(this.body.vao);
+      }
       // A post is one part, standing up.
       const post: number[] = [], top: number[] = [];
       for (let k = 0; k < PARTS; k++) { post.push(0, 0, 0, 0.07); top.push(0, 0, 0.93); }
       if (this.posts.length) { s.f('uKind', 2); s.list4('uFrom[0]', post); s.list3('uTo[0]', top); }
-      for (const p of this.posts) { s.v4('uInk', [...p.ink, 1]); s.v4('uWhere', [...this.local(p), 0, 0]); s.f('uTall', p.high); s.v4('uPose', [0, 0, 0, 1]); gl.drawElements(gl.TRIANGLES, this.body.n / PARTS, gl.UNSIGNED_SHORT, 0); }
+      for (const p of this.posts) { s.v4('uInk', [...p.ink, 1]); s.v4('uWhere', [...this.local(p), p.ground, 0]); s.f('uTall', p.high); s.v4('uPose', [0, 0, 0, 1]); gl.drawElements(gl.TRIANGLES, this.body.n / PARTS, gl.UNSIGNED_SHORT, 0); }
     }
     if (!this.bursts.length) return;
     const s = common(this.programs!.bits);
     gl.bindVertexArray(this.bits.vao); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
     s.f('uNight', night); s.v3('uRight', [Math.cos(turn), Math.sin(turn), 0]); s.v3('uUp', [Math.sin(turn) * Math.cos(pitch), -Math.cos(turn) * Math.cos(pitch), Math.sin(pitch)]);
-    for (const b of this.bursts) { s.v3('uWhere', [...this.local(b), 0]); s.f('uMode', b.mode); s.f('uAge', b.age); s.f('uBig', b.big); s.v3('uInk', b.ink); gl.drawArrays(gl.TRIANGLES, 0, this.bits.n); }
+    for (const b of this.bursts) { s.v3('uWhere', [...this.local(b), b.ground]); s.f('uMode', b.mode); s.f('uAge', b.age); s.f('uBig', b.big); s.v3('uInk', b.ink); gl.drawArrays(gl.TRIANGLES, 0, this.bits.n); }
     gl.depthMask(true);
   }
 
   private signs(lit: Lit[], common: (p: Program) => ReturnType<City['use']>) {
-    const { gl } = this, s = common(this.programs!.sign), close = Math.max(1, Math.min(7, 2 ** (16.4 - this.map.getZoom())));
+    const { gl } = this, s = common(this.programs!.sign), zoom = this.map.getZoom(), close = zoom > 18 ? Math.max(0.17, 1 - (zoom - 18) * 0.36) : Math.max(1, Math.min(7, 2 ** (16.4 - zoom)));
     gl.bindVertexArray(this.grid.vao);
     const draw = (kind: number, l: Lit, ink: V3, r = l.r) => { s.f('uKind', kind); s.v4('uWhere', [...this.local(l), 0, r]); s.v3('uInk', ink); s.f('uStrength', l.power); s.f('uBig', close * 1.7); gl.drawArrays(gl.TRIANGLES, 0, this.grid.n); };
     for (const l of lit) if (l.flag) { draw(0, l, [0.8, 0.8, 0.8]); draw(1, l, l.flag); }

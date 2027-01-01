@@ -10,9 +10,14 @@ import { City, paint, type Burst, type Figure, type Lit, type Post } from './cit
 import { closeCalls, cut, sideAt, type Shot } from './cut';
 import type { Replay } from './types';
 import { whereAt } from './route';
+import { roadAt, underBridge } from './models';
 import { act, type Act } from './scenes';
-import { lineUp, nextZone, Timeline, zoneOf, type Piece } from './timeline';
-import { awards, dayOf, longClock as clock, titleOf } from './words';
+import { beatAt, lineUp, nextZone, SHUTTER, snapAt, Timeline, zoneOf, type Piece } from './timeline';
+import { hatPicture, type Hat, type Wearing } from '../hats';
+import { wordsOn } from '../lines';
+import { Soundtrack } from './music';
+import { Noises } from './noises';
+import { dayOf, lineOf, longClock as clock, statsOf, titleOf } from './words';
 
 const make = (tag: string, cls = '', words = '') => Object.assign(document.createElement(tag), { className: cls, textContent: words });
 const LOOK: Record<Shot['kind'], [colour: string, art: Icon, label: string]> = {
@@ -20,16 +25,18 @@ const LOOK: Record<Shot['kind'], [colour: string, art: Icon, label: string]> = {
   exits: ['#0f6b34', 'exit', 'Exits'], trap: ['#8a5200', 'warn', 'Trap'], curse: ['#6b2fa0', 'deadzone', 'Curse'], handicap: ['#c4161c', 'deck', 'Cursed challenge'], power: ['#00706b', 'plus', 'Power-up'],
   zone: ['#c4161c', 'zone', 'Zone'], endgame: ['#c4161c', 'zone', 'The end is near'], together: ['#00706b', 'pin', 'Rendezvous'], meet: ['#00706b', 'pin', 'Rendezvous'], racing: ['#0f6b34', 'flag', 'Race'], holding: ['#8a5200', 'swap', 'Hot potato'], race: ['#0f6b34', 'flag', 'Race'], potato: ['#8a5200', 'swap', 'Hot potato'], pass: ['#8a5200', 'swap', 'Hot potato'],
   showdown: ['#0f6b34', 'help', 'Showdown'], found: ['#0f6b34', 'tick', 'Showdown'], lost: ['#c4161c', 'help', 'Showdown'], challenge: ['#1b3fa0', 'deck', 'Challenge'], stray: ['#c4161c', 'leave', 'Off the map'],
-  ride: ['#1b3fa0', 'map', 'Journey'], far: ['#1b3fa0', 'map', 'Furthest away'], close: ['#ffc21a', 'capture', 'So close'], journey: ['#10162b', 'map', 'Meanwhile'],
+  ride: ['#1b3fa0', 'map', 'Journey'], far: ['#1b3fa0', 'map', 'Furthest away'], close: ['#ffc21a', 'capture', 'So close'], journey: ['#10162b', 'map', 'Meanwhile'], trek: ['#c2410c', 'map', 'The head start'],
 };
 /** Saying these any earlier would give them away. */
-const SURPRISE: ReadonlySet<Shot['kind']> = new Set(['caught', 'escaped', 'survived', 'trap', 'lost', 'potato', 'race', 'found', 'pass', 'close', 'meet', 'curse']);
-const SOUND: Partial<Record<Shot['kind'], keyof typeof CHIMES>> = { caught: 'caught', escaped: 'away', survived: 'away', flag: 'flag', trap: 'trap', curse: 'curse', exits: 'exits', endgame: 'exits', zone: 'careful', close: 'near', lost: 'failed', found: 'coins', race: 'coins' };
+const SURPRISE: ReadonlySet<Shot['kind']> = new Set(['caught', 'escaped', 'survived', 'trap', 'lost', 'potato', 'race', 'found', 'pass', 'close', 'meet']);
+const SOUND: Partial<Record<Shot['kind'], keyof typeof CHIMES>> = { caught: 'caught', escaped: 'away', survived: 'away', flag: 'flag', trap: 'trap', exits: 'exits', endgame: 'exits', zone: 'careful', close: 'near', lost: 'failed', found: 'coins', race: 'coins' };
 const TITLE_MS = 3_600;
 /** People turn from dots into characters between these zooms. They're a bit taller than real people, and never smaller than this many pixels. */
 const PEOPLE_FROM = 17.5, PEOPLE_BY = 18.1, TALL_M = 2.8, LEAST_PX = 38;
 /** The city sinks away between these. */
 const CITY_FROM = 14, CITY_BY = 14.55;
+/** Hats that need their wearer's name to be higher up. */
+const TALL_HATS: ReadonlySet<Hat> = new Set(['top', 'cone', 'wizard', 'party', 'chef', 'duck']);
 const clamp = (v: number) => Math.min(1, Math.max(0, v));
 const TINT: Partial<Record<Shot['kind'], [number, number, number]>> = { start: [0.25, 0.45, 1], challenge: [0.25, 0.45, 1], race: [0.1, 1, 0.4], meet: [0.1, 0.85, 0.75], caught: [1, 0.1, 0.06], escaped: [0.1, 1, 0.4] };
 
@@ -49,6 +56,7 @@ export class Film {
   private flat = false;
   private paints: { flat: ReturnType<typeof flatPaint>; lit: ReturnType<typeof flatPaint> } = { flat: [], lit: [] };
   private photo = make('img', 'film-photo') as HTMLImageElement;
+  private legs = make('div', 'film-legs');
   private intro = make('div', 'film-intro');
   private wait = make('div', 'film-wait');
   private end = make('div', 'film-end');
@@ -66,14 +74,22 @@ export class Film {
   private last = 0;
   private busyUntil = 0;
   private shown = '';
+  private hasPhoto = false;
   private zoneSaid = '';
   private chimed = -1;
+  private noises: Noises;
+  private music: Soundtrack;
+  private heard = new Set<string>();
+  /** Which step each person was last heard on. */
+  private feet: number[] = [];
   private awake = new KeepAwake(() => {});
   private calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   private watch: ResizeObserver;
 
   constructor(readonly r: Replay, private host: FilmHost) {
+    this.noises = new Noises(host.sounds);
     this.line = new Timeline(r, cut(r), { w: innerWidth, h: innerHeight }, this.calm);
+    this.music = new Soundtrack(this.line.pieces, this.line.ms, TITLE_MS);
     this.el.setAttribute('aria-label', 'Replay');
     this.build();
     this.watch = new ResizeObserver(() => this.resize());
@@ -86,10 +102,10 @@ export class Film {
     for (const [b, label, art] of [[shut, 'Close the replay', 'cross'], [mute, 'Sound', 'earlywarning']] as const) { b.type = 'button'; b.setAttribute('aria-label', label); b.append(icon(art, 24)); }
     mute.setAttribute('aria-pressed', 'true');
     shut.addEventListener('click', () => this.close());
-    mute.addEventListener('click', () => { this.quiet = !this.quiet; mute.setAttribute('aria-pressed', String(!this.quiet)); this.wake(); });
+    mute.addEventListener('click', () => { this.quiet = !this.quiet; if (this.quiet) { this.noises.under(''); this.music.stop(); } mute.setAttribute('aria-pressed', String(!this.quiet)); this.wake(); });
     top.append(this.time, mute, shut);
 
-    this.card.append(make('small'), make('strong'), make('span'));
+    this.card.append(make('small'), make('strong'), make('span'), this.legs);
     this.card.setAttribute('role', 'status');
     this.photo.alt = 'Photo of the flag';
     this.intro.append(make('small', '', dayOf(r.when)), make('h2', '', titleOf(r.when)), make('p', '', `${r.game === 'zombies' ? 'Zombies' : 'Cap the Flag'}, from ${r.start.name}. ${r.detail}`));
@@ -101,7 +117,7 @@ export class Film {
     this.back.addEventListener('click', () => { this.free = false; this.back.hidden = true; });
     this.slide.max = String(this.line.ms);
     this.slide.setAttribute('aria-label', 'Place in the replay');
-    this.slide.addEventListener('input', () => { this.pause(); this.end.hidden = true; this.seek(Number(this.slide.value)); });
+    this.slide.addEventListener('input', () => { this.pause(); this.leaveEnd(); this.seek(Number(this.slide.value)); });
     const track = make('div', 'film-track');
     track.append(this.slide, ...this.line.pieces.filter((p) => p.shot).map((p) => {
       const mark = make('i');
@@ -119,25 +135,102 @@ export class Film {
     this.drawPlay();
   }
 
+  // ---------- The last screen ----------
+
+  /** Everyone in the order they're shown, and how far round it has been turned. */
+  private line_ = [] as number[];
+  private turned = 0;
+  private stood = 0;
+  /** Who is at the front, and since when. */
+  private landed = { i: -1, at: 0 };
+  /** How far down the screen they stand, and how tall they are on it, which follows how much there is to read. */
+  private stand: { feet: number; tall: number } | null = null;
+  private ring: { at: LatLng; bearing: number } | null = null;
+  private slides = make('ol', 'film-who');
   private buildEnd() {
-    const { r } = this, box = make('div');
-    const rows = r.players.map((p, i) => ({ p, i })).sort((a, b) => Number(!!b.p.won) - Number(!!a.p.won) || (b.p.ms ?? -1) - (a.p.ms ?? -1));
-    const list = make('ol'), close = closeCalls(r), kinds = archetypes(r, close);
-    for (const { p, i } of rows) {
-      const li = make('li', p.side), who = make('div'), kind = kinds[i];
-      who.append(make('strong', '', p.name));
-      if (kind) who.append(make('b', '', kind.title), make('em', '', kind.words));
-      li.append(icon(p.won ? 'flag' : p.side, 22), who, make('span', '', [p.ms !== undefined ? clock(p.ms) : '', p.catches ? `${p.catches} ${p.catches === 1 ? 'catch' : 'catches'}` : '', `${p.km.toFixed(1)} km`].filter(Boolean).join(' · ')));
-      list.append(li);
+    const { r } = this, close = closeCalls(r), kinds = archetypes(r, close), dots = make('nav', 'film-dots');
+    this.line_ = lineOf(r);
+    this.slides.setAttribute('aria-label', 'Everyone who played');
+    this.slides.tabIndex = 0;
+    for (const i of this.line_) {
+      const p = r.players[i], li = make('li', p.side), box = make('div'), stats = make('dl'), kind = kinds[i];
+      li.append(icon(p.side, 120));
+      box.append(make('small', '', p.won ? (r.game === 'zombies' ? 'Winner' : `Winning ${p.side}`) : p.side === 'runner' ? 'Runner' : 'Chaser'), make('h3', '', p.name));
+      if (kind) box.append(make('strong', '', kind.title), make('p', '', kind.words));
+      for (const [what, value] of statsOf(r, i, close)) { const cell = make('div', value.length > 13 ? 'long' : ''); cell.append(make('dt', '', what), make('dd', '', value)); stats.append(cell); }
+      box.append(stats); li.append(box); this.slides.append(li);
     }
-    const notes = make('ul', 'film-notes');
-    notes.append(...awards(r, close).map((w) => make('li', '', w)));
-    const again = make('button', 'main wide', 'Watch again') as HTMLButtonElement, done = make('button', 'wide', 'Close') as HTMLButtonElement;
+    const to = (k: number) => this.slides.scrollTo({ left: Math.min(this.line_.length - 1, Math.max(0, k)) * this.slides.clientWidth, behavior: this.calm ? 'auto' : 'smooth' });
+    const [left, right] = (['Previous player', 'Next player'] as const).map((label, k) => { const b = make('button', 'film-turn') as HTMLButtonElement; b.type = 'button'; b.setAttribute('aria-label', label); b.append(drawing(k ? '<path d="M15 8l12 12-12 12"/>' : '<path d="M25 8L13 20l12 12"/>', 26)); b.addEventListener('click', () => to(Math.round(this.turned) + (k ? 1 : -1))); return b; });
+    dots.append(left, ...this.line_.map((i) => make('i', r.players[i].side)), right);
+    dots.hidden = this.line_.length < 2;
+    const turn = () => {
+      const w = this.slides.clientWidth;
+      if (w) this.turned = this.slides.scrollLeft / w;
+      const now = Math.round(this.turned);
+      dots.querySelectorAll('i').forEach((d, k) => d.classList.toggle('on', k === now));
+      left.disabled = now <= 0; right.disabled = now >= this.line_.length - 1;
+      [...this.slides.children].forEach((li, k) => { (li as HTMLElement).inert = k !== now; });
+    };
+    this.slides.addEventListener('scroll', turn, { passive: true });
+    this.slides.addEventListener('keydown', (e) => { if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); to(Math.round(this.turned) + (e.key === 'ArrowRight' ? 1 : -1)); } });
+    turn();
+    const again = make('button', 'main', 'Watch again') as HTMLButtonElement, done = make('button', '', 'Close') as HTMLButtonElement, foot = make('footer'), head = make('header');
     for (const b of [again, done]) b.type = 'button';
-    again.addEventListener('click', () => { this.seek(0); this.play(); });
+    again.addEventListener('click', () => { this.leaveEnd(); this.seek(0); this.play(); });
     done.addEventListener('click', () => this.close());
-    box.append(make('small', '', `${dayOf(r.when)}, ${clock(r.ms)}`), make('h2', '', r.result), list, notes, again, done);
-    this.end.append(box);
+    head.append(make('small', '', `${dayOf(r.when)}, ${clock(r.ms)}`), make('h2', '', r.result));
+    foot.append(again, done);
+    this.end.append(head, this.slides, dots, foot);
+  }
+  private showEnd() {
+    this.toTheEnd = true;
+    this.end.hidden = false; this.shown = ''; this.card.hidden = true; this.photo.hidden = true; this.free = false; this.back.hidden = true;
+    this.stood = performance.now();
+    this.slides.scrollLeft = 0; this.turned = 0;
+    this.noises.under('');
+    this.end.classList.toggle('plain', !this.city);
+    this.el.classList.add('over'); this.el.classList.remove('grand', 'idle');
+    this.stand = null; this.landed = { i: -1, at: 0 };
+    if (this.city && !this.ring) this.ring = this.findRoom();
+  }
+  /** The music carries on into the last screen, but only if the film was watched up to it. */
+  private toTheEnd = false;
+  private leaveEnd() { this.end.hidden = true; if (this.toTheEnd) { this.toTheEnd = false; this.music.stop(); } this.el.classList.remove('over'); }
+  /** Somewhere near the start with enough room for everyone to stand, and a clear view of them. */
+  private findRoom(): { at: LatLng; bearing: number } {
+    const city = this.city!, { start } = this.r, wide = this.ringM + 1.5;
+    let best = { at: start as LatLng, bearing: 0, bad: Infinity };
+    for (const far of [0, 14, 28, 45, 70, 100, 140, 190, 240]) for (let a = 0; a < (far ? 360 : 1); a += 20) {
+      const at = travel(start, a, far), shut = Array.from({ length: 24 }, (_, k) => Number(city.tall(travel(at, k * 30, k < 12 ? wide : wide / 2)) > 0)).reduce((n, v) => n + v, 0) + roadAt(at) * 3 + (underBridge(at) ? 9 : 0);
+      if (shut + far / 200 >= best.bad) continue;
+      for (let bearing = 0; bearing < 360; bearing += 20) { const bad = shut + far / 200 + [-1, 0, 1].reduce((n, k) => n + city.hidden(at, { away: 20, pitch: 78, bearing }, travel(at, bearing + 90, k * this.ringM), 0.5), 0) / 4; if (bad < best.bad) best = { at, bearing, bad }; }
+    }
+    return best;
+  }
+  /** How far everyone stands from the middle of the ring. */
+  private get ringM() { return Math.max(1.5, this.line_.length * 0.52); }
+  /** Everyone in a ring that turns as it's swiped, with whoever is at the front facing the camera. */
+  private stageEnd() {
+    const city = this.city!, { r } = this, ring = this.ring!, n = this.line_.length, secs = (performance.now() - this.stood) / 1000, h = this.el.clientHeight, w = this.el.clientWidth;
+    const now = Math.round(this.turned), panel = this.slides.children[now]?.lastElementChild?.getBoundingClientRect(), top = this.el.getBoundingClientRect().top;
+    const room = Math.max(120, (panel ? panel.top - top : h / 2) - this.slides.offsetTop), want = { feet: this.slides.offsetTop + room - 16, tall: Math.min(room * 0.7, w * 0.62) };
+    if (this.landed.i !== now) this.landed = { i: now, at: secs };
+    const was = this.stand ?? want, step = this.calm ? 1 : 0.1;
+    this.stand = { feet: was.feet + (want.feet - was.feet) * step, tall: was.tall + (want.tall - was.tall) * step };
+    // The camera is a little above their heads, so they look slightly shorter than they are.
+    const front = travel(ring.at, ring.bearing + 180, this.ringM), zoom = Math.min(23.5, Math.log2((78_271.517 * Math.cos((front.lat * Math.PI) / 180) * this.stand.tall) / (TALL_M * 1.02))) - 0.7 * Math.exp(-secs * 1.6), low = 2 * this.stand.feet - h;
+    this.map!.jumpTo({ center: [front.lng, front.lat], zoom, pitch: 80, bearing: ring.bearing + 14 * Math.exp(-secs * 1.4), padding: { left: 0, right: 0, top: Math.max(0, low), bottom: Math.max(0, -low) } });
+    Object.assign(city, { flatness: 0, cut: 1, prune: 1, wall: null, watching: front, posts: [], bursts: [], places: [], time: performance.now() / 1000 });
+    this.flatten(false);
+    city.people = this.line_.map((i, k): Figure => {
+      const round = (((k - this.turned) * 360) / n), p = r.players[i], at = travel(ring.at, ring.bearing + 180 - round, this.ringM);
+      const pose = { lift: 0, spin: 0, roll: 0, tip: 0, squash: 1 + 0.012 * Math.sin(secs * 2.2 + k), arms: 0, gait: 0, stride: 0 };
+      const since = secs - this.landed.at;
+      if (p.won && k === now && since < 3.74 && !this.calm) { const a = act('won', since); Object.assign(pose, a.pose, { lift: a.pose.lift! * 0.6 }); for (const b of a.bits) city.bursts.push({ ...at, ...b, ground: 0, age: since, big: 1 }); }
+      return { ...at, ...pose, ground: 0, high: TALL_M, chaser: p.side === 'chaser', facing: ring.bearing + 180 - round, solid: 1, hat: p.hat };
+    });
+    city.places.push({ ...front, r: 5, colour: [1, 0.76, 0.2], power: 0.5 });
   }
 
   /** Loads the map, looks at every place it will need, then starts. */
@@ -157,7 +250,7 @@ export class Film {
       this.paints = { flat, lit: flat.map((f) => ({ ...f, value: (style.layers.find((l) => l.id === f.id)!.paint as Record<string, unknown>)[f.name] })) };
       const map = this.map = new Map({
         container: this.stage, style, center: [c.lng, c.lat], zoom: c.zoom, pitch: c.pitch, bearing: c.bearing,
-        attributionControl: false, maxPitch: 85, fadeDuration: 0, maxTileCacheSize: 400, pixelRatio: Math.min(2, devicePixelRatio || 1),
+        attributionControl: false, maxPitch: 85, maxZoom: 24, fadeDuration: 0, maxTileCacheSize: 400, pixelRatio: Math.min(2, devicePixelRatio || 1),
       });
       map.addControl(new AttributionControl({ compact: false }), 'top-left');
       map.on('error', (e) => console.warn('Replay map:', e.error?.message ?? e));
@@ -185,6 +278,13 @@ export class Film {
     await idle(6_000);
     if (!map.isStyleLoaded()) return;
     const stops = this.line.pieces.flatMap((p) => (p.style === 'opening' ? [p.start, p.start + p.ms * 0.36, p.start + p.ms * 0.9] : p.style === 'closing' ? [p.start, p.start + p.ms * 0.9] : [p.shot ? this.line.keyOf(p) : p.start + p.ms / 2]));
+    // With the buildings in hand, it can pick angles that they don't block.
+    const close = stops.map((at) => this.line.cameraAt(at)).filter((c) => c.zoom > 15.5), { city } = this;
+    if (city && !city.broken) {
+      await Promise.race([Promise.all([this.r.start, ...close].map((c) => city.prepare(c, 350))), new Promise((done) => setTimeout(done, 6_000))]);
+      if (this.dead) return;
+      this.line.look((c, eye, p, up) => city.hidden(c, eye, p, up));
+    }
     for (const [i, at] of stops.entries()) {
       if (this.dead || Date.now() > until) return;
       const c = this.line.cameraAt(at);
@@ -197,15 +297,15 @@ export class Film {
 
   private play() {
     if (this.at >= this.line.ms) this.at = 0;
-    this.end.hidden = true;
+    this.leaveEnd();
     this.playing = true;
     this.last = performance.now();
     this.awake.start();
     this.wake();
     this.drawPlay();
   }
-  private pause() { this.playing = false; this.awake.stop(); this.el.classList.remove('idle'); this.drawPlay(); }
-  private seek(film: number) { this.at = film; this.chimed = film; this.step(); }
+  private pause() { this.playing = false; this.noises.under(''); this.music.stop(); this.awake.stop(); this.el.classList.remove('idle'); this.drawPlay(); }
+  private seek(film: number) { this.at = film; this.chimed = film; this.heard.clear(); this.step(); }
   private drawPlay() {
     this.play_.replaceChildren(this.playing ? drawing('<path d="M14 9v22M26 9v22" stroke-width="6"/>', 26) : drawing('<path d="M13 7l20 13-20 13z" fill="currentColor"/>', 26));
     this.play_.setAttribute('aria-label', this.playing ? 'Pause' : 'Play');
@@ -227,23 +327,27 @@ export class Film {
     if (this.playing) {
       this.pace(now - this.last);
       // A phone that was busy or asleep carries on from where it was.
-      this.at += Math.min(100, now - this.last);
-      if (this.at >= this.line.ms) { this.at = this.line.ms; this.pause(); this.end.hidden = false; this.shown = ''; this.card.hidden = true; }
+      this.at += Math.min(500, now - this.last);
+      if (this.at >= this.line.ms) { this.at = this.line.ms; this.playing = false; this.awake.stop(); this.el.classList.remove('idle'); this.drawPlay(); this.showEnd(); }
       if (now > this.busyUntil) this.el.classList.add('idle');
     }
     this.last = now;
+    const ctx = this.quiet || (!this.playing && !this.toTheEnd) ? null : this.host.sounds.running;
+    if (ctx) this.music.follow(ctx, this.toTheEnd ? (this.line.ms + now - this.stood) / 1000 : this.at / 1000);
     if (this.wait.hidden) this.step();
     requestAnimationFrame(this.frame);
   };
 
   private step() {
     const film = Math.max(0, this.at);
+    if (!this.end.hidden && this.city && this.ring) { this.stageEnd(); this.map!.triggerRepaint(); return; }
     this.stageCity(film);
     if (this.map && !this.free) {
       const c = this.line.cameraAt(film);
-      this.map.jumpTo({ center: [c.lng, c.lat], zoom: c.zoom, pitch: c.pitch, bearing: c.bearing });
+      this.map.jumpTo({ center: [c.lng, c.lat], zoom: c.zoom, pitch: c.pitch, bearing: c.bearing, padding: { top: 0, left: 0, right: 0, bottom: 0 } });
     }
     this.map?.triggerRepaint();
+    if (this.playing && !this.quiet) this.noise(film);
     if (!this.map) this.draw();
     this.words(film);
   }
@@ -256,7 +360,7 @@ export class Film {
     const zoom = this.map?.getZoom() ?? c.zoom;
     city.flatness = clamp((CITY_BY - zoom) / (CITY_BY - CITY_FROM));
     this.flatten(city.flatness > 0.5);
-    city.watching = c; city.cut = x.shot ? 1 : 0;
+    city.watching = c; city.cut = this.line.cutAt(film); city.prune = x.shot ? 1 : 0; city.under = zoom > 17 && !roadAt(c);
     city.wall = zoneOf(this.r, at);
     this.stagePeople(film, at, zoom);
     city.places = this.lights(film, at, city.people.length ? city.people[0].solid : 0);
@@ -278,6 +382,7 @@ export class Film {
     const { pieces } = this.line, now = this.line.pieceAt(film), x = now.shot ? now : pieces[pieces.indexOf(now) - 1], shot = x?.shot;
     if (!shot) return [];
     const since = (film - this.line.keyOf(x)) / 1000, { who } = shot;
+    if (x.style === 'snap') { const at = (film - x.start - x.ms * SHUTTER) / 1000; return at < 2 && at > -3 ? who.slice(0, 1).map((i) => ({ who: i, what: 'photo' as const, since: at })) : []; }
     if (since < 0 || (!now.shot && film - now.start > 900)) return [];
     const all = (what: Parameters<typeof act>[0], list = who) => list.map((i) => ({ who: i, what, since })), name = (i: number) => this.r.players[i].name;
     if (shot.scene) return all(shot.scene, shot.kind === 'trap' ? who.slice(0, 1) : who);
@@ -304,28 +409,59 @@ export class Film {
       if (!now || (now.gap && shot?.kind !== 'start')) return;
       const a = whereAt(r.routes[i], at - 9_000), b = whereAt(r.routes[i], at + 9_000), next = whereAt(r.routes[i], Math.max(at, soon));
       if (a && b && distanceM(a, b) > 4) this.faced[i] = bearingDeg(a, b);
-      // Everyone has their own spot, so nobody stands inside anyone else.
-      let spot = travel(now, i * 137.5, 0.85 * Math.sqrt(i + 0.6) * big);
+      // Everyone has their own spot when they're together, so nobody stands inside anyone else.
+      const near = Math.min(...r.players.map((_, k) => { const q = k === i ? null : whereAt(r.routes[k], at); return q && !q.gap ? distanceM(q, now) : Infinity; }));
+      let spot = travel(now, i * 137.5, 0.85 * Math.sqrt(i + 0.6) * big * clamp((8 - near) / 4));
       if (x.style === 'opening') {
         // Lined up for the camera, runners in front and chasers behind, until they set off.
         const gone = clamp((distanceM(now, r.start) - 6) / 25), side = r.players.map((p, k) => ({ p, k })).filter(({ p }) => p.side === r.players[i].side), n = side.findIndex(({ k }) => k === i), way = lineUp(x), wide = Math.min(2.3, 13 / side.length);
         const place = travel(travel(r.start, way + 90, (n - (side.length - 1) / 2) * wide * big), way, (r.players[i].side === 'chaser' ? 3 : 0) * big);
         spot = { lat: place.lat + (spot.lat - place.lat) * gone, lng: place.lng + (spot.lng - place.lng) * gone };
       }
+      // Beside the flag, looking up at it.
+      const posing = x.style === 'snap' && i === shot!.who[0] && film < this.line.keyOf(x);
+      if (posing) spot = travel(shot!.place!, snapAt(x) - 90, 3);
+      const ground = roadAt(spot);
       const mine = acts.find((a) => a.who === i), step = next ? distanceM(now, next) : 0;
       const walk = x.style === 'opening' && film < x.start + x.ms * 0.42 ? 0 : Math.min(1, step / 0.25), stride = (film / 1000) * 9 + i * 1.9;
-const pose = { lift: Math.abs(Math.cos(stride)) * 0.12 * walk, spin: 0, roll: 0, tip: -0.13 * walk, squash: 1, arms: 0, gait: walk, stride };
-      let facing = this.faced[i] ?? camera;
+      const pose = { lift: Math.abs(Math.cos(stride)) * 0.12 * walk, spin: 0, roll: 0, tip: -0.13 * walk, squash: 1, arms: 0, gait: walk, stride };
+      let facing = this.faced[i] ?? camera, phone = false;
       if (walk < 0.5 || mine) facing = camera + (i % 3 - 1) * 22;
+      // Side on, it's easier to see someone's shoulders drop.
+      if (mine?.what === 'caught') facing = camera + 62 * (i % 2 ? 1 : -1);
+      if (posing) facing = snapAt(x) + 118;
       if (mine && mine.since < 7) {
         const doing: Act = act(mine.what, this.calm ? 1 : mine.since);
         if (!this.calm) Object.assign(pose, doing.pose);
-        for (const bit of doing.bits) bursts.push({ ...spot, ...bit, age: mine.since, big });
-        if (doing.posts) for (let k = 0; k < doing.posts.n; k++) posts.push({ ...travel(spot, (k * 360) / doing.posts.n, 1.7 * big), ink: doing.posts.ink, high: 2.1 * big * doing.posts.up });
+        for (const bit of doing.bits) bursts.push({ ...spot, ground, ...bit, age: mine.since - (bit.since ?? 0), big });
+        phone = !!doing.phone;
+        if (doing.posts) for (let k = 0; k < doing.posts.n; k++) posts.push({ ...travel(spot, (k * 360) / doing.posts.n, 1.7 * big), ground, ink: doing.posts.ink, high: 2.1 * big * doing.posts.up });
         if (doing.beam) this.beams.push({ ...spot, r: 7 * big, colour: doing.beam.ink, power: doing.beam.power, beam: true, narrow: 1.5 * big });
       }
-      people.push({ ...spot, ...pose, high, chaser: sideAt(r, i, at) === 'chaser', facing, solid });
-      this.heads[i] = { ...spot, up: high * 1.08 + pose.lift * big };
+      people.push({ ...spot, ...pose, ground, high, chaser: sideAt(r, i, at) === 'chaser', facing, solid, hat: r.players[i].hat, phone });
+      this.heads[i] = { ...spot, up: ground + high * (r.players[i].hat ? 1.08 + (TALL_HATS.has(r.players[i].hat!.hat) ? 0.3 : 0.14) : 1.08) + pose.lift * big };
+    });
+  }
+  /** Whatever can be heard at this moment. */
+  private noise(film: number) {
+    const x = this.line.pieceAt(film), { shot } = x, { noises, heard } = this, key = this.line.keyOf(x), once = (what: string, at: number, play: () => void) => { const id = `${x.start}${what}`; if (film >= at && film < at + 400 && !heard.has(id)) { heard.add(id); play(); } };
+    if (!shot) once('fly', x.start, () => noises.fly(x.ms / 1000));
+    if (x.style === 'snap') { once('snap', x.start + x.ms * SHUTTER, () => noises.shutter()); once('flag', key, () => noises.cloth()); }
+    if (shot?.beats) { const { beat, i } = beatAt(x, film); noises.under(beat.mode === 'walk' ? '' : beat.mode); const from = x.start + shot.beats.slice(0, i).reduce((n, b) => n + b.ms, 0); if (beat.mode !== 'walk') once(`beat${i}`, from, () => (beat.mode === 'bus' ? noises.bell() : noises.doors())); } else noises.under('');
+    const city = this.city, solid = city?.people[0]?.solid ?? 0;
+    if (!city || !shot || solid < 0.6) return;
+    if (shot.scene) once('scene', key, () => noises.scene(shot.scene!));
+    if (shot.kind === 'caught') once('kick', key + 3_050, () => noises.scuff());
+    const w = this.el.clientWidth;
+    let said = 0;
+    city.people.forEach((f, i) => {
+      const foot = Math.floor(f.stride / Math.PI), before = this.feet[i];
+      this.feet[i] = foot;
+      if (f.gait < 0.45 || f.lift > 0.3 || before === undefined || before === foot || said > 2) return;
+      const s = city.project(f, 1);
+      if (!s || s.x < -40 || s.x > w + 40) return;
+      said++;
+      noises.step((s.x / w) * 2 - 1, solid * Math.min(1, 2 ** (this.map!.getZoom() - 20)));
     });
   }
   private heads: (LatLng & { up: number })[] = [];
@@ -344,15 +480,18 @@ const pose = { lift: Math.abs(Math.cos(stride)) * 0.12 * walk, spin: 0, roll: 0,
     const on = !!shot && this.at >= 0 && (!SURPRISE.has(shot.kind) || shot.key <= shot.from || film >= key - 120);
     // The fact comes in once there's been time to read the rest.
     const later = on && !!shot.fact && film > Math.max(x.start, SURPRISE.has(shot.kind) ? key : 0) + 2_600;
-    const name = on ? `${x.start}${later ? 'b' : ''}` : '';
+    const beat = shot?.beats ? beatAt(x, film) : null;
+    const name = on ? `${x.start}${later ? 'b' : ''}${beat ? `,${beat.i}` : ''}` : '';
     this.intro.hidden = this.at >= 0;
     this.el.classList.toggle('grand', ['opening', 'closing', 'finale'].includes(x.style) && !!this.end.hidden);
     this.time.textContent = clock(this.line.gameAt(film));
     this.slide.value = String(film);
     this.slide.style.setProperty('--done', `${(film / this.line.ms) * 100}%`);
     if (!this.end.hidden) return;
+    // The photo appears once it's been taken.
+    if (x.style === 'snap' && this.shown === name) this.photo.hidden = !this.hasPhoto || film < x.start + x.ms * SHUTTER + 250;
     if (this.shown === name) return;
-    const same = name && this.shown.replace('b', '') === `${x.start}`;
+    const same = name && this.shown.replace(/b|,\d+$/g, '') === `${x.start}`;
     this.shown = name;
     this.card.hidden = !on;
     if (!same) this.photo.hidden = true;
@@ -363,9 +502,19 @@ const pose = { lift: Math.abs(Math.cos(stride)) * 0.12 * walk, spin: 0, roll: 0,
     small.textContent = shot.meanwhile ? 'Meanwhile' : label; small.classList.toggle('sr', !shot.meanwhile);
     strong.replaceChildren(...this.named(shot.title, this.line.gameAt(film)));
     span.replaceChildren(...this.named(later ? shot.fact : shot.words, this.line.gameAt(film)));
+    this.legs.hidden = !beat;
+    if (beat) {
+      // Each ride is added to the row as it happens.
+      const rides = shot.beats!.slice(0, beat.i + 1).filter((b) => b.mode !== 'walk'), now = beat.beat;
+      strong.textContent = now.mode === 'walk' && !rides.length ? shot.title : now.name; span.textContent = now.words;
+      this.legs.replaceChildren(...rides.map((b) => { const chip = make('i', b === now ? 'on' : '', b.name.replace(/ line$/, '')); chip.style.background = b.colour; chip.style.color = wordsOn(b.colour); return chip; }));
+      if (!this.calm && now.mode !== 'walk') (this.legs.lastElementChild as HTMLElement | null)?.animate([{ opacity: 0, translate: '0 6px' }, { opacity: 1, translate: '0 0' }], 350);
+    }
+    if (same && beat) return;
     if (same) { span.getAnimations().forEach((a) => a.cancel()); if (!this.calm) span.animate([{ opacity: 0 }, { opacity: 1 }], 350); return; }
     const jpeg = this.r.photos.find((p) => p.flag === shot.photo)?.jpeg;
-    if (jpeg) { this.photo.src = `data:image/jpeg;base64,${jpeg}`; this.photo.hidden = false; }
+    if (jpeg) { this.photo.src = `data:image/jpeg;base64,${jpeg}`; this.photo.hidden = x.style === 'snap'; }
+    this.hasPhoto = !!jpeg;
     if (this.playing && !this.quiet && this.chimed !== x.start) {
       this.chimed = x.start;
       const tune = SOUND[shot.kind];
@@ -448,6 +597,7 @@ const pose = { lift: Math.abs(Math.cos(stride)) * 0.12 * walk, spin: 0, roll: 0,
     const c = this.over.getContext('2d')!;
     c.setTransform(k, 0, 0, k, 0, 0);
     c.clearRect(0, 0, w, h);
+    if (!this.end.hidden) return;
     const see = this.lens(w, h);
     const { r } = this, shot = x.shot, street = this.city?.people.length ? this.city.people[0].solid : 0;
 
@@ -478,9 +628,10 @@ const pose = { lift: Math.abs(Math.cos(stride)) * 0.12 * walk, spin: 0, roll: 0,
 
     // Trails: where everyone was over the last few seconds of film, fading out behind them.
     const people = r.players.map((p, i) => ({ p, i, now: whereAt(r.routes[i], at), side: sideAt(r, i, at), star: !shot || shot.who.includes(i) || !shot.who.length }));
+    if (shot?.beats) this.drawTrek(c, see, x, film, at);
     const back = this.line.gameAt(Math.max(0, film - 2_600));
     for (const { i, side, now, star } of people) {
-      if (!now) continue;
+      if (!now || (star && (shot?.beats || (x.style === 'snap' && street > 0.3)))) continue;
       const colour = side === 'runner' ? '#ff6a1f' : '#3f6fff';
       const from = Math.min(back, at - 60_000), pts: { x: number; y: number; gap: boolean; at: number }[] = [];
       const push = (q: LatLng, gap: boolean, when: number) => { const s = see(q); if (s) pts.push({ ...s, gap, at: when }); else pts.length = 0; };
@@ -511,7 +662,7 @@ const pose = { lift: Math.abs(Math.cos(stride)) * 0.12 * walk, spin: 0, roll: 0,
     }
 
     // A ring bursts out from the moment itself.
-    if (shot && !['start', 'ride', 'far'].includes(shot.kind) && street < 1) {
+    if (shot && !['start', 'ride', 'far', 'trek'].includes(shot.kind) && street < 1) {
       const since = film - this.line.keyOf(x), from = shot.who.length ? people[shot.who[0]]?.now : shot.place;
       const s = from && see(from);
       if (s && since >= 0 && since < 1_300) for (const late of [0, 220]) {
@@ -521,6 +672,9 @@ const pose = { lift: Math.abs(Math.cos(stride)) * 0.12 * walk, spin: 0, roll: 0,
         c.beginPath(); c.ellipse(s.x, s.y, 20 + 110 * p, (20 + 110 * p) * 0.6, 0, 0, Math.PI * 2); c.stroke(); c.globalAlpha = 1;
       }
     }
+
+    // One flash, as the photo is taken.
+    if (x.style === 'snap' && !this.calm) { const since = film - x.start - x.ms * SHUTTER; if (since >= 0 && since < 420) { c.fillStyle = `rgba(255,255,255,${0.8 * (1 - since / 420) ** 2})`; c.fillRect(0, 0, w, h); } }
 
     // Whoever it's about goes on top.
     const names: { x: number; y: number; words: string; colour: string }[] = [], spots: { x: number; y: number }[] = [];
@@ -540,6 +694,7 @@ const pose = { lift: Math.abs(Math.cos(stride)) * 0.12 * walk, spin: 0, roll: 0,
       if (side === 'runner') c.roundRect(s.x - size, s.y - size, size * 2, size * 2, 4.5); else c.arc(s.x, s.y, size, 0, Math.PI * 2);
       c.fill();
       c.fillStyle = '#fff'; c.beginPath(); c.arc(s.x, s.y, size * 0.34, 0, Math.PI * 2); c.fill();
+      if (p.hat && star) this.hatOn(c, p.hat, s.x, s.y - size - 2, size * 2.3);
       c.globalAlpha = 1;
       if (head && now && !now.gap && (star || shot?.kind === 'start')) { names.push({ x: head.x, y: head.y - 25, words: p.name, colour }); continue; }
       if (star && (shot ? people.length <= 5 || shot.who.length > 0 : people.length <= 5)) names.push({ x: s.x, y: s.y + size + 8, words: p.name, colour });
@@ -558,6 +713,34 @@ const pose = { lift: Math.abs(Math.cos(stride)) * 0.12 * walk, spin: 0, roll: 0,
     }
   }
 
+  /** Everywhere the runner has been so far, in the colour of each line, with the stations where they got on and off. */
+  private drawTrek(c: CanvasRenderingContext2D, see: (p: LatLng) => { x: number; y: number } | null, x: Piece, film: number, at: number) {
+    const shot = x.shot!, route = this.r.routes[shot.who[0]], { beat: now, i: last } = beatAt(x, film);
+    c.lineCap = 'round'; c.lineJoin = 'round';
+    const names: { x: number; y: number; words: string }[] = [];
+    shot.beats!.slice(0, last + 1).forEach((b) => {
+      const to = Math.min(b.to, at), ends = [b.from, to].map((w) => whereAt(route, w)), pts = [ends[0], ...route.filter((s) => s.at > b.from && s.at < to), ends[1]].flatMap((p) => { const s = p && see(p); return s ? [s] : []; });
+      const line = () => { c.beginPath(); pts.forEach((p, i) => (i ? c.lineTo(p.x, p.y) : c.moveTo(p.x, p.y))); c.stroke(); };
+      // The whole of the line they're on, faintly, so it's clear where it's going.
+      if (b === now && b.stations) { const all = b.stations.map(see); c.globalAlpha = 0.3; c.strokeStyle = b.colour; c.lineWidth = 7; c.beginPath(); all.forEach((p, i) => p && (i ? c.lineTo(p.x, p.y) : c.moveTo(p.x, p.y))); c.stroke(); c.globalAlpha = 1; }
+      if (b.mode === 'walk') { c.setLineDash([0.1, 10]); c.strokeStyle = '#fff'; c.lineWidth = 8.5; line(); c.strokeStyle = '#ff6a1f'; c.lineWidth = 5.5; line(); c.setLineDash([]); } else { c.strokeStyle = '#fff'; c.lineWidth = 11; line(); c.strokeStyle = b.colour; c.lineWidth = 7; line(); }
+      b.stations?.forEach((st, k, list) => {
+        const s = see(st), end = k === 0 || k === list.length - 1;
+        if (!s || (b !== now && !end)) return;
+        c.fillStyle = '#fff'; c.strokeStyle = end ? '#10162b' : b.colour; c.lineWidth = end ? 3.5 : 2.5; c.beginPath(); c.arc(s.x, s.y, end ? 6.5 : 4, 0, Math.PI * 2); c.fill(); c.stroke();
+        if (end && b === now) names.push({ x: s.x + 12, y: s.y, words: st.name });
+      });
+    });
+    c.font = '800 14px Overpass, sans-serif'; c.textAlign = 'left'; c.textBaseline = 'middle'; c.lineWidth = 4; c.strokeStyle = '#fff'; c.fillStyle = '#10162b';
+    for (const n of names) { const wide = c.measureText(n.words).width, left = n.x + wide > this.el.clientWidth - 8 ? n.x - wide - 24 : n.x; c.strokeText(n.words, left, n.y); c.fillText(n.words, left, n.y); }
+  }
+
+  private hatOn(c: CanvasRenderingContext2D, w: Wearing, x: number, foot: number, wide: number) {
+    const key = `${w.hat}${w.ink}`;
+    let img = this.art.get(key);
+    if (!img) { img = new Image(); img.src = `data:image/svg+xml,${encodeURIComponent(hatPicture(w))}`; this.art.set(key, img); }
+    if (img.complete) c.drawImage(img, x - wide / 2, foot + 5 - wide * 0.95, wide, wide * 0.95);
+  }
   private art = new Map<string, HTMLImageElement>();
   private picture(c: CanvasRenderingContext2D, name: Icon, x: number, y: number, size: number) {
     let img = this.art.get(name);
@@ -581,7 +764,7 @@ const pose = { lift: Math.abs(Math.cos(stride)) * 0.12 * walk, spin: 0, roll: 0,
       const side = east * Math.cos(turn) - north * Math.sin(turn), ahead = east * Math.sin(turn) + north * Math.cos(turn);
       const depth = away + ahead * Math.sin(tilt);
       if (depth < away * 0.25 || depth > away * 7) return null;
-      if (map) { const s = map.project([p.lng, p.lat]); return { x: s.x, y: s.y }; }
+      if (map) { const up = this.city && cam.zoom > 15 ? roadAt(p) : 0, q = up ? this.city!.project(p, up) : null; if (q) return q; const s = map.project([p.lng, p.lat]); return { x: s.x, y: s.y }; }
       return { x: w / 2 + (side * away) / depth, y: h / 2 - (ahead * Math.cos(tilt) * away) / depth };
     };
   }
@@ -594,6 +777,7 @@ const pose = { lift: Math.abs(Math.cos(stride)) * 0.12 * walk, spin: 0, roll: 0,
   close() {
     if (this.dead) return;
     this.dead = true;
+    this.noises.under(''); this.music.stop(1);
     this.awake.stop();
     this.watch.disconnect();
     this.map?.remove();

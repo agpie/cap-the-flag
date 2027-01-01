@@ -66,6 +66,9 @@ Every sentence the app can show, and when. Words in *italics* change from game t
 | No location yet / Offline / Offline, last seen *2 min* ago / Last seen *2 min* ago | Under a name that isn’t |
 | GPS *12* m / Waiting for GPS… | Under your own name |
 | Switch to chaser / Switch to runner | The button under the lists |
+| Choose a hat / Change your hat | The button below that |
+| Your hat. No hat, Bobble hat, Baseball cap, Rubber duck, Top hat, Traffic cone, Crown, Wizard hat, Beret, Propeller cap, Party hat, Chef’s hat | The page it opens, with a figure wearing it and 12 colours. The last square is for any other colour |
+| Everyone sees hats in the lobby, in the classic game and in replays. During a game of Zombies, all the runners look the same, and so do the chasers to them. Chasers can see each other’s hats, and you can always see your own. | At the bottom of that page, above **Done** |
 | Game, Start, Map, Capture | The four choices. Capture is hidden with two pairs, and in Zombies |
 | Full game: 2 hours / Quick test: 10 minutes / Zombies: 7 or more players | Choices for Game |
 | Practice: full map, short head start / Practice zombies: 5 times faster | More choices for Game, in practice mode |
@@ -551,25 +554,25 @@ The list underneath can say:
 
 ### The replay
 
-Each clip has one line in bold and one below it. Names are in the colour of their side. “Meanwhile” shows above them when the film goes back a little. The heading at the start of each row here is only read out. Catches, curses, close calls and other surprises only get their words as they happen. Power-ups and cursed challenges don’t get clips of their own.
+Each clip has one line in bold and one below it. Names are in the colour of their side. “Meanwhile” shows above them when the film goes back a little. The heading at the start of each row here is only read out. Catches, close calls and other surprises only get their words as they happen. Curses, power-ups and ordinary challenges don’t get clips, because there’s nothing to see.
 
 | Words | When it shows |
 | --- | --- |
 | Getting the replay ready | While the map loads |
 | *17 October 2026*. *Saturday afternoon*. Zombies, from *Charing Cross*. *8* players | The title, in Zombies |
 | *17 October 2026*. *Saturday afternoon*. Cap the Flag, from *Charing Cross*. *Rae* against *Kit and Lou* | The title, in the classic game |
-| Go! The chase is on. From *Charing Cross* | The first clip |
+| Go! The chase is on. From *Charing Cross* | The first clip in Zombies |
+| Go! The head start. *Rae* sets off from *Charing Cross* | The first clip in the classic game |
+| The head start. *Rae*’s journey / *Victoria line*. *Green Park to Warren Street* / *Bus 24*. *5 stops* / On foot. *700 m* | The runner’s whole head start, one stretch at a time. Every line and bus so far is in a row underneath, in its own colour |
 | Caught. *Ben* is caught / *Theo* catches *Ben* / *Theo* gets *Ben* / *Ben* is out. By *Theo*. Near *Holborn*. *5* left | A catch in Zombies. The four ways of saying it take turns. The nearest chaser gets it, if one was within 80 m |
 | Caught. *Alex* is the last one caught, and wins. By *Zara* | The end of Zombies |
 | Caught. *Rae* is caught. By *Kit* / The capture meter filled up | The end of the classic game |
 | The first one out, after *11 minutes* / *Third* catch for *Theo* / *Ben* was caught just *6 minutes* before / *Ben* used to be a runner too / Only *3 minutes* after *Jo* / *4 minutes* after playing *Blur* / Lasted *48 minutes* | One of these replaces the second line after a few seconds, whichever is most unusual |
 | So close. Close call. *Zara* gets within *35 m* of *Alex* | A chaser got within 70 m, and there was no catch for 3 minutes. Under 15 m it says “*Zara* goes right past *Alex*” |
 | Trap. *Zara* walks into *Pickpocket*. *Mia*’s trap. *Mia* gains 600 coins | A trap goes off, with what it did |
-| Curse. *Priya* curses *Zara*. *Static*. The nearest group of chasers has no compass for 8 minutes. *Priya* played *3* curses | One curse at most, by whoever played the most |
 | Journey. *Mia* takes the Tube / bus. *Bank to Angel*. The longest journey of the game, *14* minutes | The longest trip, if it took over 4 minutes |
 | Furthest away. *Jo* is *3.0 km* from the start. Nobody got further away | The furthest anyone got, if it was over 1.5 km |
-| Challenge. *Perfect loop*. *Alex* wins *500* coins | A challenge is won |
-| Flag. Flag *1* of 3. *Tower Bridge* | A flag is collected, with its photo. The third adds “Now the exits open” |
+| Flag. Flag *1* of 3. *Tower Bridge* | A flag is collected. Their photo appears once the camera flashes. The third adds “Now the exits open” |
 | Exits. Exits open. Now everyone knows where to go | The third flag |
 | Escaped. *Rae* escaped! Through an exit, just like that | Reaching an exit |
 | Survived. Time’s up. *Rae* lasted the whole game | Two hours passed. In Zombies the big words are “They got away” |
@@ -585,11 +588,12 @@ Each clip has one line in bold and one below it. Names are in the colour of thei
 | Hot potato. *Sam* is left with the hot potato. And pays for it | It ends |
 | Showdown. Find *a post box*. The last to find one is shown to the chasers | A showdown starts |
 | Showdown. *Sam* found one. Safe for now / *Alex* lost the showdown. Now the chasers can see them | It ends |
-| Meanwhile. *Jo*. On the run / On the hunt | For anyone who isn’t in a bigger moment |
-| *Alex* wins / *Rae* was caught, and so on | The last screen, with each player’s time, catches and distance |
-| *2* catches · *8.9 km* | Beside each name on the last screen |
+| Meanwhile. *Jo*. On the run / On the hunt | For anyone in Zombies who isn’t in a bigger moment |
+| *17 October 2026*, *1:53:59*. *Alex* wins / *Rae* was caught, and so on | The top of the last screen |
+| Winner / Winning runner / Winning chaser / Runner / Chaser | Above each player’s name. The runner comes first, or the winner in Zombies |
+| Survived / Lasted, Score, Flags, Catches, Caught by, Distance, Furthest from the start, Close calls, Nearest miss, Train rides, Bus rides, Underground, Coins from challenges, Curses played, Traps that worked, Longest journey | Boxes under their title. Anything they never did is left out |
 | The survivor. Lasted *2 hours 3 min* | Under the winner of Zombies |
-| The hunter. Caught *3* runners | One of these titles goes beside each other player. Nobody gets two, and nobody shares one |
+| The hunter. Caught *3* runners | One of these titles goes under each other player’s name. Nobody gets two, and nobody shares one |
 | The escape artist. *3* close calls | |
 | The hexer. Cursed the chasers *twice* | |
 | The trapper. Caught someone in a trap *3 times* | |
@@ -599,10 +603,9 @@ Each clip has one line in bold and one below it. Names are in the colour of thei
 | The earner. Won *1,900* coins in challenges | |
 | The explorer. Got *3.1 km* from the start | |
 | The marathon walker / The wanderer / The rambler / The stroller. Covered *8.2 km* | |
-| *Ben and Jo* were caught *2 minutes* apart / The nearest miss was *10 m*, between *Alex* and *Zara* | Below everyone, if they happened |
 | Watch again / Close | Its buttons |
 | Back to the film | After moving the map by hand |
-| Replay, Play, Pause, Sound, Close the replay, Place in the replay, Photo of the flag | Read out for the pictures and buttons |
+| Replay, Play, Pause, Sound, Close the replay, Place in the replay, Photo of the flag, Everyone who played, Previous player, Next player | Read out for the pictures and buttons |
 
 ## The menu
 

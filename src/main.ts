@@ -11,6 +11,8 @@ import { CARDS, clash, cursedLeft, deckName, drawCard, duringId, effectOf, handS
 import { CardPanel, sure, trapKind, twice } from './kit/card-panel';
 import { Board, moves, type Row } from './kit/board';
 import { Effects, shortTime, type AtWork } from './kit/effects';
+import { HATS, hatEl, INKS, readHat, type Hat, type Wearing } from './hats';
+import { lineColour } from './lines';
 import { drawing, icon, ICONS, towerOf, type Icon } from './icons';
 import { SIGNS_FROM, Stops, type Stop } from './stops';
 import { capital, compassPoint, type Active, type Dot, type Limit, type Ride, type Sight, type Table } from './kit/card';
@@ -224,7 +226,7 @@ async function enter(next: Session, announce: boolean) {
   duties = new Duties(store, (body, as) => void room?.send(body, as), swept);
   if (practice) bots = new Bots(room, store, BOT + PRACTISING);
   sync();
-  if (announce || !people.has(room.me)) await room.send({ type: 'join', name: next.name, role: next.role, phone: phoneLabel() });
+  if (announce || !people.has(room.me)) await room.send({ type: 'join', name: next.name, role: next.role, phone: phoneLabel(), ...dressed() });
   shareFix(true);
   render();
   doneLoading();
@@ -253,6 +255,7 @@ const keeper = new Keeper($('keep'), {
   photos: () => [...(whole?.flags ?? [])].flatMap((flag) => (room?.messages ?? []).flatMap((m) => (m.body.type === 'photo' && m.body.game === whole!.id && m.body.flag === flag ? [{ flag, jpeg: m.body.jpeg }] : [])).slice(-1)),
   thing: (id) => THINGS[id]?.name ?? 'something nearby',
   near: (p) => nearTo(p, network?.stations),
+  rail: (label, cost) => network?.rail(label, cost) ?? [],
   watch: (r) => void new Film(r, { sounds, closed: () => {} }).open(),
 });
 
@@ -1630,7 +1633,7 @@ function drawJourney(el: HTMLDetailsElement, trip: Extract<Game['money'][number]
   const make = (tag: string, words = '', cls = '') => Object.assign(document.createElement(tag), { textContent: words, className: cls });
   const rows = legs.map(({ line, name, from, to, cost }) => {
     const li = make('li'), stripe = make('i'), words = make('div');
-    stripe.style.background = LINE_COLOURS[line] ?? '#ef7b10';
+    stripe.style.background = lineColour(line);
     words.append(make('strong', name), make('small', `${from} to ${to}`));
     li.append(stripe, words, make('span', `−${cost.toLocaleString('en-GB')}`));
     return li;
@@ -1645,10 +1648,6 @@ function drawJourney(el: HTMLDetailsElement, trip: Extract<Game['money'][number]
   list.append(...rows);
   el.replaceChildren(make('summary', 'Show the journey'), list);
 }
-const LINE_COLOURS: Record<string, string> = {
-  bakerloo: '#b36305', central: '#e32017', circle: '#ffd300', district: '#00782a', 'hammersmith-city': '#f3a9bb', jubilee: '#a0a5a9', metropolitan: '#9b0056',
-  northern: '#000', piccadilly: '#003688', victoria: '#0098d4', 'waterloo-city': '#95cdba', elizabeth: '#6950a1', dlr: '#00a4a7',
-};
 
 /** The big moments: a flag for the runner, and the exits for everyone. */
 let gotFlag = 0;
@@ -1894,7 +1893,8 @@ function drawMap() {
     }
     const weak = mine && dot.acc > TRACKING.captureAccuracyM;
     const gone = !mine && !areaM && !!live.get(id)?.hidden;
-    const look = `${roleOf(id)}|${nameOf(id)}|${old}|${areaM ?? ''}|${mate}|${chased}|${weak}|${gone}`;
+    const hat = areaM || old || gone ? null : hatOn(id);
+    const look = `${hat ? hat.hat + hat.ink : ''}|${roleOf(id)}|${nameOf(id)}|${old}|${areaM ?? ''}|${mate}|${chased}|${weak}|${gone}`;
     if (look === pin.look) {
       const label = pin.marker.getElement()?.querySelector('span');
       if (label && !areaM) setText(label, words);
@@ -1911,6 +1911,7 @@ function drawMap() {
     // Your own marker is plain enough without a label.
     if (id === me()) label.className = 'unseen';
     if (areaM) { mark.textContent = '?'; mark.setAttribute('aria-label', `${nameOf(id)} is somewhere in this circle`); }
+    if (hat) mark.append(hatEl(hat));
     el.append(mark, label);
     pin.marker.setIcon(L.divIcon({ html: el, className: '', iconSize: [150, 60], iconAnchor: [75, 18] }));
     pin.circle.setStyle({ color: roleOf(id) === 'runner' ? '#c2410c' : '#1b3fa0', dashArray: areaM ? '9 7' : weak ? '6 6' : undefined, weight: areaM ? 3 : weak ? 2.5 : 1 });
@@ -2082,7 +2083,9 @@ function drawList(list: HTMLElement, ids: string[], pairs: boolean) {
     const [mark, who, state, team, off] = li.children as unknown as HTMLElement[];
     const { text, old } = placeState(id);
     const role = roleOf(id);
-    if (li.className !== role) { li.className = role; mark.replaceChildren(icon(role, 26)); }
+    if (li.className !== role) { li.className = role; mark.dataset.hat = ''; mark.replaceChildren(icon(role, 26)); }
+    const hat = hatOn(id), worn = hat ? hat.hat + hat.ink : '';
+    if ((mark.dataset.hat ?? '') !== worn) { mark.dataset.hat = worn; mark.querySelector('.hat')?.remove(); if (hat) mark.append(hatEl(hat)); }
     setText(who, id === me() ? `${session!.name} (you)` : nameOf(id));
     if (!isBot(id)) setText(state, text);
     state.className = `state${old ? ' old' : ''}`;
@@ -2168,6 +2171,7 @@ function drawLobby() {
   $('distance').parentElement!.hidden = teams.length > 1 || zom;
   $('zones').parentElement!.hidden = chosenMode() === 'quick';
   for (const id of ['length', 'start-at', 'zones', 'distance']) setText($(id).parentElement!.querySelector('strong')!, chosen(id));
+  drawHatNow();
   const busy = playing();
   const uneven = pairs && teams.some((t) => t.length !== 2) ? 'Each pair needs two chasers. Tap Pair A or B to move someone.' : null;
   setText($('advice'), busy ? 'A game is on. You can join the next one.' : startProblem() ?? (zom ? zombieAdvice : teamAdvice)(runners.length, chasers.length) ?? uneven ?? '');
@@ -3443,8 +3447,8 @@ for (const id of ['zbar', 'z-left']) $(id).addEventListener('click', () => { con
 $('flags-close').addEventListener('click', () => { flagsOpen = false; render(); });
 
 /** Pages that cover the whole screen, opened from the menu. */
-const PAGES = ['chat-page', 'coins-page', 'how-page', 'rules-page', 'phone-page'];
-function closePages() { for (const id of PAGES) $(id).hidden = true; }
+const PAGES = ['chat-page', 'coins-page', 'how-page', 'hat-page', 'rules-page', 'phone-page'];
+function closePages() { if (!$('hat-page').hidden) turntable?.stop(); for (const id of PAGES) $(id).hidden = true; }
 function openPage(id: string) { closePages(); openMenu(false); $(id).hidden = false; $(id).scrollTo({ top: 0 }); render(); }
 for (const b of document.querySelectorAll('[data-close]')) b.addEventListener('click', closePages);
 
@@ -3504,11 +3508,74 @@ for (const k of ['trains', 'buses'] as const) $(`show-${k}`).addEventListener('c
 $('viewer').addEventListener('click', () => { $('viewer').hidden = true; });
 
 $('fit').addEventListener('click', showEveryone);
+
+// ---------- Hats ----------
+
+/** What this player wears, kept for next time. It goes along with their name when they join. */
+let wearing: Wearing | null = (() => { try { return readHat(JSON.parse(localStorage.getItem('ctf-hat') ?? 'null')); } catch { return null; } })();
+const dressed = () => (wearing ? { hat: wearing } : {});
+/**
+ * The hat to draw on someone's dot, if this player may see it. In Zombies everyone on the other side looks the same,
+ * and so do all the runners, even to each other. Your own screen always shows yours.
+ */
+function hatOn(id: string): Wearing | null {
+  const hat = people.get(id)?.hat ?? null;
+  if (!playing() || id === me() || !game!.z) return hat;
+  return amChaser() && !game!.runners.includes(id) ? hat : null;
+}
+let turntable: import('./replay/turntable').Turntable | null = null;
+function drawHats() {
+  const cell = (label: string, on: boolean, press: () => void) => { const b = Object.assign(document.createElement('button'), { type: 'button' }); b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', String(on)); b.setAttribute('aria-label', label); b.addEventListener('click', press); return b; };
+  const wear = (next: Wearing | null) => { wearing = next; try { localStorage.setItem('ctf-hat', JSON.stringify(next)); } catch { /* storage blocked */ } drawHats(); };
+  const keep = document.activeElement?.getAttribute('aria-label'), ink = wearing?.ink ?? null;
+  $('hat-list').replaceChildren(...[null, ...(Object.keys(HATS) as Hat[])].map((hat) => {
+    const b = cell(hat ? HATS[hat].name : 'No hat', (wearing?.hat ?? null) === hat, () => wear(hat && { hat, ink: HATS[hat].ink }));
+    b.append(hat ? hatEl({ hat, ink: wearing?.hat === hat ? ink! : HATS[hat].ink }) : icon('cross', 26), Object.assign(document.createElement('span'), { textContent: hat ? HATS[hat].name : 'No hat' }));
+    return b;
+  }));
+  $('hat-inks').hidden = !wearing;
+  const own = Object.assign(document.createElement('input'), { type: 'color', value: ink ?? '#ffffff' }), other = Object.assign(document.createElement('label'), { className: ink && !INKS.includes(ink) ? 'on' : '' });
+  own.setAttribute('aria-label', 'Any other colour');
+  own.addEventListener('input', () => { if (wearing) { wearing = { ...wearing, ink: own.value.toLowerCase() }; if (turntable) turntable.wearing = wearing; } });
+  own.addEventListener('change', () => wear(wearing && { ...wearing, ink: own.value.toLowerCase() }));
+  other.append(own, '+');
+  $('hat-inks').replaceChildren(...INKS.map((c) => { const b = cell(c, ink === c, () => wear(wearing && { ...wearing, ink: c })); b.style.background = c; return b; }), other);
+  if (keep) document.querySelector<HTMLElement>(`#hat-page [aria-label="${CSS.escape(keep)}"]`)?.focus({ preventScroll: true });
+  if (turntable) { turntable.wearing = wearing; turntable.chaser = people.get(me())?.role !== 'runner'; }
+  drawHatNow();
+}
+function drawHatNow() {
+  const el = $('hat-now'), look = JSON.stringify([wearing, people.get(me())?.role]);
+  if (el.dataset.look === look) return;
+  el.dataset.look = look;
+  el.className = `hat-dot ${people.get(me())?.role ?? 'chaser'}`;
+  el.replaceChildren(...(wearing ? [hatEl(wearing)] : []));
+  setText($('hat').querySelector('span')!, wearing ? 'Change your hat' : 'Choose a hat');
+}
+$('hat').addEventListener('click', async () => {
+  openPage('hat-page');
+  drawHats();
+  try {
+    const { Turntable } = await import('./replay/turntable');
+    turntable ??= new Turntable($<HTMLCanvasElement>('hat-turn'));
+    drawHats();
+    if (!$('hat-page').hidden) turntable.start();
+  } catch (e) { console.warn('No 3D hats:', e); document.querySelector('.hat-show')!.classList.add('none'); }
+});
+/** Tells everyone, if it changed. */
+function sendHat() {
+  const now = people.get(me());
+  if (!room || !session || !now || JSON.stringify(now.hat ?? null) === JSON.stringify(wearing)) return;
+  void room.send({ type: 'join', name: session.name, role: now.role, phone: phoneLabel(), ...dressed() });
+}
+$('hat-done').addEventListener('click', closePages);
+new MutationObserver(() => { if ($('hat-page').hidden) sendHat(); }).observe($('hat-page'), { attributeFilter: ['hidden'] });
+
 $('switch').addEventListener('click', () => {
   if (!room || !session) return;
   session.role = people.get(me())?.role === 'runner' ? 'chaser' : 'runner';
   store.set('session', session);
-  void room.send({ type: 'join', name: session.name, role: session.role, phone: phoneLabel() });
+  void room.send({ type: 'join', name: session.name, role: session.role, phone: phoneLabel(), ...dressed() });
 });
 $('start').addEventListener('click', () => {
   const { runners, teams } = lineUp();

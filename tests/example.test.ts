@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { distanceM } from '../src/geo';
 import { readGround } from '../src/ground';
 import { THINGS } from '../src/hunts';
-import { cut } from '../src/replay/cut';
+import { cut, headStart } from '../src/replay/cut';
 import { madeUpGame, type Kit } from '../src/replay/example';
 import { whereAt } from '../src/replay/route';
 import { Network } from '../src/transport';
@@ -22,8 +22,19 @@ describe('made-up games', () => {
       expect(cut(r).length).toBeGreaterThan(9);
       for (const [i, p] of r.players.entries()) { expect(r.routes[i].length).toBeGreaterThan(20); expect(p.km).toBeGreaterThan(1); }
       if (kind === 'zombies') expect(kinds.caught).toBe(game.z!.began); else { expect(kinds.flag).toBe(3); expect(['touch', 'escaped']).toContain(game.end?.how ?? 'touch'); }
+      const shots = cut(r);
+      for (const dull of ['curse', 'challenge', 'power', 'handicap']) expect(shots.some((s) => s.kind === dull), dull).toBe(false);
+      if (kind === 'zombies') r.players.forEach((p, i) => expect(shots.some((s) => s.who.includes(i)), `${p.name} has a clip`).toBe(true));
+      else {
+        expect(shots.some((s) => s.kind === 'journey'), 'nobody is shown doing nothing').toBe(false);
+        const way = headStart(r)!;
+        expect(shots[1]).toMatchObject({ kind: 'trek', title: `${r.players.find((p) => p.side === 'runner')!.name}’s journey` });
+        expect(way.beats!.some((b) => b.mode === 'train' && /(line|DLR)$/.test(b.name) && b.stations!.length > 1)).toBe(true);
+        expect(way.beats!.reduce((n, b) => n + b.ms, 0)).toBe(way.ms);
+        way.beats!.forEach((b, i, all) => { if (i) expect(b.from).toBe(all[i - 1].to); });
+      }
       // Nobody moves faster than a Tube train, and times only go forwards.
-      for (const route of r.routes) route.forEach((s, i) => { if (i) { const was = route[i - 1]; expect(s.at).toBeGreaterThanOrEqual(was.at); if (!s.gap) expect(distanceM(was, s) / Math.max(1, (s.at - was.at) / 1000)).toBeLessThan(6); } });
+      for (const route of r.routes) route.forEach((s, i) => { if (i) { const was = route[i - 1]; expect(s.at).toBeGreaterThanOrEqual(was.at); if (!s.gap) expect(distanceM(was, s) / Math.max(1, (s.at - was.at) / 1000)).toBeLessThan(9); } });
       for (const m of r.moments) if (m.kind === 'caught' && m.who.length > 1) expect(distanceM(whereAt(r.routes[m.who[0]], m.at)!, whereAt(r.routes[m.who[1]], m.at)!)).toBeLessThan(80);
     }
   });

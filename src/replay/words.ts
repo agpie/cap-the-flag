@@ -35,13 +35,27 @@ export function aboutCatch(r: Replay, m: Moment, roll: () => number): string {
   return facts.map(([s, w]) => ({ s: s + roll() * 2, w })).sort((a, b) => b.s - a.s)[0].w;
 }
 
-/** What to say about the whole game at the end: up to two things that no one player can take the credit for. */
-export function awards(r: Replay, close: readonly { who: number[]; metres: number }[]): string[] {
-  const out: [score: number, words: string][] = [], name = (i: number) => r.players[i].name;
-  const miss = [...close].sort((a, b) => a.metres - b.metres)[0];
-  if (miss) out.push([6, `The nearest miss was ${Math.max(5, Math.round(miss.metres / 5) * 5)} m, between ${name(miss.who[0])} and ${name(miss.who[1])}`]);
-  const caught = r.moments.filter((m) => m.kind === 'caught');
-  const gaps = caught.slice(1).map((m, i) => ({ ms: m.at - caught[i].at, a: caught[i].who[0], b: m.who[0] })).sort((a, b) => a.ms - b.ms)[0];
-  if (gaps && gaps.ms < 6 * 60_000) out.push([7, `${name(gaps.a)} and ${name(gaps.b)} were caught ${ago(gaps.ms)} apart`]);
-  return out.sort((a, b) => b[0] - a[0]).slice(0, 3).map(([, w]) => w);
+/** Everything worth saying about one player at the end. Anything they never did is left out. */
+export function statsOf(r: Replay, i: number, close: readonly { who: number[]; metres: number }[]): [what: string, value: string][] {
+  const p = r.players[i], out: [string, string][] = [], calls = close.filter((c) => c.who[0] === i), near = Math.min(...close.filter((c) => c.who.includes(i)).map((c) => c.metres));
+  const add = (what: string, value: string | number, yes: unknown = value) => { if (yes) out.push([what, String(value)]); }, km = (m: number) => `${(m / 1000).toFixed(1)} km`;
+  const end = r.moments.find((m) => m.kind === 'caught' && m.who[0] === i), flags = r.game === 'classic' && p.side === 'runner' ? r.flags.filter((f) => f.at !== null).length : 0;
+  // In the classic game a runner's score isn't simply how long they lasted: escaping adds to it, and overspending takes some off.
+  const long = r.game === 'classic' ? r.ms : p.ms ?? 0;
+  if (p.ms !== undefined) { add(p.won && r.game === 'zombies' ? 'Survived' : 'Lasted', lasted(long)); add('Score', lasted(p.ms), Math.abs(p.ms - long) > 30_000); }
+  add('Flags', `${flags} of ${r.flags.length}`, flags);
+  add(p.catches === 1 ? 'Catch' : 'Catches', p.catches);
+  add('Caught by', end?.who[1] !== undefined && p.side === 'runner' ? r.players[end.who[1]].name : '');
+  add('Distance', `${p.km.toFixed(1)} km`, p.km);
+  add('Furthest from the start', km(p.far.m), p.far.m > 300);
+  add(calls.length === 1 ? 'Close call' : 'Close calls', calls.length);
+  add('Nearest miss', `${Math.max(5, Math.round(near / 5) * 5)} m`, Number.isFinite(near));
+  add(p.trains === 1 ? 'Train ride' : 'Train rides', p.trains); add(p.buses === 1 ? 'Bus ride' : 'Bus rides', p.buses);
+  add('Underground', lasted(p.hiddenMs), p.hiddenMs > 2 * 60_000);
+  add('Coins from challenges', p.coins.toLocaleString('en-GB'), p.coins);
+  add(p.curses === 1 ? 'Curse played' : 'Curses played', p.curses); add(p.traps === 1 ? 'Trap that worked' : 'Traps that worked', p.traps);
+  add('Longest journey', p.ride?.words ?? '');
+  return out;
 }
+/** Who to show first at the end: whoever was running, or the last one standing in Zombies. */
+export const lineOf = (r: Replay): number[] => r.players.map((p, i) => ({ p, i })).sort((a, b) => Number(b.p.side === 'runner') - Number(a.p.side === 'runner') || Number(!!b.p.won) - Number(!!a.p.won) || (b.p.ms ?? -1) - (a.p.ms ?? -1) || b.p.catches - a.p.catches || a.i - b.i).map((x) => x.i);

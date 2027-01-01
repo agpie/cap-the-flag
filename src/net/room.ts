@@ -1,3 +1,4 @@
+import { readHat, type Wearing } from '../hats';
 import { finalizeEvent, generateSecretKey, getPublicKey, type Event } from 'nostr-tools/pure';
 import type { Filter } from 'nostr-tools/filter';
 import * as nip44 from 'nostr-tools/nip44';
@@ -22,7 +23,7 @@ export type Body =
   | { type: 'location'; fix: Fix }
   | { type: 'hello' }
   | { type: 'status'; hidden: boolean }
-  | { type: 'join'; name: string; role: Role; phone: string }
+  | { type: 'join'; name: string; role: Role; phone: string; hat?: Wearing }
   /** Still connected, but with no location to share. */
   | { type: 'here' }
   /** From a runner's phone to the chasers. Runners are never shown this. */
@@ -165,7 +166,7 @@ export function parseBody(v: unknown): Body | null {
       return typeof b.hidden === 'boolean' ? { type: 'status', hidden: b.hidden } : null;
     case 'join':
       return str(b.name, 24) && str(b.phone, 40) && (b.role === 'runner' || b.role === 'chaser')
-        ? { type: 'join', name: b.name, role: b.role, phone: b.phone }
+        ? { type: 'join', name: b.name, role: b.role, phone: b.phone, ...(readHat(b.hat) ? { hat: readHat(b.hat)! } : {}) }
         : null;
     case 'here':
     case 'leave':
