@@ -133,7 +133,7 @@ export class Keeper {
     for (const [id, r] of this.heardFrom) if (r.game === g.id && !all.has(id)) all.set(id, r.steps);
     if (![...all.values()].some((s) => s.length > 1)) return null;
     const flags = [...routes.values()].find((r) => r.flags)?.flags ?? this.host.flags() ?? [];
-    return makeReplay({ game: g, messages: this.host.room()!.messages, routes: all, flags, photos: this.host.photos(), thing: this.host.thing, near: this.host.near, rail: this.host.rail, guess: this.host.guess, snaps: this.host.room()!.messages.flatMap(({ from, body }) => (body.type === 'snap' && body.game === g.id ? [{ n: body.n, from, jpeg: body.jpeg, caption: body.caption }] : [])), now: Date.now() });
+    return makeReplay({ game: g, messages: this.host.room()!.messages, routes: all, flags, photos: this.host.photos(), thing: this.host.thing, near: this.host.near, rail: this.host.rail, guess: this.host.guess, snaps: this.host.room()!.messages.flatMap(({ from, body }) => (body.type === 'snap' && body.game === g.id ? [{ n: body.n, from, jpeg: body.jpeg, caption: body.caption }] : [])), now: Date.now(), me: this.host.room()!.me });
   }
 
   /** The button on the screen at the end of a game. */

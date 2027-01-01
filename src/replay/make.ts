@@ -36,11 +36,13 @@ export interface Parts {
   /** Photos from shared challenges: which one, and who took it. */
   snaps?: readonly { n: number; from: string; jpeg: string; caption: string }[];
   now: number;
+  /** Whose phone this is. */
+  me?: string;
 }
 
 export const shortName = (name: string) => name.replace(/ \(bot\)$/, '');
 
-export function makeReplay({ game: g, messages, routes, flags, photos, thing, near, rail, guess, snaps = [], now }: Parts): Replay {
+export function makeReplay({ game: g, messages, routes, flags, photos, thing, near, rail, guess, snaps = [], now, me }: Parts): Replay {
   const began = clockStart(g), end = endOf(g, now) ?? { how: 'cancelled' as const, at: now };
   const t = (at: number) => Math.round(at - began);
   const names = new Map<string, string>(), hats = new Map<string, Wearing>();
@@ -200,6 +202,6 @@ export function makeReplay({ game: g, messages, routes, flags, photos, thing, ne
     flags: flags.map((f, i) => ({ lat: f.lat, lng: f.lng, name: f.name, at: g.flags.includes(i) ? t(g.flagTimes[g.flags.indexOf(i)]) : null })),
     exits: (g.exits ?? []).map(({ lat, lng }) => ({ lat, lng })),
     traps: g.cards.filter((c) => c.deck === 'trap' && c.place && c.setAt).map((c) => ({ lat: c.place!.lat, lng: c.place!.lng, title: CARDS.get(c.id)?.file.title ?? 'Trap', r: CARDS.get(c.id)?.file.trap?.radiusM ?? 100, set: t(c.setAt), at: c.playedAt ? t(c.playedAt) : null, by: n(c.owner ?? c.by), ...(c.playedAt && c.owner && c.owner !== c.by ? { hit: n(c.by) } : {}) })),
-    zones, photos,
+    zones, photos, ...(me && n(me) >= 0 ? { me: n(me) } : {}),
   };
 }

@@ -14,12 +14,12 @@ import type { Replay } from './types';
 import { whereAt } from './route';
 import { roadAt, underBridge } from './models';
 import { act, confetti, type Act } from './scenes';
-import { beatAt, lapOf, lineUp, nextZone, recallAt, SHUTTER, SNAP, snapAt, Timeline, zoneOf, type Piece } from './timeline';
+import { beatAt, figured, lapOf, lineUp, nextZone, recallAt, SHUTTER, SNAP, snapAt, Timeline, zoneOf, type Piece } from './timeline';
 import { hatPicture, type Hat, type Wearing } from '../hats';
 import { wordsOn } from '../lines';
 import { Soundtrack } from './music';
 import { Noises } from './noises';
-import { dayOf, lineOf, longClock as clock, titleOf } from './words';
+import { dayOf, lastedMs, lineOf, longClock as clock, ranking, titleOf } from './words';
 
 const make = (tag: string, cls = '', words = '') => Object.assign(document.createElement(tag), { className: cls, textContent: words });
 const LOOK: Record<Shot['kind'], [colour: string, art: Icon, label: string]> = {
@@ -33,8 +33,8 @@ const LOOK: Record<Shot['kind'], [colour: string, art: Icon, label: string]> = {
 const SURPRISE: ReadonlySet<Shot['kind']> = new Set(['caught', 'escaped', 'survived', 'trap', 'lost', 'potato', 'race', 'found', 'pass', 'close', 'meet']);
 const SOUND: Partial<Record<Shot['kind'], keyof typeof CHIMES>> = { caught: 'caught', escaped: 'away', survived: 'away', flag: 'flag', trap: 'trap', exits: 'exits', endgame: 'exits', zone: 'careful', close: 'near', lost: 'failed', found: 'coins', race: 'coins' };
 const TITLE_MS = 3_600;
-/** People turn from dots into characters between these zooms. They're a bit taller than real people, and never smaller than this many pixels. */
-const PEOPLE_FROM = 17.5, PEOPLE_BY = 18.1, TALL_M = 2.8, LEAST_PX = 38;
+/** Figures are a bit taller than real people, and never smaller than this many pixels. */
+const TALL_M = 2.8, LEAST_PX = 38;
 /** The city sinks away between these. */
 const CITY_FROM = 14, CITY_BY = 14.55;
 /** Hats that need their wearer's name to be higher up. */
@@ -134,7 +134,7 @@ export class Film {
     this.el.append(this.stage, this.glow, this.over, this.bars, top, this.photos, this.card, this.back, this.bar, this.intro, this.end, this.wait);
     this.photos.hidden = this.card.hidden = this.end.hidden = true;
     this.stage.addEventListener('pointerdown', () => this.wake());
-    this.el.addEventListener('keydown', (e) => { if (e.key === 'Escape') this.close(); if (e.key === ' ' && e.target === this.el) { e.preventDefault(); this.play_.click(); } });
+    this.el.addEventListener('keydown', (e) => { if (e.key === 'Escape') { if (this.ranks.classList.contains('down')) this.rank(false); else this.close(); } if (e.key === ' ' && e.target === this.el) { e.preventDefault(); this.play_.click(); } });
     this.el.tabIndex = -1;
     this.drawPlay();
   }
@@ -153,7 +153,9 @@ export class Film {
   private slides = make('ol', 'film-who');
   private dots = make('nav', 'film-dots');
   /** How long the runner at the front lasted, on a little departure board that hangs over their head. */
-  private board = make('div', 'film-board');
+  private board = make('button', 'film-board') as HTMLButtonElement;
+  /** A bigger board with everyone on it, which drops down when that one is pressed. */
+  private ranks = make('div', 'film-ranks');
   /** How many times the whole line of players is repeated, so that swiping past the last one carries on to the first. */
   private get rounds() { return this.line_.length > 1 ? 3 : 1; }
   /** Whose turn it is at the front, counting from the start of the line. */
@@ -197,8 +199,40 @@ export class Film {
     done.addEventListener('click', () => this.close());
     head.append(make('h2', '', r.result), make('p', '', `${dayOf(r.when)}, ${clock(r.ms)}`));
     foot.append(again, whole, done);
-    this.board.append(make('strong')); this.board.setAttribute('role', 'img');
-    this.end.append(head, this.board, slides, dots, foot);
+    this.board.type = 'button'; this.board.append(make('strong')); this.board.addEventListener('click', () => this.rank(true));
+    this.buildRanks(to);
+    this.end.append(head, this.ranks, this.board, slides, dots, foot);
+  }
+  private buildRanks(to: (by: number) => void) {
+    const { r, ranks, line_ } = this, { runners, chasers } = ranking(r), box = make('div', 'ranks-board'), shut = make('button', 'ranks-x') as HTMLButtonElement, n = line_.length;
+    shut.type = 'button'; shut.setAttribute('aria-label', 'Close the leaderboard'); shut.append(icon('cross', 22));
+    shut.addEventListener('click', () => this.rank(false));
+    box.append(shut);
+    for (const [title, list, say] of [['Runners', runners, (v: number) => clock(v)], ['Chasers', chasers, (v: number) => `${v} ${v === 1 ? 'catch' : 'catches'}`]] as const) {
+      if (!list.length) continue;
+      const rows = make('ol');
+      for (const { i, place, value } of list) {
+        const li = make('li'), b = make('button', i === r.me ? 'me' : '') as HTMLButtonElement;
+        b.type = 'button'; b.dataset.i = String(i);
+        b.append(make('i', '', String(place)), make('span', '', r.players[i].name), ...(i === r.me ? [make('em', '', 'You')] : []), make('b', '', say(value)));
+        // Goes to whoever was pressed, the short way round.
+        b.addEventListener('click', () => { this.rank(false); const far = (((line_.indexOf(i) - this.front) % n) + n) % n; if (far) to(far > n / 2 ? far - n : far); });
+        li.append(b); rows.append(li);
+      }
+      box.append(make('h3', '', title), rows);
+    }
+    ranks.append(box); ranks.hidden = true;
+    ranks.setAttribute('role', 'dialog'); ranks.setAttribute('aria-label', 'Leaderboard');
+    ranks.addEventListener('click', (e) => { if (e.target === ranks) this.rank(false); });
+  }
+  /** Brings the leaderboard down, or sends it back up. */
+  private rank(open: boolean) {
+    const { ranks, board } = this, on = this.line_[this.front];
+    if (open) { ranks.hidden = false; ranks.querySelectorAll<HTMLElement>('li button').forEach((b) => b.classList.toggle('on', Number(b.dataset.i) === on)); void ranks.offsetWidth; }
+    ranks.classList.toggle('down', open);
+    board.classList.toggle('away', open);
+    if (open) ranks.querySelector<HTMLElement>('.ranks-x')!.focus({ preventScroll: true });
+    else { const gone = () => { if (!ranks.classList.contains('down')) ranks.hidden = true; }; if (this.calm) gone(); else setTimeout(gone, 450); if (!board.inert) board.focus({ preventScroll: true }); }
   }
   /** One player: their name, what kind of player they were, and their badges. Tapping a badge says what it's for in place of the name. */
   private slide_(i: number, kind: string, badges: readonly Badge[]): HTMLElement {
@@ -236,15 +270,15 @@ export class Film {
     dots.querySelectorAll('i').forEach((d, k) => d.classList.toggle('on', k === front));
     this.end.classList.toggle('chaser', p.side === 'chaser');
     // Only for runners. Anyone who started as one keeps it, even if they were caught and joined the chasers.
-    const up = p.ms === undefined, { board } = this;
-    board.classList.toggle('up', up); board.setAttribute('aria-hidden', String(up));
-    if (!up) this.flick(clock(this.r.game === 'classic' ? this.r.ms : p.ms!));
+    const ms = lastedMs(this.r, this.line_[front]), { board } = this;
+    board.classList.toggle('up', ms === undefined); board.inert = ms === undefined;
+    if (ms !== undefined) this.flick(clock(ms));
   }
   private flicking = 0;
   /** The old time goes out, the board glitches for a moment, and then the new one settles from left to right. */
   private flick(words: string) {
     const { board } = this, el = board.firstElementChild!, began = performance.now(), dark = 170, settle = 560, all = 900;
-    board.setAttribute('aria-label', `Lasted ${words}`);
+    board.setAttribute('aria-label', `Lasted ${words}. Open the leaderboard`);
     clearInterval(this.flicking);
     const show = (text: string, glitch: boolean) => { el.textContent = text; board.classList.toggle('glitch', glitch); };
     if (this.calm) return show(words, false);
@@ -262,7 +296,7 @@ export class Film {
     this.end.hidden = false; this.shown = ''; this.intro.hidden = this.card.hidden = true; this.photos.hidden = true; this.free = false; this.back.hidden = true;
     this.stood = performance.now();
     this.end.classList.toggle('plain', !this.city);
-    this.turned = 0; this.was = -1;
+    this.turned = 0; this.was = -1; this.ranks.hidden = true; this.ranks.classList.remove('down'); this.board.classList.remove('away');
     this.slides.scrollTo({ left: this.rounds > 1 ? this.line_.length * this.slides.clientWidth : 0, behavior: 'instant' });
     this.turnTo();
     this.noises.under('');
@@ -295,7 +329,7 @@ export class Film {
     if (this.landed.i !== now) this.landed = { i: now, at: secs };
     const was = this.stand ?? want, step = this.calm ? 1 : 0.1;
     this.stand = { feet: was.feet + (want.feet - was.feet) * step, tall: was.tall + (want.tall - was.tall) * step };
-    this.board.style.setProperty('--drop', `${Math.round(want.feet - want.tall * (hat ? HAT_TOP[hat.hat] : 1) - 14)}px`);
+    this.board.style.setProperty('--drop', `${Math.round(want.feet - want.tall * Math.max(hat ? HAT_TOP[hat.hat] : 1, r.players[this.line_[now]].won ? 1.09 : 1) - 14)}px`);
     // The camera is a little above their heads, so they look slightly shorter than they are.
     const front = travel(ring.at, ring.bearing + 180, this.ringM), zoom = Math.min(23.5, Math.log2((78_271.517 * Math.cos((front.lat * Math.PI) / 180) * this.stand.tall) / (TALL_M * 1.02))) - 0.7 * Math.exp(-secs * 1.6), low = 2 * this.stand.feet - h;
     this.map!.jumpTo({ center: [front.lng, front.lat], zoom, pitch: 80, bearing: ring.bearing + 14 * Math.exp(-secs * 1.4), padding: { left: 0, right: 0, top: Math.max(0, low), bottom: Math.max(0, -low) } });
@@ -303,9 +337,10 @@ export class Film {
     this.flatten(false);
     city.people = this.line_.map((i, k): Figure => {
       const round = (((k - this.turned) * 360) / n), p = r.players[i], at = travel(ring.at, ring.bearing + 180 - round, this.ringM);
-      const pose = { lift: 0, spin: 0, roll: 0, tip: 0, squash: 1 + 0.012 * Math.sin(secs * 2.2 + k), arms: 0, gait: 0, stride: 0 };
+      const pose = { lift: 0, spin: 0, roll: 0, tip: 0, squash: 1 + 0.012 * Math.sin(secs * 2.2 + k), arms: 0, gait: 0, stride: 0, cheer: 0 };
       const since = secs - this.landed.at;
-      if (p.won && k === now && since < 3.74 && !this.calm) { const a = act('won', since); Object.assign(pose, a.pose, { lift: a.pose.lift! * 0.1 }); }
+      // Whoever won stands with a fist in the air, and turns right round once when they come to the front.
+      if (p.won) { pose.cheer = 1; if (!this.calm) { pose.lift = 0.05 * Math.abs(Math.sin(secs * 3.1)); if (k === now && since < 1) pose.spin = 6.283 * (1 - (1 - since) ** 3); } }
       return { ...at, ...pose, ground: 0, high: TALL_M, chaser: p.side === 'chaser', facing: ring.bearing + 180 - round, solid: 1, hat: p.hat };
     });
     city.places.push({ ...front, r: 5, colour: [1, 0.76, 0.2], power: 0.5 });
@@ -477,7 +512,7 @@ export class Film {
   }
   /** Little people in place of the dots, once the camera is down in the street. */
   private stagePeople(film: number, at: number, zoom: number) {
-    const city = this.city!, { r } = this, solid = clamp((zoom - PEOPLE_FROM) / (PEOPLE_BY - PEOPLE_FROM)), people: Figure[] = [], bursts: Burst[] = [], posts: Post[] = [];
+    const city = this.city!, { r } = this, solid = figured(zoom), people: Figure[] = [], bursts: Burst[] = [], posts: Post[] = [];
     this.beams = [];
     Object.assign(city, { people, bursts, posts });
     if (!solid) return;

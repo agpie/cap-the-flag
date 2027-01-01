@@ -47,8 +47,8 @@ const keyAt = (shot: Shot) => ((['trap', 'potato', 'lost'].includes(shot.kind) ?
 /** These come right down to the street. Flags begin there, then go up to where they look best. */
 const TIGHT: ReadonlySet<Shot['kind']> = new Set(['caught', 'escaped', 'survived', 'trap', 'meet', 'race', 'pass', 'potato', 'found', 'lost', 'close', 'stray']);
 /** As close as it comes, on an ordinary phone, and how long the opening spends with everyone at the start. */
-/** How close the camera has to be before it can see through buildings. */
-const CUT_FROM = 18.5;
+/** People turn from dots into figures between these zooms. Buildings only ever open up to show a figure, so they start and finish together. */
+export const PEOPLE_FROM = 17.5, PEOPLE_BY = 18.1;
 const STREET = 20.3, TOGETHER = 0.44;
 /** How often the camera's path is worked out, and how far either side it's smoothed. */
 const EVERY_MS = 100, SMOOTH = 10;
@@ -57,6 +57,8 @@ const RAD = Math.PI / 180;
 const mix = (a: number, b: number, p: number) => a + (b - a) * p;
 const clamp = (v: number) => Math.min(1, Math.max(0, v));
 const ease = (p: number) => p * p * (3 - 2 * p);
+/** How much of a figure someone is at this zoom, and not a dot. */
+export const figured = (zoom: number) => clamp((zoom - PEOPLE_FROM) / (PEOPLE_BY - PEOPLE_FROM));
 /** The short way round from one bearing to another. */
 const turnTo = (from: number, to: number) => ((to - from + 540) % 360 + 360) % 360 - 180;
 
@@ -168,10 +170,9 @@ export class Timeline {
       return sum;
     });
     if (!this.hidden) return;
-    // Only for close-ups. From any further away it would leave a hole in the city.
-    const shut = this.path.map((c, i) => (this.pieceAt(i * EVERY_MS).shot && c.zoom > CUT_FROM && this.walls(c, i * EVERY_MS) > 0 ? 1 : 0));
+    const shut = this.path.map((c, i) => Number(c.zoom > PEOPLE_FROM && this.covered(c, i * EVERY_MS)));
     // Walls sink a moment before they'd be in the way.
-    this.open = shut.map((_, i) => { let n = 0, all = 0; for (let k = -6; k <= 9; k++) { const w = 1 - Math.abs(k - 1.5) / 9; n += w * (shut[i + k] ?? 0); all += w; } return ease(Math.min(1, (n / all) * 2.4)) * ease(clamp((this.path[i].zoom - CUT_FROM) / 0.7)); });
+    this.open = shut.map((_, i) => { let n = 0, all = 0; for (let k = -6; k <= 9; k++) { const w = 1 - Math.abs(k - 1.5) / 9; n += w * (shut[i + k] ?? 0); all += w; } return ease(Math.min(1, (n / all) * 2.4)) * figured(this.path[i].zoom); });
   }
 
   pieceAt(film: number): Piece {
@@ -235,6 +236,19 @@ export class Timeline {
     const people = c.zoom > 17 && shot ? shot.who.slice(0, 3).flatMap((i) => { const p = whereAt(this.r.routes[i], at); return p && distanceM(p, c) < 40 ? [p] : []; }) : [];
     return Math.max(...(people.length ? people : [c]).map((p) => this.hidden!(c, eye, p, 0.8 + roadAt(p))));
   }
+  /** Whether anyone who's on the screen as a figure has a building in front of them. */
+  private covered(c: Camera, film: number): boolean {
+    const { shot } = this.pieceAt(film), at = this.gameAt(film), { w, h } = this.size, metres = (78_271.517 * Math.cos(c.lat * RAD)) / 2 ** c.zoom, eye = { away: 1.5 * h * metres, pitch: c.pitch, bearing: c.bearing };
+    const turn = c.bearing * RAD, tilt = c.pitch * RAD;
+    return (shot?.who.length ? shot.who : this.r.players.map((_, i) => i)).some((i) => {
+      const p = whereAt(this.r.routes[i], at);
+      // Nobody is drawn while they're underground, except all together at the start.
+      if (!p || (p.gap && shot?.kind !== 'start')) return false;
+      const east = (p.lng - c.lng) * Math.cos(c.lat * RAD) * 111_195, north = (p.lat - c.lat) * 111_195, side = east * Math.cos(turn) - north * Math.sin(turn), ahead = east * Math.sin(turn) + north * Math.cos(turn), depth = eye.away + ahead * Math.sin(tilt);
+      if (depth < eye.away * 0.2 || Math.abs((side * eye.away) / depth / metres) > w / 2 || Math.abs((ahead * Math.cos(tilt) * eye.away) / depth / metres) > h / 2) return false;
+      return this.hidden!(c, eye, p, 0.8 + roadAt(p)) > 0;
+    });
+  }
   /** How much would have to be cut away to see everyone: from 0, a clear view, to 1. It looks a little to each side of them too. */
   private blocked(c: Camera, film: number): number {
     const { shot } = this.pieceAt(film), at = this.gameAt(film), eye = { away: (1.5 * this.size.h * (78_271.517 * Math.cos(c.lat * RAD))) / 2 ** c.zoom, pitch: c.pitch, bearing: c.bearing };
@@ -243,7 +257,7 @@ export class Timeline {
     for (const p of people.length ? people : [c]) for (const [side, up, weight] of shot?.kind === 'start' ? [[0, 0.8, 2], [-4.5, 0.8, 2], [4.5, 0.8, 2]] : [[0, 0.8, 3], [-3.5, 1, 1], [3.5, 1, 1]]) { bad += weight * Math.min(1, this.hidden!(c, eye, side ? travel(p, c.bearing + 90, side) : p, up + roadAt(p)) / 14); n += weight; }
     return bad / n;
   }
-  /** Once the buildings are known, tries every way round for each clip, from higher up and closer in as well, and keeps whichever has the least in the way. */
+  /** Once the buildings are known, tries every way round for each clip, from a little higher and closer in as well, and keeps whichever has the least in the way. */
   look(hidden: NonNullable<Timeline['hidden']>) {
     this.hidden = hidden;
     for (const [n, x] of this.pieces.entries()) {
@@ -273,8 +287,8 @@ export class Timeline {
     if (start < 0.01) return { ...all, bad: start };
     const tries: { way: number; swing: number; closer: number; tilt: number; cost: number; bad: number }[] = [];
     // Turning less, or the other way, counts as well: a slow turn can stay in the gap between two buildings.
-    for (const turning of fixed ? [1] : [1, 0.25, -1]) for (const tilt of style === 'snap' ? [0, -9, -18, -26] : style === 'opening' ? [0, -9, -18] : [0, -9, -18, -28, -40]) for (const closer of [0, 0.6, 1.1]) for (let s = 0; s < 24; s++) {
-      const swing = ((s + 1) >> 1) * 15 * (s % 2 ? 1 : -1), cost = (Math.abs(swing) / 180) * (follows ? 0.16 : 0.05) + closer * 0.05 + Math.abs(tilt) * 0.004 + (tilt < -30 ? 0.08 : 0) + (turning === 1 ? 0 : 0.02);
+    for (const turning of fixed ? [1] : [1, 0.25, -1]) for (const tilt of [0, -9, -18]) for (const closer of [0, 0.6, 1.1]) for (let s = 0; s < 24; s++) {
+      const swing = ((s + 1) >> 1) * 15 * (s % 2 ? 1 : -1), cost = (Math.abs(swing) / 180) * (follows ? 0.16 : 0.05) + closer * 0.03 + Math.abs(tilt) * 0.006 + (turning === 1 ? 0 : 0.02);
       if (cost >= start) continue;
       Object.assign(x, { way: way * turning, swing, closer, tilt });
       tries.push({ way: way * turning, swing, closer, tilt, cost, bad: score(quick, false) + cost });
@@ -289,7 +303,7 @@ export class Timeline {
     return best;
   }
   /** How far to open up the buildings in the way, from 0 to 1. Usually there aren't any. */
-  cutAt(film: number): number { return this.open.length ? this.open[Math.min(this.open.length - 1, Math.round(film / EVERY_MS))] : this.pieceAt(film).shot ? ease(clamp((this.cameraAt(film).zoom - CUT_FROM) / 0.7)) : 0; }
+  cutAt(film: number): number { return this.open.length ? this.open[Math.min(this.open.length - 1, Math.round(film / EVERY_MS))] : this.pieceAt(film).shot ? figured(this.cameraAt(film).zoom) : 0; }
   private open: number[] = [];
 
   private plain(x: Piece, p: number): Camera {

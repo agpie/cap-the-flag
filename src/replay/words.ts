@@ -37,3 +37,15 @@ export function aboutCatch(r: Replay, m: Moment, roll: () => number): string {
 
 /** Who to show first at the end: whoever was running, or the last one standing in Zombies. */
 export const lineOf = (r: Replay): number[] => r.players.map((p, i) => ({ p, i })).sort((a, b) => Number(b.p.side === 'runner') - Number(a.p.side === 'runner') || Number(!!b.p.won) - Number(!!a.p.won) || (b.p.ms ?? -1) - (a.p.ms ?? -1) || b.p.catches - a.p.catches || a.i - b.i).map((x) => x.i);
+
+/** How long someone lasted as a runner. In the classic game their score can be longer or shorter than that. */
+export const lastedMs = (r: Replay, i: number): number | undefined => (r.players[i].ms === undefined ? undefined : r.game === 'classic' ? r.ms : r.players[i].ms);
+export interface Ranked { i: number; /** Two people who did equally well share a place. */ place: number; value: number }
+/** Runners by how long they lasted, and chasers by how many they caught. Runners who joined the chasers and caught someone are in both. */
+export function ranking(r: Replay): { runners: Ranked[]; chasers: Ranked[] } {
+  const rank = (list: { i: number; value: number }[]): Ranked[] => list.sort((a, b) => b.value - a.value || a.i - b.i).map((x, _, all) => ({ ...x, place: all.findIndex((o) => o.value === x.value) + 1 }));
+  return {
+    runners: rank(r.players.flatMap((_, i) => { const ms = lastedMs(r, i); return ms === undefined ? [] : [{ i, value: Math.floor(ms / 1_000) * 1_000 }]; })),
+    chasers: rank(r.players.flatMap((p, i) => (p.side === 'chaser' || p.catches > 0 ? [{ i, value: p.catches }] : []))),
+  };
+}

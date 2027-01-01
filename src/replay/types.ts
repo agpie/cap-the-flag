@@ -58,5 +58,7 @@ export interface Replay {
   zones: (Circle & { from: Circle; begin: number; end: number })[];
   trips: Trip[];
   photos: { flag: number; jpeg: string }[];
+  /** Who is watching, if they played. It's the only thing that's different on every phone, and only the leaderboard uses it. */
+  me?: number;
 }
 

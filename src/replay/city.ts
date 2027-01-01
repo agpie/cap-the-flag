@@ -249,6 +249,12 @@ export class City implements CustomLayerInterface {
   /** How tall the buildings are at a spot, in metres from the middle, or 0 if it's open or nobody knows. */
   private heightAt(x: number, y: number): number {
     const n = 2 ** Z, u = this.unit, tx = (x * u + this.origin.x) * n, ty = (y * u + this.origin.y) * n, h = this.heights.get(`${Math.floor(tx)}/${Math.floor(ty)}`);
+    // Landmarks are drawn on their own, so they aren't in the grid.
+    for (const { at, m } of this.stands) {
+      if (!m.solid || Math.abs(x - at[0]) > m.half || Math.abs(y - at[1]) > m.half) continue;
+      const { cell, n: wide, high } = m.solid, z = high[Math.floor((y - at[1]) / cell + wide / 2) * wide + Math.floor((x - at[0]) / cell + wide / 2)];
+      if (z) return z;
+    }
     return h ? h[Math.floor((ty % 1) * SQUARES) * SQUARES + Math.floor((tx % 1) * SQUARES)] * 2 : 0;
   }
   tall(p: LatLng): number { return this.heightAt(...this.local(p)); }

@@ -24,7 +24,7 @@ describe('made-up games', () => {
       if (flag >= 0) expect(shots[flag + 1].kind, 'the exits come straight after the third flag').toBe('exits');
       const line = new Timeline(r, shots, { w: 390, h: 800 });
       expect(line.ms).toBeLessThan(330_000);
-      for (let t = 50; t < line.ms; t += 50) if (line.cameraAt(t).zoom < 18 && line.cutAt(t) > 0) throw new Error(`buildings are cut open from far away, at ${t}`);
+      for (let t = 50; t < line.ms; t += 50) if (line.cameraAt(t).zoom < 17.5 && line.cutAt(t) > 0) throw new Error(`buildings are cut open from far away, at ${t}`);
       for (const p of line.pieces) if (p.style === 'reveal') {
         const path = Array.from({ length: 100 }, (_, k) => line.cameraAt(p.start + (p.ms * k) / 99)), lap = lapOf(r, p.shot!);
         for (const e of r.exits) expect(Math.min(...path.map((c) => distanceM(c, e))), 'it goes past every exit').toBeLessThan(320);
