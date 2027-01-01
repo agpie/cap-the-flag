@@ -1,8 +1,9 @@
 /** Match history: every game kept in the repository, the records from them, and a way to open anyone's replay file. */
 import games from 'virtual:past-games';
 import { icon, type Icon } from '../icons';
-import { readReplay, type Replay, type Summary } from './file';
-import { dayOf, longClock } from './film';
+import { readReplay, readSummary, type Replay, type Summary } from './file';
+import { records } from './history-records';
+import { dayOf, longClock } from './words';
 
 const make = (tag: string, cls = '', words = '') => Object.assign(document.createElement(tag), { className: cls, textContent: words });
 const button = (words: string, cls: string, act: () => void, art?: Icon) => {
@@ -13,33 +14,11 @@ const button = (words: string, cls: string, act: () => void, art?: Icon) => {
   b.addEventListener('click', act);
   return b;
 };
-const key = (name: string) => name.trim().toLowerCase();
-
-export interface Best { what: string; value: string; who: string }
-/** The best of everything. Without accounts, the same name is taken to be the same person. */
-export function records(all: readonly Summary[]): Best[] {
-  const counts = (of: (p: Summary['players'][number]) => number) => {
-    const sums = new Map<string, { name: string; n: number }>();
-    for (const g of all) for (const p of g.players) { const s = sums.get(key(p.name)) ?? { name: p.name, n: 0 }; s.n += of(p); sums.set(key(p.name), s); }
-    return [...sums.values()].sort((a, b) => b.n - a.n)[0];
-  };
-  const longest = (game: Summary['game']) => all.filter((g) => g.game === game).flatMap((g) => g.players.filter((p) => p.ms !== undefined)).sort((a, b) => b.ms! - a.ms!)[0];
-  const out: Best[] = [];
-  const classic = longest('classic'), zombies = longest('zombies');
-  if (classic) out.push({ what: 'Best score', value: longClock(classic.ms!), who: classic.name });
-  if (zombies) out.push({ what: 'Longest in Zombies', value: longClock(zombies.ms!), who: zombies.name });
-  const wins = counts((p) => (p.won ? 1 : 0)), catches = counts((p) => p.catches), far = counts((p) => p.km);
-  if (wins?.n) out.push({ what: 'Most wins', value: String(wins.n), who: wins.name });
-  if (catches?.n) out.push({ what: 'Most catches', value: String(catches.n), who: catches.name });
-  if (far?.n) out.push({ what: 'Furthest travelled', value: `${far.n.toFixed(1)} km`, who: far.name });
-  return out;
-}
-
 export interface HistoryHost { watch(r: Replay): void; say(words: string): void }
 
 export class History {
   private one: (Summary & { file?: string; replay?: Replay }) | null = null;
-  constructor(private box: HTMLElement, private title: HTMLElement, private host: HistoryHost, private all: readonly (Summary & { file: string })[] = games) {
+  constructor(private box: HTMLElement, private title: HTMLElement, private host: HistoryHost, private all: readonly (Summary & { file: string })[] = games.flatMap((g) => { const s = readSummary(g); return s ? [{ ...s, file: g.file }] : []; })) {
     box.classList.add('past');
   }
   /** Back to the list. Returns false if it's already there. */

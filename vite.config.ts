@@ -1,9 +1,8 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import type { Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
-import { summaryOf } from './src/replay/file';
 
-/** Lists the games in public/replays for Match history. A file that can't be read is left out, never an error. */
+/** Lists the games in public/replays for Match history, from the second line of each file. One that can't be read is left out, never an error. */
 function pastGames(folder = 'public/replays'): Plugin {
   const name = 'virtual:past-games', id = `\0${name}`;
   return {
@@ -14,9 +13,10 @@ function pastGames(folder = 'public/replays'): Plugin {
       let files: string[] = [];
       try { files = readdirSync(folder).filter((f) => f.endsWith('.txt')); } catch { /* no games yet */ }
       const games = files.flatMap((file) => {
-        const s = summaryOf(readFileSync(`${folder}/${file}`, 'utf8').replace(/\r/g, ''));
-        if (!s) console.warn(`Not a replay, so it's left out: ${file}`);
-        return s ? [{ ...s, file }] : [];
+        try { return [{ ...(JSON.parse(readFileSync(`${folder}/${file}`, 'utf8').split('\n')[1]) as { when: number }), file }]; } catch {
+          console.warn(`Not a replay, so it's left out: ${file}`);
+          return [];
+        }
       });
       return `export default ${JSON.stringify(games.sort((a, b) => b.when - a.when))};`;
     },

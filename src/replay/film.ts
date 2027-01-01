@@ -10,12 +10,9 @@ import { cut, sideAt, type Shot } from './cut';
 import type { Replay } from './file';
 import { whereAt } from './route';
 import { Timeline, zoneOf, type Piece } from './timeline';
+import { dayOf, longClock as clock } from './words';
 
 const make = (tag: string, cls = '', words = '') => Object.assign(document.createElement(tag), { className: cls, textContent: words });
-const clock = (ms: number) => { const s = Math.floor(Math.abs(ms) / 1000), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60; return `${ms < 0 ? '−' : ''}${h ? `${h}:` : ''}${h ? String(m).padStart(2, '0') : m}:${String(s % 60).padStart(2, '0')}`; };
-export const longClock = clock;
-export const dayOf = (when: number) => new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', day: 'numeric', month: 'long', year: 'numeric' }).format(when);
-
 const LOOK: Record<Shot['kind'], [colour: string, art: Icon, label: string]> = {
   start: ['#1b3fa0', 'flag', 'Go!'], caught: ['#c4161c', 'white', 'Caught'], escaped: ['#0f6b34', 'exit', 'Escaped'], survived: ['#0f6b34', 'clock', 'Survived'], flag: ['#c2410c', 'flag', 'Flag'],
   exits: ['#0f6b34', 'exit', 'Exits'], trap: ['#8a5200', 'warn', 'Trap'], curse: ['#6b2fa0', 'deadzone', 'Curse'], handicap: ['#c4161c', 'deck', 'Cursed challenge'], power: ['#00706b', 'plus', 'Power-up'],

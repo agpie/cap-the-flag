@@ -85,9 +85,11 @@ export const MAX_ROUTE = 45_000;
 /** Each point as the change since the last one, then squeezed. Times are to the second. */
 export function packRoute(steps: readonly Step[]): string {
   for (let slack = SLACK_M; ; slack *= 2) {
-    const out: number[] = [];
-    let at = 0, lat = 0, lng = 0;
-    for (const s of thin(steps, slack)) {
+    const out: number[] = [], kept = thin(steps, slack);
+    // The head start is before zero, so the first time can be negative.
+    let at = kept.length ? Math.round(kept[0].at / 1000) : 0, lat = 0, lng = 0;
+    if (kept.length) put(out, zig(at));
+    for (const s of kept) {
       const now = [Math.round(s.at / 1000), Math.round(s.lat * TO_E5), Math.round(s.lng * TO_E5)];
       put(out, Math.max(0, now[0] - at) * 2 + (s.gap ? 1 : 0)); put(out, zig(now[1] - lat)); put(out, zig(now[2] - lng));
       at = Math.max(at, now[0]); lat = now[1]; lng = now[2];
@@ -105,10 +107,10 @@ export function unpackRoute(packed: string): Step[] {
     for (;;) { if (i >= b.length || by > 2 ** 42) throw new Error('not a route'); const c = b[i++]; n += (c & 127) * by; by *= 128; if (c < 128) break; }
     nums.push(n);
   }
-  if (nums.length % 3) throw new Error('not a route');
+  if (nums.length && nums.length % 3 !== 1) throw new Error('not a route');
   const steps: Step[] = [];
-  let at = 0, lat = 0, lng = 0;
-  for (let i = 0; i < nums.length; i += 3) {
+  let at = zag(nums[0] ?? 0), lat = 0, lng = 0;
+  for (let i = 1; i < nums.length; i += 3) {
     at += Math.floor(nums[i] / 2); lat += zag(nums[i + 1]); lng += zag(nums[i + 2]);
     if (Math.abs(lat) > 90 * TO_E5 || Math.abs(lng) > 180 * TO_E5) throw new Error('not a route');
     steps.push({ at: at * 1000, lat: lat / TO_E5, lng: lng / TO_E5, ...(nums[i] % 2 && steps.length ? { gap: true } : {}) });
