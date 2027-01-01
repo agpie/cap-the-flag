@@ -96,7 +96,7 @@ export function makeReplay({ game: g, messages, routes, flags, photos, thing, no
       const by = catcher(c.id, c.at, [...chasers]);
       chasers.add(c.id);
       const left = g.z!.began - k - 1;
-      add(c.at, 'caught', by ? [c.id, by] : [c.id], left ? `${nameOf(c.id)} is caught` : 'The last one is caught', [by ? `By ${nameOf(by)}` : '', left ? `${left} left` : ''].filter(Boolean).join('. '));
+      add(c.at, 'caught', by ? [c.id, by] : [c.id], left ? `${nameOf(c.id)} is caught` : `${nameOf(c.id)} is the last one caught, and wins`, [by ? `By ${nameOf(by)}` : '', left ? `${left} left` : ''].filter(Boolean).join('. '));
     });
     for (const e of g.z.events) {
       const over = e.over ? Math.min(e.until, end.at) : e.until;

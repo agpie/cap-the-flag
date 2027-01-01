@@ -66,9 +66,10 @@ describe('a replay', () => {
   it('is cut down to a couple of minutes, in order, with a clip of everyone', () => {
     const shots = cut(r), line = new Timeline(r, shots, { w: 390, h: 800 });
     expect(cut(r), 'the same every time').toEqual(shots);
-    const sent = new Map([...ex.routes].reverse().map(([id, s]) => [id, unpackRoute(packRoute(s))]));
-    const other = makeReplay({ game: ex.game, messages: ex.messages, routes: sent, flags: [], photos: [], now: ex.end + 90_000 });
-    expect(cut(other).map((s) => s.title), 'and on every phone, whatever order things arrive in').toEqual(shots.map((s) => s.title));
+    // Every phone uses the routes as they were sent, in whatever order they came.
+    const sent = [...ex.routes].map(([id, s]) => [id, unpackRoute(packRoute(s))] as const);
+    const onPhone = (routes: typeof sent, now: number) => cut(makeReplay({ game: ex.game, messages: ex.messages, routes: new Map(routes), flags: [], photos: [], now }));
+    expect(onPhone([...sent].reverse(), ex.end + 90_000), 'and on every phone').toEqual(onPhone(sent, ex.end + 5));
     expect(line.ms).toBeGreaterThan(50_000);
     expect(line.ms).toBeLessThan(160_000);
     r.players.forEach((p, i) => expect(shots.some((s) => s.who.includes(i)), `${p.name} is in it`).toBe(true));
