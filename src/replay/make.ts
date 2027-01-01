@@ -12,7 +12,6 @@ import { lengthM, markGaps, whereAt, type Step } from './route';
 
 /** The nearest chaser gets the catch, if one was anywhere near. */
 const CAUGHT_BY_M = 80;
-const EVENT_NAMES = { rendezvous: 'Rendezvous', race: 'Race', potato: 'Hot potato', showdown: 'Showdown' } as const;
 const and = (names: string[]) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`);
 
 export interface Parts {
@@ -25,12 +24,14 @@ export interface Parts {
   photos: { flag: number; jpeg: string }[];
   /** What to call a thing in a showdown. */
   thing?: (id: string) => string;
+  /** Somewhere well known near a place, if there is anywhere. */
+  near?: (p: LatLng) => string | null;
   now: number;
 }
 
 export const shortName = (name: string) => name.replace(/ \(bot\)$/, '');
 
-export function makeReplay({ game: g, messages, routes, flags, photos, thing, now }: Parts): Replay {
+export function makeReplay({ game: g, messages, routes, flags, photos, thing, near, now }: Parts): Replay {
   const began = clockStart(g), end = endOf(g, now) ?? { how: 'cancelled' as const, at: now };
   const t = (at: number) => Math.round(at - began);
   const names = new Map<string, string>();
@@ -59,26 +60,33 @@ export function makeReplay({ game: g, messages, routes, flags, photos, thing, no
   };
 
   const moments: Moment[] = [];
-  const add = (when: number, kind: Moment['kind'], who: string[], title: string, words = '', place?: LatLng | null) => {
+  const add = (when: number, kind: Moment['kind'], who: string[], title: string, words = '', place?: LatLng | null, more: Partial<Moment> = {}) => {
     if (when > end.at) return;
-    moments.push({ at: t(when), kind, who: who.map(n).filter((i) => i >= 0), title, ...(words ? { words } : {}), ...(place ? { place: { lat: place.lat, lng: place.lng } } : {}) });
+    const spot = place ?? (who[0] ? at(who[0], when) : null), name = spot && near?.(spot);
+    moments.push({ at: t(when), kind, who: who.map(n).filter((i) => i >= 0), title, ...(words ? { words } : {}), ...(place ? { place: { lat: place.lat, lng: place.lng } } : {}), ...(name ? { near: name } : {}), ...more });
+  };
+  const compass = !!g.z || g.captureM === 0;
+  /** What a card did, told by someone else: "You gain 600 coins" becomes "Sam gains 600 coins". */
+  const did = (file: { effect: string; effectCompass?: string }, owner: string) => {
+    const words = ((compass && file.effectCompass) || file.effect).split(/(?<=\.) /).find((s) => !/^(Choose|Set) /.test(s)) ?? '';
+    return words.replace(/^You (\w+)/, `${nameOf(owner)} $1s`).replace(/\byour\b/g, `${nameOf(owner)}’s`).replace(/\byou\b/g, nameOf(owner)).replace(/\.$/, '');
   };
   const runners = g.runners.map(nameOf);
 
-  g.flagTimes.forEach((when, i) => add(when, 'flag', g.runners, `Flag ${i + 1} of ${RULES.flags}`, flags[g.flags[i]]?.name ?? '', flags[g.flags[i]]));
+  g.flagTimes.forEach((when, i) => add(when, 'flag', g.runners, `Flag ${i + 1} of ${RULES.flags}`, [flags[g.flags[i]]?.name ?? '', i === RULES.flags - 1 ? 'Now the exits open' : ''].filter(Boolean).join('. '), flags[g.flags[i]]));
   if (g.exits && g.flagTimes.length >= RULES.flags) add(g.flagTimes[RULES.flags - 1] + 1_000, 'exits', g.runners, 'Exits open', 'Now everyone knows where to go');
   for (const c of g.cards) {
     const file = CARDS.get(c.id)?.file, owner = c.owner ?? c.by;
     if (!file || !c.playedAt) continue;
-    if (c.deck === 'trap') add(c.playedAt, 'trap', [c.by, owner], file.title, `${nameOf(c.by)} set off ${nameOf(owner)}’s trap`, c.sprungAt ?? c.place);
-    else if (c.deck === 'curse') add(c.playedAt, 'curse', [owner, ...(c.hits ?? g.teams.flat())], file.title, `${nameOf(owner)} cursed ${c.hits ? and(c.hits.map(nameOf)) : 'the chasers'}`);
-    else if (c.deck === 'cursed') add(c.playedAt, 'handicap', [owner], file.title, `${nameOf(owner)} took the coins`);
-    else if (c.deck === 'power-up') add(c.playedAt, 'power', [owner], file.title, `Played by ${nameOf(owner)}`);
+    if (c.deck === 'trap') add(c.playedAt, 'trap', [c.by], `${nameOf(c.by)} walks into ${file.title}`, c.by === owner ? did(file, owner) : `${nameOf(owner)}’s trap. ${did(file, owner)}`, c.sprungAt ?? c.place, { by: n(owner), card: file.title });
+    else if (c.deck === 'curse') add(c.playedAt, 'curse', c.hits ?? [...firstChasers], `${nameOf(owner)} curses ${c.hits ? and(c.hits.map(nameOf)) : 'the chasers'}`, `${file.title}. ${did(file, owner)}`, null, { by: n(owner), card: file.title });
+    else if (c.deck === 'cursed') add(c.playedAt, 'handicap', [owner], file.title, `${nameOf(owner)} took the coins`, null, { card: file.title });
+    else if (c.deck === 'power-up') add(c.playedAt, 'power', [owner], file.title, `Played by ${nameOf(owner)}`, null, { card: file.title });
   }
   const dares = new Set([...CHALLENGES.values()].map((c) => c.title));
   for (const e of g.money) {
     const who = e.by ?? g.runners[0];
-    if (e.kind === 'earn' && dares.has(e.label)) add(e.at, 'challenge', [who], e.label, `${nameOf(who)} won ${e.amount} coins`);
+    if (e.kind === 'earn' && dares.has(e.label)) add(e.at, 'challenge', [who], e.label, `${nameOf(who)} wins ${e.amount} coins`, at(who, e.at));
     if (e.kind === 'stray') add(e.at, 'stray', [who], 'Off the map', `${nameOf(who)} lost every coin`);
   }
 
@@ -100,16 +108,20 @@ export function makeReplay({ game: g, messages, routes, flags, photos, thing, no
     });
     for (const e of g.z.events) {
       const over = e.over ? Math.min(e.until, end.at) : e.until;
-      add(e.at, 'meet', e.who, EVENT_NAMES[e.kind], e.kind === 'showdown' ? `Find ${thing?.(e.thing ?? '') ?? 'something nearby'}` : e.kind === 'potato' ? `${nameOf(e.who[0])} has it` : `${and(e.who.map(nameOf))}, at ${e.place?.name ?? 'the same spot'}`, e.place);
+      const [kind, title, words] = ({
+        rendezvous: ['together', 'Two runners have to meet', `${and(e.who.map(nameOf))}, at ${e.place?.name ?? 'the same spot'}`], race: ['racing', `${nameOf(e.who[0])} against ${nameOf(e.who[1])}`, `First to ${e.place?.name ?? 'the spot'} wins`],
+        potato: ['holding', `${nameOf(e.who[0])} has the hot potato`, 'Whoever has it at the end pays for it'], showdown: ['showdown', `Find ${thing?.(e.thing ?? '') ?? 'something nearby'}`, 'The last to find one is shown to the chasers'],
+      } as const)[e.kind];
+      add(e.at, kind, e.who, title, words, e.place);
       const ended = (from: string, what: string) => messages.find((m) => m.from === from && m.body.type === 'zombie' && m.body.game === g.id && m.body.do === what && m.body.n === e.n)?.body as { at: number } | undefined;
       const when = (from: string, what: string) => { const m = ended(from, what); return m ? real(m.at) : over; };
-      if (e.kind === 'race' && e.winner) add(when(e.winner, 'reach'), 'race', e.who, `${nameOf(e.winner)} wins the race`, '', e.place);
-      if (e.kind === 'rendezvous' && e.reached.length) add(Math.min(...e.who.map((id) => when(id, 'reach'))), 'meet', e.who, 'They met up', and(e.who.map(nameOf)), e.place);
-      if (e.kind === 'potato' && e.losers[0]) add(over, 'potato', [e.losers[0]], 'Left with the hot potato', nameOf(e.losers[0]));
+      if (e.kind === 'race' && e.winner) add(when(e.winner, 'reach'), 'race', e.who, `${nameOf(e.winner)} wins the race`, `Against ${and(e.who.filter((id) => id !== e.winner).map(nameOf))}`, e.place);
+      if (e.kind === 'rendezvous' && e.reached.length) add(Math.min(...e.who.map((id) => when(id, 'reach'))), 'meet', e.who, `${and(e.who.map(nameOf))} met up`, 'They both get the coins', e.place);
+      if (e.kind === 'potato' && e.losers[0]) add(over, 'potato', [e.losers[0]], `${nameOf(e.losers[0])} is left with the hot potato`, 'And pays for it');
       if (e.kind === 'showdown' && e.losers.length) add(over, 'lost', e.losers, `${and(e.losers.map(nameOf))} lost the showdown`, 'Now the chasers can see them');
       if (e.kind === 'showdown') for (const id of e.reached) add(when(id, 'reach'), 'found', [id], `${nameOf(id)} found one`, 'Safe for now');
     }
-    for (const m of messages) if (m.body.type === 'zombie' && m.body.game === g.id && m.body.do === 'pass') add(real(m.body.at), 'pass', [m.from, m.body.to], 'Hot potato', `${nameOf(m.from)} gives it to ${nameOf(m.body.to)}`);
+    for (const m of messages) if (m.body.type === 'zombie' && m.body.game === g.id && m.body.do === 'pass') add(real(m.body.at), 'pass', [m.from, m.body.to], `${nameOf(m.from)} passes it to ${nameOf(m.body.to)}`, 'Now it’s their problem');
   } else if (end.how === 'touch' || end.how === 'meter') {
     const by = catcher(g.runners[0], end.at, g.teams.flat());
     add(end.at, 'caught', by ? [...g.runners, by] : g.runners, `${and(runners)} ${runners.length > 1 ? 'are' : 'is'} caught`, end.how === 'meter' ? 'The capture meter filled up' : by ? `By ${nameOf(by)}` : '');

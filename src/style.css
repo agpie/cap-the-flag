@@ -222,6 +222,7 @@ h3 { margin: 8px 0 0; font-size: 1rem; }
 summary { padding: 12px 0; cursor: pointer; font-size: 0.9rem; }
 pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--soft); padding: 12px; border-radius: 8px; font-size: 0.8rem; }
 
+.made-up { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .debug { border-top: 1px solid var(--line); margin-bottom: 8px; }
 .toggle { display: flex; gap: 12px; align-items: flex-start; padding: 4px 0 12px; }
 .toggle input { width: 24px; height: 24px; flex: none; margin: 2px 0 0; accent-color: var(--ink); }
@@ -762,9 +763,11 @@ button.big { min-height: 56px; font-size: 21px; padding: 5px 14px 0; }
 @media (prefers-reduced-motion: reduce) { .pin.blip { animation: none; } }
 
 /* ---------- Replays ---------- */
-.film { position: fixed; inset: 0; z-index: 1500; overflow: hidden; background: #1a2135; color: #fff; outline: none; }
+.film { isolation: isolate; position: fixed; inset: 0; z-index: 1500; overflow: hidden; background: #1a2135; color: #fff; outline: none; }
 .film-map, .film-over { position: absolute; inset: 0; width: 100%; height: 100%; }
-.film-over { pointer-events: none; }
+.film-over, .film-glow { pointer-events: none; }
+.film-glow { position: absolute; inset: -4%; width: 108%; height: 108%; filter: blur(10px); mix-blend-mode: screen; opacity: .26; }
+.film.dark .film-glow { opacity: .75; }
 .film .maplibregl-ctrl-top-left { top: calc(64px + env(safe-area-inset-top)); left: 0; } .film .maplibregl-ctrl-top-left .maplibregl-ctrl { margin: 0 0 0 12px; }
 .film .maplibregl-ctrl-attrib { font-size: 10px; line-height: 1.4; padding: 1px 6px 0; border-radius: 4px; background: #ffffffb0; color: var(--ink); }
 .film button { border: 0; }
@@ -786,19 +789,21 @@ input.film-slide { position: absolute; inset: 0; width: 100%; height: 48px; min-
 .film.idle .film-card { bottom: calc(26px + env(safe-area-inset-bottom)); }
 .film-card > b { width: 70px; flex: none; display: grid; place-items: center; background: var(--tone); color: #fff; } .film-card.light > b { color: var(--ink); }
 .film-card > div { padding: 11px 14px 9px; display: grid; min-width: 0; }
-.film-card small { font-size: 14px; font-weight: 800; color: var(--muted); } .film-card strong { font-size: 24px; font-weight: 900; line-height: 1.05; } .film-card span { font-size: 16px; font-weight: 700; line-height: 1.2; margin-top: 3px; } .film-card span:empty { display: none; }
+.film-card small { font-size: 14px; font-weight: 800; color: var(--muted); } .film-card strong { font-size: 24px; font-weight: 900; line-height: 1.05; } .film-card span { font-size: 16px; font-weight: 700; line-height: 1.2; margin-top: 3px; } .film-card em { font-size: 15px; font-weight: 700; font-style: normal; line-height: 1.2; margin-top: 2px; color: var(--muted); } .film-card :is(span, em):empty { display: none; }
 @keyframes film-in { from { translate: 0 40px; opacity: 0; } }
 .film-photo { position: absolute; right: 16px; top: calc(74px + env(safe-area-inset-top)); width: 150px; border: 7px solid #fff; border-bottom-width: 22px; border-radius: 3px; rotate: 4deg; box-shadow: 0 8px 26px #0008; animation: film-in .35s; }
 .film-back { position: absolute; top: calc(74px + env(safe-area-inset-top)); left: 50%; translate: -50%; background: var(--gold); color: var(--ink); }
-.film-intro { position: absolute; inset: 0; display: grid; align-content: center; justify-items: center; text-align: center; padding: 24px; background: #10162bcc; pointer-events: none; }
-.film-intro small { font-size: 18px; font-weight: 800; } .film-intro h2 { font-size: clamp(52px, 17vw, 92px); font-weight: 900; line-height: .95; margin: 6px 0 10px; } .film-intro p { margin: 0; font-size: 19px; font-weight: 700; max-width: 26ch; }
+.film-intro { position: absolute; inset: 0; display: grid; align-content: center; justify-items: center; text-align: center; padding: 24px; background: #10162b8c; text-shadow: 0 2px 18px #10162b; pointer-events: none; }
+.film-intro small { font-size: 18px; font-weight: 800; } .film-intro h2 { font-size: clamp(46px, 15vw, 92px); font-weight: 900; line-height: .95; margin: 6px 0 10px; } .film-intro p { margin: 0; font-size: 19px; font-weight: 700; max-width: 26ch; }
 .film-wait { position: absolute; inset: 0; display: grid; align-content: center; justify-items: center; gap: 14px; background: var(--ink); } .film-wait p { margin: 0; font-size: 20px; font-weight: 800; }
 .film-wait i { width: 0; max-width: 60vw; height: 8px; border-radius: 4px; background: var(--gold); transition: width .25s; }
 .film-end { position: absolute; inset: 0; overflow: auto; display: grid; background: #10162be0; padding: max(76px, env(safe-area-inset-top)) 18px max(76px, env(safe-area-inset-bottom)); }
 .film-end > div { width: 100%; max-width: 440px; margin: auto; display: grid; gap: 10px; } .film-end small { font-size: 17px; font-weight: 800; } .film-end h2 { margin: 0 0 4px; font-size: clamp(38px, 12vw, 54px); font-weight: 900; line-height: 1; }
 .film-end ol { list-style: none; margin: 0 0 6px; padding: 0; display: grid; gap: 4px; }
 .film-end li { display: flex; align-items: center; gap: 10px; background: #ffffff1c; border-radius: 6px; padding: 9px 12px 7px; } .film-end li.runner .icon { color: #ff8a4d; } .film-end li.chaser .icon { color: #8fb0ff; }
+.film-end ol li:nth-child(n + 8), .film-end ol:has(li:nth-child(8)) li { padding-block: 5px 3px; }
 .film-end li strong { font-weight: 900; font-size: 17px; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; } .film-end li span { font-size: 15px; font-weight: 700; white-space: nowrap; }
+.film-end .film-notes { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 5px; } .film-end .film-notes li { background: none; padding: 0 0 0 14px; border-left: 4px solid var(--gold); border-radius: 0; font-size: 16px; font-weight: 700; line-height: 1.25; }
 .film-end .wide:not(.main) { background: #fff; color: var(--ink); }
 
 /* At the end of a game. */

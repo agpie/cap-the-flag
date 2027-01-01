@@ -5,7 +5,7 @@
  * Shapes come from OpenFreeMap, in the OpenMapTiles layout. Zooms here are one
  * lower than Leaflet's, because these tiles are twice the size.
  */
-import type { ExpressionSpecification, FilterSpecification, LayerSpecification, StyleSpecification } from 'maplibre-gl';
+import type { ExpressionSpecification, FillLayerSpecification, FilterSpecification, LayerSpecification, StyleSpecification } from 'maplibre-gl';
 
 const DAY = {
   land: '#eceff2', block: '#e0e4ec', paved: '#f6f7f9',
@@ -22,7 +22,7 @@ const NIGHT: typeof DAY = {
   text: '#c5ccd9', streetText: '#aeb7ca', area: '#98a2b8', parkText: '#8fbf95', waterText: '#8bb9da',
   station: '#ffffff', halo: '#1a2135', stationEdge: '#10162b',
 };
-const TILES = 'https://tiles.openfreemap.org';
+export const TILES = 'https://tiles.openfreemap.org';
 export const MAP_CREDIT =
   '<a href="https://openfreemap.org">OpenFreeMap</a> &copy; <a href="https://www.openmaptiles.org/">OpenMapTiles</a> ' +
   'Data from <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
@@ -138,12 +138,23 @@ const label = (
 export const MAP_STYLE = styleIn(DAY);
 export const NIGHT_STYLE = styleIn(NIGHT);
 
-/** The same map for a tilted view, with buildings standing up and fewer words in the way. */
-export function in3d(night: boolean): StyleSpecification {
-  const style = night ? NIGHT_STYLE : MAP_STYLE;
-  const layers = style.layers.filter((l) => !['street-names', 'sights', 'park-names', 'buildings', 'water-names', 'water-line-names', 'river-names'].includes(l.id));
-  const first = layers.findIndex((l) => l.type === 'symbol');
-  layers.splice(first, 0, {
+/** What the ground is made of, as light it throws back: 0 is black, 1 is white. */
+const GROUND = {
+  land: [0.34, 0.34, 0.32], block: [0.27, 0.265, 0.26], paved: [0.46, 0.45, 0.42], park: [0.15, 0.23, 0.07], wood: [0.1, 0.17, 0.05], pitch: [0.17, 0.27, 0.08], water: [0.06, 0.11, 0.13],
+  street: [0.19, 0.195, 0.205], main: [0.15, 0.155, 0.165], edge: [0.42, 0.41, 0.39], mainEdge: [0.45, 0.44, 0.42], path: [0.5, 0.47, 0.41], rail: [0.2, 0.18, 0.17],
+} as const;
+/** The same map for a replay, lit by whatever the sky was doing at the time. `lit` turns what something is made of into the colour it looks. */
+export function in3d(night: boolean, lit: (made: readonly [number, number, number], street: boolean) => string, sky: { top: string; horizon: string }): StyleSpecification {
+  const C = { ...(night ? NIGHT : DAY) };
+  for (const key of Object.keys(GROUND) as (keyof typeof GROUND)[]) C[key] = lit(GROUND[key], ['street', 'main', 'paved', 'path', 'edge', 'mainEdge'].includes(key));
+  C.text = C.area = C.station = night ? '#ffffff' : '#10162b'; C.halo = night ? '#10162b' : '#ffffff';
+  const style = styleIn(C);
+  const layers = style.layers.filter((l) => !['street-names', 'sights', 'park-names', 'water-names', 'water-line-names', 'river-names'].includes(l.id));
+  // Flat shapes for anywhere too far off to be worth standing up.
+  const flat = layers.find((l) => l.id === 'buildings') as FillLayerSpecification;
+  flat.minzoom = 12.5; flat.paint = { 'fill-color': C.block };
+  // Only used if the phone can't draw the real thing.
+  layers.splice(layers.findIndex((l) => l.type === 'symbol'), 0, {
     id: 'towers', type: 'fill-extrusion', source: 'map', 'source-layer': 'building', minzoom: 13,
     paint: {
       'fill-extrusion-color': night ? '#4b5a82' : '#eef1f6',
@@ -153,10 +164,8 @@ export function in3d(night: boolean): StyleSpecification {
     },
   });
   return {
-    ...style, layers,
-    light: night ? { anchor: 'map', color: '#b9c8ff', intensity: 0.45, position: [1.2, 200, 40] } : { anchor: 'map', color: '#ffffff', intensity: 0.28, position: [1.2, 200, 35] },
-    sky: night ? { 'sky-color': '#10162b', 'horizon-color': '#26304d', 'fog-color': '#1a2135', 'sky-horizon-blend': 0.6, 'horizon-fog-blend': 0.7, 'fog-ground-blend': 0.6 }
-      : { 'sky-color': '#9cc4e4', 'horizon-color': '#e6eef5', 'fog-color': '#eceff2', 'sky-horizon-blend': 0.6, 'horizon-fog-blend': 0.7, 'fog-ground-blend': 0.6 },
+    ...style, layers, light: { anchor: 'map', color: night ? '#b9c8ff' : '#ffffff', intensity: night ? 0.45 : 0.28, position: [1.2, 200, 38] },
+    sky: { 'sky-color': sky.top, 'horizon-color': sky.horizon, 'fog-color': sky.horizon, 'sky-horizon-blend': 0.7, 'horizon-fog-blend': 0.6, 'fog-ground-blend': 0.75 },
   };
 }
 

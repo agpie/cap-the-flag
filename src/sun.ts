@@ -17,3 +17,15 @@ export function sunHeight(at: LatLng, when: number): number {
 
 /** From sunset to sunrise. The sun looks a little higher than it is, and has some width. */
 export const isNight = (at: LatLng, when: number) => sunHeight(at, when) < -0.833;
+
+/** Which way the sun is, in degrees clockwise from north, as well as how high. */
+export function sunAt(at: LatLng, when: number): { height: number; bearing: number } {
+  // Its height a minute either side says whether it's rising, and the rest follows from that.
+  const height = sunHeight(at, when), rising = sunHeight(at, when + 60_000) > sunHeight(at, when - 60_000);
+  const days = when / 86_400_000 - 10_957.5, g = (357.529 + 0.98560028 * days) * RAD;
+  const long = (280.459 + 0.98564736 * days + 1.915 * Math.sin(g) + 0.02 * Math.sin(2 * g)) * RAD;
+  const up = Math.asin(Math.sin(23.439 * RAD) * Math.sin(long));
+  const c = (Math.sin(up) - Math.sin(at.lat * RAD) * Math.sin(height * RAD)) / (Math.cos(at.lat * RAD) * Math.cos(height * RAD));
+  const turn = Math.acos(Math.max(-1, Math.min(1, c))) / RAD;
+  return { height, bearing: rising ? turn : 360 - turn };
+}

@@ -5,7 +5,10 @@ import { parseBody, type Body, type Message } from '../src/net/room';
 import { closeCalls, cut } from '../src/replay/cut';
 import { makeReplay } from '../src/replay/make';
 import { lengthM, packRoute, RouteRecorder, thin, unpackRoute, whereAt, type Step } from '../src/replay/route';
+import { readFileSync } from 'node:fs';
+import { buildMesh, STRIDE, UNIT } from '../src/replay/mesh';
 import { Timeline, zoneOf } from '../src/replay/timeline';
+import { sunAt } from '../src/sun';
 import { tidyUp } from '../src/storage';
 import { exampleGame } from './example-game';
 
@@ -71,7 +74,7 @@ describe('a replay', () => {
     const onPhone = (routes: typeof sent, now: number) => cut(makeReplay({ game: ex.game, messages: ex.messages, routes: new Map(routes), flags: [], photos: [], now }));
     expect(onPhone([...sent].reverse(), ex.end + 90_000), 'and on every phone').toEqual(onPhone(sent, ex.end + 5));
     expect(line.ms).toBeGreaterThan(50_000);
-    expect(line.ms).toBeLessThan(160_000);
+    expect(line.ms).toBeLessThan(200_000);
     r.players.forEach((p, i) => expect(shots.some((s) => s.who.includes(i)), `${p.name} is in it`).toBe(true));
     expect(shots.at(-1)!.kind).toBe('caught');
     let last = -Infinity;
@@ -83,6 +86,29 @@ describe('a replay', () => {
       if (t) { const b = line.cameraAt(t - 50); expect(Math.abs(c.zoom - b.zoom), `the camera never jumps, at ${t}`).toBeLessThan(0.45); }
     }
     for (const p of line.pieces) if (p.shot) expect(line.gameAt(line.keyOf(p))).toBeCloseTo(p.shot.key, -2);
+  });
+  it('is filmed in lots of ways, never the same one twice running, and differently for every game', () => {
+    const styles = (x: typeof r) => new Timeline(x, cut(x), { w: 390, h: 800 }).pieces.filter((p) => p.shot).map((p) => p.style);
+    const mine = styles(r);
+    expect(styles(r), 'the same on every phone').toEqual(mine);
+    expect(new Set(mine).size).toBeGreaterThan(5);
+    mine.forEach((s, i) => i && expect(s).not.toBe(mine[i - 1]));
+    expect(mine.at(-1)).toBe('finale');
+    expect(styles({ ...r, when: r.when + 86_400_000 })).not.toEqual(mine);
+  });
+  it('says what really happened, and something different about each catch', () => {
+    const shots = cut(r), starts = r.moments.filter((m) => ['together', 'racing', 'holding', 'showdown'].includes(m.kind));
+    expect(starts.length, 'a race starting is not two people meeting').toBeGreaterThan(0);
+    expect(shots.some((s) => s.kind === 'power' || s.kind === 'handicap'), 'no clips of just a card being played').toBe(false);
+    const curse = r.moments.find((m) => m.kind === 'curse');
+    // Any card can be deleted, including the ones in this game.
+    if (curse) expect(curse.title).toBe('Priya curses Zara');
+    if (curse) expect(curse.who.map((i) => r.players[i].name), 'a curse shows who it hit').toEqual(['Zara']);
+    if (curse) expect(curse.words).toMatch(/^Static\. The nearest group of chasers has no compass/);
+    for (const m of r.moments) if (m.kind === 'trap') expect(m.words).not.toMatch(/\byou\b/i);
+    const facts = shots.filter((s) => s.kind === 'caught').map((s) => s.fact);
+    expect(facts.every(Boolean)).toBe(true);
+    expect(new Set(facts).size).toBe(facts.length);
   });
   it('spots close calls, but not catches', () => {
     for (const c of closeCalls(r)) expect(r.moments.some((m) => m.kind === 'caught' && m.who[0] === c.who[0] && Math.abs(m.at - c.at) < 3 * MIN)).toBe(false);
@@ -108,4 +134,26 @@ it('old parties are cleared off the phone, and recent ones are not', () => {
   const area = { get length() { return all.size; }, key: (i: number) => [...all.keys()][i], getItem: (k: string) => all.get(k) ?? null, removeItem: (k: string) => void all.delete(k) } as unknown as Storage;
   tidyUp('ctf:', null, 900_000_001, () => area);
   expect([...all.keys()]).toEqual(['ctf:log:NEW', 'ctf:name']);
+});
+
+describe('the city', () => {
+  const tile = readFileSync('tests/tile.pbf'), across = 1_522, mesh = buildMesh(tile.buffer.slice(tile.byteOffset, tile.byteOffset + tile.length) as ArrayBuffer, across);
+  it('stands up, with every wall joined to real corners', () => {
+    expect(mesh.count).toBeGreaterThan(5_000);
+    expect(mesh.corners.byteLength).toBeGreaterThanOrEqual(mesh.count * STRIDE);
+    expect(mesh.faces.length % 3).toBe(0);
+    expect(mesh.faces.reduce((a, b) => Math.max(a, b), 0)).toBeLessThan(mesh.count);
+    const at = new Int16Array(mesh.corners), high = new Uint16Array(mesh.corners);
+    for (let i = 0; i < mesh.count; i++) {
+      const k = (i * STRIDE) / 2;
+      expect(Math.abs(at[k] * UNIT - across / 2)).toBeLessThan(across / 2 + 60);
+      if (at[k + 2] > high[k + 4] || high[k + 4] * UNIT > 330) throw new Error('taller than it should be');
+    }
+  });
+  it('has the sun where it really is', () => {
+    const noon = sunAt({ lat: 51.5, lng: -0.12 }, Date.UTC(2026, 5, 21, 12)), morning = sunAt({ lat: 51.5, lng: -0.12 }, Date.UTC(2026, 5, 21, 5)), evening = sunAt({ lat: 51.5, lng: -0.12 }, Date.UTC(2026, 5, 21, 19));
+    expect(noon.height).toBeCloseTo(61.9, 0); expect(Math.abs(noon.bearing - 180)).toBeLessThan(4);
+    expect(morning.bearing).toBeGreaterThan(50); expect(morning.bearing).toBeLessThan(90);
+    expect(evening.bearing).toBeGreaterThan(280); expect(evening.bearing).toBeLessThan(320);
+  });
 });

@@ -30,6 +30,9 @@ Every sentence the app can show, and when. Words in *italics* change from game t
 | Only people with your party code can see you. Leaving the party stops sharing. | Always |
 | Debug menu | Opens the practice switch |
 | Practice mode. Uses fake GPS in central London. Works between devices, as long as they all turn it on. | In the debug menu |
+| Watch a made-up replay. A whole game with a bit of everything in it. It's different every time. | In the debug menu, above **Zombies** and **Classic game** |
+| Making up a game… | On the button, for a moment |
+| That needs the internet. Check your connection and try again. | If it couldn’t get the map data |
 
 ### If location is blocked
 
@@ -548,37 +551,42 @@ The list underneath can say:
 
 ### The replay
 
-Each clip has a small heading, a big one and a line of detail. Catches, close calls and other surprises only get their words as they happen.
+Each clip has a small heading, a big one and a line of detail. Catches, curses, close calls and other surprises only get their words as they happen. Power-ups and cursed challenges don’t get clips of their own.
 
 | Words | When it shows |
 | --- | --- |
 | Getting the replay ready | While the map loads |
-| *17 October 2026*. Zombies. *8* players | The title, in Zombies |
-| *17 October 2026*. The chase. *Rae* against *Kit and Lou* | The title, in the classic game |
+| *17 October 2026*. *Saturday afternoon*. Zombies, from *Charing Cross*. *8* players | The title, in Zombies |
+| *17 October 2026*. *Saturday afternoon*. Cap the Flag, from *Charing Cross*. *Rae* against *Kit and Lou* | The title, in the classic game |
 | Go! The chase is on. From *Charing Cross* | The first clip |
-| Caught. *Ben* is caught. By *Theo*. *5* left | A catch. The nearest chaser gets it, if one was within 80 m |
+| Caught. *Ben* is caught / *Theo* catches *Ben* / *Theo* gets *Ben* / *Ben* is out. By *Theo*. Near *Holborn*. *5* left | A catch in Zombies. The four ways of saying it take turns. The nearest chaser gets it, if one was within 80 m |
 | Caught. *Alex* is the last one caught, and wins. By *Zara* | The end of Zombies |
-| Caught. *Rae* is caught. The capture meter filled up | The end of the classic game, if the meter did it |
-| So close. Close call. *Zara* gets within *35 m* of *Alex* | A chaser got within 70 m, and there was no catch for 3 minutes |
-| Trap. *Pickpocket*. *Zara* set off *Mia*’s trap | A trap goes off |
-| Curse. *Static*. *Priya* cursed *Zara* | A curse is played. Says “the chasers” in the classic game |
-| Power-up. *Spyglass*. Played by *Alex* | A power-up is played |
-| Cursed challenge. *Dead phone*. *Alex* took the coins | A cursed challenge is accepted |
-| Challenge. *Perfect loop*. *Alex* won *500* coins | A challenge is won |
-| Flag. Flag *1* of 3. *Tower Bridge* | A flag is collected, with its photo |
+| Caught. *Rae* is caught. By *Kit* / The capture meter filled up | The end of the classic game |
+| The first one out, after *11 minutes* / *Third* catch for *Theo* / *Ben* was caught just *6 minutes* before / *Ben* used to be a runner too / Only *3 minutes* after *Jo* / *4 minutes* after playing *Blur* / Lasted *48 minutes* | One of these goes under each catch, whichever is most unusual |
+| So close. Close call. *Zara* gets within *35 m* of *Alex* | A chaser got within 70 m, and there was no catch for 3 minutes. Under 15 m it says “*Zara* goes right past *Alex*” |
+| Trap. *Zara* walks into *Pickpocket*. *Mia*’s trap. *Mia* gains 600 coins | A trap goes off, with what it did |
+| Curse. *Priya* curses *Zara*. *Static*. The nearest group of chasers has no compass for 8 minutes | A curse is played. The clip follows whoever it hit, and says what it did to them |
+| Challenge. *Perfect loop*. *Alex* wins *500* coins | A challenge is won |
+| Flag. Flag *1* of 3. *Tower Bridge* | A flag is collected, with its photo. The third adds “Now the exits open” |
 | Exits. Exits open. Now everyone knows where to go | The third flag |
 | Escaped. *Rae* escaped! Through an exit, just like that | Reaching an exit |
 | Survived. Time’s up. *Rae* lasted the whole game | Two hours passed. In Zombies the big words are “They got away” |
 | Off the map. *Rae* lost every coin | Leaving the map in the classic game |
 | Zone. Zone *2*. The zone starts closing in | A circle starts moving |
 | The end is near. Endgame. The last zone starts closing in | The last circle does |
-| Together. Rendezvous. *Alex and Sam*, at *Russell Square* | It’s set. Then “They met up”, if they do |
-| Race. *Sam* wins the race | A race ends |
-| Hot potato. *Priya* has it / *Priya* gives it to *Sam* / Left with the hot potato | It starts, is passed on, and ends |
-| Showdown. Find *a post box* / *Sam* found one. Safe for now / *Alex* lost the showdown. Now the chasers can see them | Showdowns |
+| Rendezvous. Two runners have to meet. *Alex and Sam*, at *Russell Square* | It’s set |
+| Rendezvous. *Alex and Sam* met up. They both get the coins | They met |
+| Race. *Sam* against *Jo*. First to *Holborn* wins | A race starts |
+| Race. *Sam* wins the race. Against *Jo* | It ends |
+| Hot potato. *Priya* has the hot potato. Whoever has it at the end pays for it | It starts |
+| Hot potato. *Priya* passes it to *Sam*. Now it’s their problem | It’s passed on |
+| Hot potato. *Sam* is left with the hot potato. And pays for it | It ends |
+| Showdown. Find *a post box*. The last to find one is shown to the chasers | A showdown starts |
+| Showdown. *Sam* found one. Safe for now / *Alex* lost the showdown. Now the chasers can see them | It ends |
 | Meanwhile. *Jo*. On the run / On the hunt | For anyone who isn’t in a bigger moment |
 | *Alex* wins / *Rae* was caught, and so on | The last screen, with each player’s time, catches and distance |
 | *2* catches · *8.9 km* | Beside each name on the last screen |
+| *Theo* caught the most, with *3* / *Ben and Jo* were caught *2 minutes* apart / The nearest miss was *10 m*, between *Alex* and *Zara* / *Mia* went the furthest, *12.9 km* / *3* traps went off / *2* curses were played | Under the names, up to three of these, whichever stand out |
 | Watch again / Close | Its buttons |
 | Back to the film | After moving the map by hand |
 | Replay, Play, Pause, Sound, Close the replay, Place in the replay, Photo of the flag | Read out for the pictures and buttons |

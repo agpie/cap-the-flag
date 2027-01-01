@@ -4,9 +4,9 @@ import type { Step } from './route';
 
 export type MomentKind =
   | 'caught' | 'escaped' | 'survived' | 'flag' | 'exits' | 'trap' | 'curse' | 'handicap' | 'power' | 'zone' | 'endgame'
-  | 'meet' | 'race' | 'potato' | 'pass' | 'showdown' | 'found' | 'lost' | 'challenge' | 'stray';
+  | 'together' | 'meet' | 'racing' | 'race' | 'holding' | 'potato' | 'pass' | 'showdown' | 'found' | 'lost' | 'challenge' | 'stray';
 /** Times are in milliseconds, counted from when the chase began. */
-export interface Moment { at: number; kind: MomentKind; /** People, by their place in the list. */ who: number[]; title: string; words?: string; place?: LatLng }
+export interface Moment { at: number; kind: MomentKind; /** People, by their place in the list. */ who: number[]; title: string; words?: string; place?: LatLng; /** Somewhere well known nearby. */ near?: string; /** Who played a card, and what it was called. */ by?: number; card?: string }
 export interface Player {
   name: string;
   side: 'runner' | 'chaser';

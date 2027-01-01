@@ -15,7 +15,7 @@ It is a web app with no server of its own. Phones talk to each other through pub
 - [x] **7. Five players:** two pairs of chasers with compasses, private messages, touch only, and a choice of Zone 1 or Zones 1 and 2
 - [x] **8. Zombies:** for seven or more, with sweeps, a shrinking zone, and challenges between runners
 
-- [x] **9. Replays:** a short 3D film of the whole game, made on everyone's phone at the end and deleted with the lobby
+- [x] **9. Replays:** a short 3D film of the whole game, made on everyone's phone at the end and deleted with the lobby. The debug menu can make up a game to watch
 
 ## Playing
 
