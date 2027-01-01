@@ -1,5 +1,6 @@
 /** A finished game, as the film needs it. It's only ever made on the spot, and never saved. */
 import type { LatLng } from '../geo';
+import type { Wearing } from '../hats';
 import type { Scene } from '../kit/card';
 import type { Step } from './route';
 
@@ -11,6 +12,7 @@ export interface Moment { at: number; kind: MomentKind; /** People, by their pla
 export interface Player {
   name: string;
   side: 'runner' | 'chaser';
+  hat?: Wearing;
   /** How long they lasted as a runner, and whether they won. */
   ms?: number; won?: boolean;
   /** When they were caught, and became a chaser in Zombies. */
@@ -18,7 +20,7 @@ export interface Player {
   km: number;
   catches: number;
   /** Coins from challenges, bus rides, curses played, and traps that caught someone. */
-  coins: number; buses: number; curses: number; traps: number;
+  coins: number; buses: number; trains: number; curses: number; traps: number;
   /** How long they were out of sight underground. */
   hiddenMs: number;
   /** The furthest they got from the start, and when. */
@@ -27,6 +29,10 @@ export interface Player {
   ride?: Ride;
 }
 export interface Ride { mode: 'train' | 'bus'; from: number; to: number; words: string }
+/** One bus, or one train line. `stations` are only known for trains. */
+export interface Part { name: string; colour: string; words: string; from: number; to: number; stations?: (LatLng & { name: string })[] }
+/** A ride someone paid for. Changing trains on the way makes another part. */
+export interface Trip { who: number; mode: 'train' | 'bus'; from: number; to: number; parts: Part[] }
 export interface Circle extends LatLng { r: number }
 export interface Replay {
   /** When the chase began. */
@@ -46,6 +52,7 @@ export interface Replay {
   traps: (LatLng & { title: string; r: number; set: number; at: number | null })[];
   /** Each circle of the zone, and when it closed in from the one before. */
   zones: (Circle & { from: Circle; begin: number; end: number })[];
+  trips: Trip[];
   photos: { flag: number; jpeg: string }[];
 }
 

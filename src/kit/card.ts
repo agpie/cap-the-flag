@@ -114,7 +114,7 @@ export interface CardFile<Data> {
   effect: string;
   /** The same, for games where the chasers have compasses and no dot. */
   effectCompass?: string;
-  /** Curses and traps: what the replay shows happening to the chaser. Without one, they just look dizzy. */
+  /** Traps only: what the replay shows happening to the chaser. Without one, they just look dizzy. */
   scene?: Scene;
   /** `'only'` if it's just for Zombies, or `false` if it makes no sense there. */
   zombies?: 'only' | false;

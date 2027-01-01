@@ -6,6 +6,7 @@
  */
 import { replay as play, type Game, type Setup } from '../game';
 import { distanceM, travel, type LatLng } from '../geo';
+import { HATS } from '../hats';
 import { groundAt, type Ground } from '../ground';
 import { CARDS } from '../kit/card-engine';
 import { CHALLENGES } from '../kit/challenge-engine';
@@ -21,7 +22,7 @@ import { SPOTS } from './spots';
 import { Streets } from './streets';
 import type { Replay } from './types';
 
-const SEC = 1000, MIN = 60 * SEC, HEAD = 10 * MIN;
+const SEC = 1000, MIN = 60 * SEC, LONG = 20 * MIN;
 const NAMES = ['Alex', 'Sam', 'Priya', 'Jo', 'Theo', 'Mia', 'Ben', 'Zara', 'Kai', 'Nell', 'Omar', 'Ruby', 'Finn', 'Isla', 'Dev', 'Cleo'];
 /** Metres a second: strolling, and nearly caught. */
 const WALK = 1.35, HURRY = 1.75;
@@ -50,7 +51,7 @@ function invent(kind: 'zombies' | 'classic', kit: Kit, random: () => number): Ma
 
   // ---------- Who, where and when ----------
 
-  const z = kind === 'zombies', starts = ['Charing Cross', 'Covent Garden', 'Holborn', 'Piccadilly Circus', 'Waterloo', 'St Paul’s', 'Russell Square', 'Green Park'].filter((n) => SPOTS[n]);
+  const z = kind === 'zombies', HEAD = z ? 10 * MIN : LONG, starts = ['Charing Cross', 'Covent Garden', 'Holborn', 'Piccadilly Circus', 'Waterloo', 'St Paul’s', 'Russell Square', 'Green Park'].filter((n) => SPOTS[n]);
   const startName = pick(starts), start = streets.nearest({ lat: SPOTS[startName][0], lng: SPOTS[startName][1] }), home = streets.nodes[start];
   // Any day and any light: morning, afternoon, dusk or dark.
   const day = Math.floor(Date.now() / 86_400_000) - Math.floor(between(1, 340)), began = day * 86_400_000 + Math.round(between(9, 20.5) * 60) * MIN;
@@ -69,7 +70,9 @@ function invent(kind: 'zombies' | 'classic', kit: Kit, random: () => number): Ma
     ...(z ? { zombies: { pace: 1, radiiM: radiiFor(net.edge, count), fromM: Math.ceil(reachOf(net.edge, middle)) } } : {}),
   };
   say(people[0], startedAt, { type: 'start', setup });
-  for (const p of people) say(p, startedAt - MIN, { type: 'join', name: p.name, role: p.chaser ? 'chaser' : 'runner', phone: 'made up' });
+  // A few people never choose a hat.
+  const hats = shuffle(Object.entries(HATS)), hatOf = (i: number) => (i < hats.length && random() < 0.85 ? { hat: hats[i][0], ink: random() < 0.6 ? hats[i][1].ink : pick(Object.values(HATS)).ink } : undefined);
+  people.forEach((p, i) => say(p, startedAt - MIN, { type: 'join', name: p.name, role: p.chaser ? 'chaser' : 'runner', phone: 'made up', hat: hatOf(i) }));
   const game = (at = Infinity): Game => play(messages.filter((m) => m.body.type === 'start' || m.at <= at)).game!;
 
   // ---------- Walking ----------
@@ -299,8 +302,28 @@ function invent(kind: 'zombies' | 'classic', kit: Kit, random: () => number): Ma
 
   // ---------- The story ----------
 
+  /** The runner gets as far as they can before the chase begins: to a station, a train somewhere else, and a bus from there. */
+  const setOff = (p: Person) => {
+    const reachable = net.stations.map((s, i) => ({ s, i, m: distanceM(s, home) })).filter(({ s }) => net.insideZone(s));
+    const a = reachable.filter(({ i }) => net.hasTrains(i)).sort((x, y) => x.m - y.m)[0];
+    const fares = net.faresFrom(a.i), b = shuffle(reachable.filter(({ i, m }) => i !== a.i && fares[i] && m > 1_300 && m < 2_600 && net.hasTrains(i)))[0];
+    if (!b) return;
+    go(p, streets.nearest(a.s)); stand(p, p.t + between(30, 60) * SEC);
+    const arrive = p.t + (fares[b.i]!.minutes * 1.1 + 2) * MIN, down = p.steps.at(-1)!, out = streets.nearest(b.s);
+    p.steps.push({ ...down, at: p.t + SEC, gap: false }, { ...streets.nodes[out], at: arrive, gap: true });
+    say(p, arrive, { type: 'trip', game: G, trip: 't0', mode: 'train', label: `${a.s.name} to ${b.s.name}`, cost: net.legs(a.i, b.i).reduce((n, l) => n + l.cost, 0), undone: false, at: arrive, sent: arrive });
+    p.node = out; p.t = arrive;
+    const stop = shuffle(net.busesFrom(b.s, 300, 12).fares.filter((f) => f.stops >= 4 && f.stops <= 7 && distanceM(net.stops[f.stop], home) > 900 && net.insideZone(net.stops[f.stop]) && !f.routes[0].startsWith('N')))[0];
+    if (!stop) return;
+    stand(p, p.t + between(60, 120) * SEC);
+    const from = p.t;
+    go(p, streets.nearest(net.stops[stop.stop]), undefined, 4.2);
+    say(p, p.t, { type: 'trip', game: G, trip: 'b0', mode: 'bus', label: `Bus ${stop.routes[0]}, ${stop.stops} stops`, cost: stop.cost, undone: false, at: from, sent: p.t });
+    if (p.t < began - MIN) wander(p, began);
+  };
   const anyone = () => pick(runners());
   // Off they go, in different directions.
+  if (!z) setOff(runners()[0]);
   runners().forEach((p, i) => { const way = (i * 360) / runners().length + between(0, 50); const to = streets.nearest(travel(home, way, between(700, 1_900))); wander(p, began + between(0, 120) * SEC, to); });
   let t = began;
   const later = (a: number, b: number) => (t = Math.max(t, now) + between(a, b) * MIN);
@@ -392,6 +415,6 @@ function invent(kind: 'zombies' | 'classic', kit: Kit, random: () => number): Ma
 
   const over = game(), end = over.end?.at ?? t;
   const photos = messages.flatMap((m) => (m.body.type === 'photo' ? [{ flag: m.body.flag, jpeg: m.body.jpeg }] : []));
-  return { game: over, messages, replay: makeReplay({ game: over, messages, routes: new Map(people.map((p) => [p.id, thin(p.steps.filter((s) => s.at <= end + MIN), 3)])), flags, photos, thing: kit.thing, near: kit.near, now: end + SEC }) };
+  return { game: over, messages, replay: makeReplay({ game: over, messages, routes: new Map(people.map((p) => [p.id, thin(p.steps.filter((s) => s.at <= end + MIN), 3)])), flags, photos, thing: kit.thing, near: kit.near, rail: (label, cost) => net.rail(label, cost), now: end + SEC }) };
 }
 

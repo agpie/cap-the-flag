@@ -85,20 +85,25 @@ void main() {
   float far = length(toEye);
   // Open up the city between the camera and whoever it's watching.
   vec2 line = uTarget - uEye.xy; float t = clamp(dot(vAt.xy - uEye.xy, line) / dot(line, line), 0., 1.);
-  float off = distance(vAt.xy, uEye.xy + line * t), open = mix(400., max(uEye.z * (1. - t) * .8 - 2., 2.5), uCut * smoothstep(uGap * 1.9, uGap, off) * step(t, .995));
+  float off = distance(vAt.xy, uEye.xy + line * t), low = max(uEye.z * (1. - t) * .8 - 2., .35), open = 400. * pow(low / 400., uCut * smoothstep(uGap * 1.9, uGap, off) * step(t, .995));
   if (z > open) discard;
+  // Bridges and landmarks are in their own plain colours, and have two sides to everything.
+  bool plain = vColour.a > .3 && vColour.a < .8;
+  if (plain && dot(N, V) < 0.) N = -N;
   // What's left is filled in, like a slice through a model.
   if (dot(N, V) < 0. && N.z < .5) { o = vec4(film(haze(mix(uHorizon, uZenith, .4) * .32 + uSunColour * max(uSun.z, 0.) * .14, far)), 1.); return; }
 
   // What it's made of: stone, brick, stucco, concrete or glass.
   float kind = fract(seed * 7.13);
-  bool glass = high > 45. ? kind < .75 : kind < .06;
+  bool glass = !plain && (high > 45. ? kind < .75 : kind < .06);
   vec3 base = glass ? vec3(.16, .2, .23) : kind < .3 ? vec3(.5, .45, .36) : kind < .52 ? vec3(.44, .33, .21) : kind < .7 ? vec3(.34, .17, .115) : kind < .86 ? vec3(.62, .6, .54) : vec3(.36, .36, .355);
   if (vColour.a > .5 && !glass) base = mix(base, pow(vColour.rgb, vec3(2.2)), .75);
   base *= .86 + .28 * fract(seed * 31.7);
+  if (plain) base = pow(vColour.rgb, vec3(2.2)) * (.9 + .15 * noise(vAt.xy * .7 + z * 1.3));
   float rough = .88, metal = 0.; vec3 light = vec3(0);
 
-  if (N.z < .5) {
+  if (plain) light += vec3(1., .6, .28) * base * .35 * uNight;
+  else if (N.z < .5) {
     // Windows, as a pattern of floors and bays, with reveals that catch the light.
     float floorH = glass ? 3.9 : 3.25, bay = glass ? 1.9 : 2.3 + 1.1 * fract(seed * 13.3);
     vec2 uv = vec2(along / bay, z / floorH), cell = floor(uv), f = fract(uv), px = fwidth(uv);
@@ -132,7 +137,7 @@ void main() {
 
   // Corners where little light gets in: at the foot of a wall, and deep in a street.
   float shut = mix(.34, 1., smoothstep(0., 14., z)) * mix(.86, 1., smoothstep(0., high, z));
-  if (N.z > .5) shut = 1.;
+  if (N.z > .5 || plain) shut = 1.;
   vec3 F0 = mix(vec3(.04), base, metal), R = reflect(-V, N);
   float nl = max(dot(N, uSun), 0.) * smoothstep(-.02, .05, uSun.z);
   vec3 F = F0 + (max(vec3(1. - rough), F0) - F0) * pow(1. - max(dot(N, V), 0.), 5.);
@@ -255,22 +260,13 @@ void main() {
 
 /** The little people, like the one on a fire exit sign: a round head, and a body and limbs with round ends. No face, and one flat colour. */
 export const PARTS = 10;
-export const FIGURE_VERT = `${HEAD}${DEPTH}
-layout(location = 0) in vec4 aBall;
+const STANDING = /* glsl */ `
 uniform mat4 uView;
 /** Where they stand, how high off the ground, and how tall. Then which way they face, their roll and pitch, and how squashed. */
 uniform vec4 uWhere, uPose; uniform vec3 uShadow; uniform float uTall, uRim;
-/** Each part runs from one point to another, with a thickness, for someone 1 tall. */
-uniform vec4 uFrom[${PARTS}]; uniform vec3 uTo[${PARTS}];
-out vec3 vN, vAt; out float vAlong;
 mat3 about(vec3 a, float t) { float c = cos(t), s = sin(t), k = 1. - c; return mat3(c + a.x * a.x * k, a.y * a.x * k + a.z * s, a.z * a.x * k - a.y * s, a.x * a.y * k - a.z * s, c + a.y * a.y * k, a.z * a.y * k + a.x * s, a.x * a.z * k + a.y * s, a.y * a.z * k - a.x * s, c + a.z * a.z * k); }
-void main() {
-  int k = int(aBall.w + .5);
-  vec3 from = uFrom[k].xyz, to = uTo[k], way = to - from; float far = length(way);
-  way = far < 1e-4 ? vec3(0, 0, 1) : way / far;
-  vec3 side = normalize(cross(way, abs(way.y) > .9 ? vec3(1, 0, 0) : vec3(0, 1, 0))), up = cross(way, side);
-  vec3 n = side * aBall.x + up * aBall.y + way * aBall.z;
-  vec3 p = ((aBall.z > 0. ? to : from) + n * uFrom[k].w) * uTall + n * uRim;
+/** From measurements of someone's body to where that is in the city. */
+void stand(inout vec3 p, inout vec3 n) {
   p.xy *= 2. - uPose.w; p.z *= uPose.w;
   vec3 mid = vec3(0, 0, uTall * .5);
   mat3 turn = about(vec3(0, 1, 0), uPose.y) * about(vec3(1, 0, 0), uPose.z);
@@ -278,11 +274,50 @@ void main() {
   // Facing north is up the map, and the map's y goes down.
   float c = cos(uPose.x), s = sin(uPose.x);
   vec3 right = vec3(c, s, 0), ahead = vec3(s, -c, 0);
-  vAt = uWhere.xyz + vec3(0, 0, uWhere.w) + right * p.x + ahead * p.y + vec3(0, 0, p.z);
-  vN = right * n.x + ahead * n.y + vec3(0, 0, n.z); vAlong = aBall.z > 0. ? 1. : 0.;
-  vec3 q = vAt;
-  if (uShadow.z > 0.) q = vec3(q.xy - uShadow.xy * max(q.z, 0.), .07);
-  gl_Position = deep(uView * vec4(q, 1.));
+  p = uWhere.xyz + vec3(0, 0, uWhere.w) + right * p.x + ahead * p.y + vec3(0, 0, p.z);
+  n = right * n.x + ahead * n.y + vec3(0, 0, n.z);
+}
+vec3 fallen(vec3 q) { return uShadow.z > 0. ? vec3(q.xy - uShadow.xy * max(q.z - uWhere.z, 0.), uWhere.z + .07) : q; }
+`;
+/** Hats, and phones. They move with whatever part of the body they're on. */
+export const PROP_VERT = `${HEAD}${DEPTH}${STANDING}
+layout(location = 0) in vec3 aAt; layout(location = 1) in vec3 aOut; layout(location = 2) in vec3 aInk;
+/** Where on the body it is, and how far it leans forward. */
+uniform vec4 uOn; uniform vec3 uTint; uniform float uTime;
+out vec3 vN, vAt, vInk;
+void main() {
+  vec3 p = aAt, n = aOut, c = aInk;
+  if (c.x < -1.9) { c += 2.; float a = uTime * 14., k = cos(a), s = sin(a); p.xy = mat2(k, s, -s, k) * p.xy; n.xy = mat2(k, s, -s, k) * n.xy; }
+  mat3 lean = about(vec3(1, 0, 0), -uOn.w);
+  p = (lean * p + uOn.xyz) * uTall; n = lean * n; p += n * uRim;
+  stand(p, n); vAt = p; vN = n; vInk = c.x < 0. ? uTint * -c.x : c * c;
+  gl_Position = deep(uView * vec4(fallen(p), 1.));
+}`;
+export const PROP_FRAG = `${HEAD}
+in vec3 vN, vAt, vInk;
+uniform vec3 uSun, uEye; uniform float uNight, uKind, uSolid;
+out vec4 o;
+void main() {
+  vec3 N = normalize(vN), V = normalize(uEye - vAt);
+  if (uKind > 8.) { o = vec4(0, 0, 0, .16 * uSolid); return; }
+  if (uKind > .5) { if (dot(N, V) > 0.) discard; o = vec4(uSolid); return; }
+  if (dot(N, V) < 0.) N = -N;
+  o = vec4(pow(vInk, vec3(1. / 2.2)) * (.84 + .16 * dot(N, normalize(vec3(uSun.xy, max(uSun.z, .4))))) * mix(1., .86, uNight) * uSolid, uSolid);
+}`;
+export const FIGURE_VERT = `${HEAD}${DEPTH}${STANDING}
+layout(location = 0) in vec4 aBall;
+/** Each part runs from one point to another, with a thickness, for someone 1 tall. */
+uniform vec4 uFrom[${PARTS}]; uniform vec3 uTo[${PARTS}];
+out vec3 vN, vAt; out float vAlong;
+void main() {
+  int k = int(aBall.w + .5);
+  vec3 from = uFrom[k].xyz, to = uTo[k], way = to - from; float far = length(way);
+  way = far < 1e-4 ? vec3(0, 0, 1) : way / far;
+  vec3 side = normalize(cross(way, abs(way.y) > .9 ? vec3(1, 0, 0) : vec3(0, 1, 0))), up = cross(way, side);
+  vec3 n = side * aBall.x + up * aBall.y + way * aBall.z;
+  vec3 p = ((aBall.z > 0. ? to : from) + n * uFrom[k].w) * uTall + n * uRim;
+  stand(p, n); vAt = p; vN = n; vAlong = aBall.z > 0. ? 1. : 0.;
+  gl_Position = deep(uView * vec4(fallen(p), 1.));
 }`;
 export const FIGURE_FRAG = `${HEAD}${SKY}
 in vec3 vN, vAt; in float vAlong;

@@ -396,9 +396,17 @@ Curses only hit the nearest group of chasers, and a group can only have one curs
 | Static | Curse | The nearest group of chasers has no compass for 8 minutes |
 | Lone wolf | Curse | The nearest group’s compasses only reach 250 m for 12 minutes, even together |
 
+## Hats
+
+Anyone can choose a hat in the lobby, in any colour. It shows on your dot on the map and on your figure in the replay. Runners are still orange and chasers are still blue. Two people can wear the same one.
+
+Everyone can see hats in the lobby, in the classic game and in the replay. During a game of Zombies, all the runners look the same, and so do all the chasers to the runners. Chasers can see each other’s hats, and your own screen always shows yours.
+
 ## The replay
 
-When a game ends, everyone can press **Watch the replay** for a 3D film of it, two to four and a half minutes long. It picks out the biggest moments, such as catches, close calls and traps, with at least one clip of everyone. Clips are mostly in order, but it can go back a few minutes to show what someone else was doing. The last screen gives every player a title, such as the hunter, the mole or the commuter, from what they really did. The sun, shadows and night lights match the time you played, and the camera work comes from your game, so no two films are alike. Everybody who played gets the same one.
+When a game ends, everyone can press **Watch the replay** for a 3D film of it, two to four and a half minutes long. It picks out the biggest moments: flags, catches, close calls, traps, races, meetings and showdowns. In the classic game it also follows the runner through the whole head start, with every bus and train line they took. In Zombies, everyone gets at least one clip. Clips are mostly in order, but it can go back a few minutes to show what someone else was doing.
+
+The sun, shadows and night lights match the time you played, and the camera work comes from your game, so no two films are alike. Everybody who played gets the same one. It has music, which follows what’s going on, and small sounds such as footsteps when the camera is close. The bell at the top turns them all off. The last screen shows each player in turn, with a title such as the hunter, the mole or the commuter, and everything worth knowing about their game. Swipe to see the next person.
 
 To see a long one without playing, open the **debug menu** on the join screen and choose **Zombies** or **Classic game** under **Watch a made-up replay**. It’s different every time.
 

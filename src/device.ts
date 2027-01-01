@@ -121,6 +121,9 @@ export class Sounds {
     document.addEventListener('pointerdown', () => this.unlock());
   }
 
+  /** What makes the sound, if the phone is letting it. */
+  get running(): AudioContext | null { return this.ctx?.state === 'running' ? this.ctx : null; }
+
   private unlock() {
     if (typeof AudioContext === 'undefined') return;
     try {

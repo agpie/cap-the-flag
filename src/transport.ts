@@ -18,6 +18,7 @@ export interface TransportData {
 
 /** One line's part of a train trip. */
 export interface Leg { line: string; name: string; from: string; to: string; cost: number }
+export interface RailLeg { line: string; name: string; stations: (LatLng & { name: string })[] }
 export interface Fare { cost: number; minutes: number }
 export interface BusStopFare { stop: number; stops: number; cost: number; routes: string[] }
 export interface BusRide {
@@ -113,7 +114,8 @@ export class Network {
   }
 
   /** The cheapest way between two stations, line by line, changing as little as it can. */
-  legs(from: number, to: number, top = false): Leg[] {
+  legs(from: number, to: number, top = false): Leg[] { return this.way(from, to, top).map(({ stations: _, ...leg }) => leg); }
+  private way(from: number, to: number, top: boolean): (Leg & { stations: number[] })[] {
     const { before } = this.routesFrom(from, top);
     const way = [to];
     while (way[0] !== from) { if (before[way[0]] < 0) return []; way.unshift(before[way[0]]); }
@@ -125,12 +127,12 @@ export class Network {
       const kind = (line: string) => this.data.lines[line].kind;
       return { cost: price(best), lines: links.filter((l) => kind(l.line) === kind(best.line)).map((l) => l.line) };
     });
-    const out: Leg[] = [];
+    const out: (Leg & { stations: number[] })[] = [];
     for (let i = 0; i < hops.length;) {
       const far = (line: string) => { let n = i; while (n < hops.length && hops[n].lines.includes(line)) n++; return n; };
       const line = hops[i].lines.reduce((a, b) => (far(b) > far(a) ? b : a));
       const end = far(line);
-      out.push({ line, name: this.data.lines[line].name, from: this.stations[way[i]].name, to: this.stations[way[end]].name, cost: Math.round(hops.slice(i, end).reduce((n, h) => n + h.cost, 0)) });
+      out.push({ line, name: this.data.lines[line].name, from: this.stations[way[i]].name, to: this.stations[way[end]].name, cost: Math.round(hops.slice(i, end).reduce((n, h) => n + h.cost, 0)), stations: way.slice(i, end + 1) });
       i = end;
     }
     return out;
@@ -144,6 +146,14 @@ export class Network {
       if (legs.reduce((n, l) => n + l.cost, 0) === cost) return legs;
     }
     return [];
+  }
+
+  /** Every station a train trip went through, line by line. If its price doesn't say which way they went, it's the cheapest way. */
+  rail(label: string, cost: number): RailLeg[] {
+    const [from, to] = label.split(' to ').map((name) => this.stations.findIndex((s) => s.name === name));
+    if (!(from >= 0) || !(to >= 0) || from === to) return [];
+    const ways = [false, true].map((top) => this.way(from, to, top));
+    return (ways.find((w) => w.reduce((n, l) => n + l.cost, 0) === cost) ?? ways[0]).map(({ line, name, stations }) => ({ line, name, stations: stations.map((s) => this.stations[s]) }));
   }
 
   /** Every stop reachable on one bus from the stops near here. */

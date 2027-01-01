@@ -4,32 +4,36 @@ import type { Scene } from '../kit/card';
 /**
  * Off the ground in metres, turned round, leaning over sideways and forwards (in radians), and squashed
  * (1 is normal). Arms go from 0, by their sides, to 1, straight up. Gait is how big their steps are, from 0 to 1,
- * and stride is where they are in a step.
+ * and stride is where they are in a step. Droop is how far the head and shoulders hang, kick swings one leg out in front,
+ * and hold brings both hands up in front of the face, such as to take a photo.
  */
-export interface Pose { lift: number; spin: number; roll: number; tip: number; squash: number; arms: number; gait: number; stride: number }
+export interface Pose { lift: number; spin: number; roll: number; tip: number; squash: number; arms: number; gait: number; stride: number; droop?: number; kick?: number; hold?: number }
 type V = [number, number, number];
 /** The figure's ten parts, for someone 1 tall: two points and a thickness each. x is to their right, y is ahead, and z is up. */
-export function limbs({ arms, gait, stride }: Pick<Pose, 'arms' | 'gait' | 'stride'>): { from: number[]; to: number[] } {
+export function limbs({ arms, gait, stride, droop = 0, kick = 0, hold = 0 }: Pick<Pose, 'arms' | 'gait' | 'stride' | 'droop' | 'kick' | 'hold'>): { from: number[]; to: number[] } {
   const from: number[] = [], to: number[] = [], part = (a: V, b: V, r: number) => { from.push(...a, r); to.push(...b); };
   const plus = (a: V, b: V, k: number): V => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
-  part([0, 0, 0.895], [0, 0, 0.8951], 0.103);
-  part([0, 0, 0.53], [0, 0, 0.7], 0.088);
+  const mixed = (a: V, b: V, k: number): V => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
+  const head: V = [0, 0.125 * droop, 0.895 - 0.065 * droop];
+  part(head, plus(head, [0, 0, 1], 0.0001), 0.103);
+  part([0, 0, 0.53], [0, 0.05 * droop, 0.7 - 0.02 * droop], 0.088);
   for (const side of [-1, 1]) {
     const beat = stride + (side > 0 ? Math.PI : 0), swing = Math.sin(beat) * gait;
     // The knee bends as the leg comes forward, and the arms go the other way from the legs.
-    const a = swing * 0.72 + gait * 0.12, knee = gait * (0.18 + 1.05 * Math.max(0, Math.cos(beat))), hip: V = [side * 0.05, 0, 0.49];
+    const a = swing * 0.72 + gait * 0.12 + (side > 0 ? kick : 0), knee = gait * (0.18 + 1.05 * Math.max(0, Math.cos(beat))), hip: V = [side * 0.05, 0, 0.49];
     const bend = plus(hip, [0, Math.sin(a), -Math.cos(a)], 0.225);
     part(hip, bend, 0.05); part(bend, plus(bend, [0, Math.sin(a - knee), -Math.cos(a - knee)], 0.215), 0.048);
-    const out = 0.16 + arms * 2.55, fore = -swing * 0.85 * (1 - arms), elbow = gait * 1.45 * (1 - arms), shoulder: V = [side * 0.118, 0, 0.725];
+    const out = 0.16 + arms * 2.55, fore = -swing * 0.85 * (1 - arms), elbow = gait * 1.45 * (1 - arms), shoulder: V = [side * (0.118 - 0.012 * droop), 0.055 * droop, 0.725 - 0.045 * droop];
     const reach = (s: number): V => [side * Math.sin(out), Math.sin(s) * Math.abs(Math.cos(out)), -Math.cos(out) * Math.cos(s)];
-    const joint = plus(shoulder, reach(fore), 0.16);
-    part(shoulder, joint, 0.038); part(joint, plus(joint, reach(fore + elbow), 0.155), 0.036);
+    // Hanging arms fall straight down from the shoulders, a little in front.
+    const joint = mixed(mixed(plus(shoulder, reach(fore), 0.16), plus(shoulder, [side * 0.05, 0.12, -1], 0.16), droop), [side * 0.155, 0.1, 0.68], hold);
+    part(shoulder, joint, 0.038); part(joint, mixed(mixed(plus(joint, reach(fore + elbow), 0.155), plus(joint, [0, 0.16, -1], 0.155), droop), [side * 0.06, 0.2, 0.86], hold), 0.036);
   }
   return { from, to };
 }
 /** One kind of flying thing. The numbers match the modes in the shader. */
-export interface Bits { mode: number; ink: [number, number, number] }
-export interface Act { pose: Partial<Pose>; bits: Bits[]; /** Striped posts coming up around them, in this colour, this high from 0 to 1. */ posts?: { ink: [number, number, number]; up: number; n: number }; /** A beam from above, or a red light, this strong. */ beam?: { ink: [number, number, number]; power: number } }
+export interface Bits { mode: number; ink: [number, number, number]; /** When it began, if it wasn't at once. */ since?: number }
+export interface Act { pose: Partial<Pose>; bits: Bits[]; /** They're holding a phone. */ phone?: boolean; /** Striped posts coming up around them, in this colour, this high from 0 to 1. */ posts?: { ink: [number, number, number]; up: number; n: number }; /** A beam from above, or a red light, this strong. */ beam?: { ink: [number, number, number]; power: number } }
 
 const clamp = (v: number) => Math.min(1, Math.max(0, v));
 const ease = (p: number) => p * p * (3 - 2 * p);
@@ -44,7 +48,7 @@ const GOLD: [number, number, number] = [1, 0.72, 0.08], RED: [number, number, nu
 /** How long any of these last, in seconds. */
 export const ACT_S = 5;
 /** `t` is seconds since it happened. */
-export function act(scene: Scene | 'caught' | 'won' | 'surprise', t: number): Act {
+export function act(scene: Scene | 'caught' | 'won' | 'surprise' | 'photo', t: number): Act {
   const shake = (fast: number, far: number) => Math.sin(t * fast) * far, startled = Math.max(0, 1 - t / 4.5);
   switch (scene) {
     // Upended and shaken by the ankles until the money falls out.
@@ -61,7 +65,10 @@ export function act(scene: Scene | 'caught' | 'won' | 'surprise', t: number): Ac
     case 'eye': { const k = during(t, 0, 5); return { pose: { lift: hop(t, 0.7, 0.4), spin: Math.sin(t * 3.4) * 1.5 * k, arms: 0.86 * k }, bits: [], beam: { ink: [1, 0.9, 0.55], power: 0.75 * k } }; }
     case 'dark': return { pose: { spin: Math.sin(t * 1.8) * 1.6, arms: 0.42 * during(t, 0.2, 4.8), gait: 0.25, stride: t * 4 }, bits: [{ mode: 3, ink: [0.015, 0.012, 0.03] }, { mode: 3, ink: [0.05, 0.03, 0.09] }] };
     case 'fog': return { pose: { spin: Math.sin(t * 1.6) * 1.8, arms: 0.42 * during(t, 0.2, 4.8), gait: 0.25, stride: t * 4 }, bits: [{ mode: 3, ink: [0.8, 0.83, 0.88] }] };
-    case 'caught': return { pose: { lift: hop(t, 1.3, 0.55) + hop(t - 0.55, 0.45, 0.35), spin: 6.283 * ease(clamp(t / 0.55)), squash: 1 - 0.25 * during(t, 0.5, 0.75, 0.1), arms: 0.9 * during(t, 0, 3, 0.2) }, bits: [{ mode: 7, ink: [0.6, 0.55, 0.5] }] };
+    // A start, then the head and shoulders drop. They shake their head, and kick at the ground.
+    case 'caught': { const k = ease(clamp((t - 0.35) / 0.9)), foot = during(t, 2.9, 3.5, 0.28); return { pose: { lift: hop(t, 0.35, 0.3), tip: -0.1 * k, squash: 1 - 0.045 * k, droop: 1.15 * k + 0.1 * Math.sin(t * 1.7) * k, spin: 0.16 * Math.sin((t - 1.3) * 6.5) * during(t, 1.3, 2.7, 0.3), arms: 0.3 * during(t, 0, 0.5, 0.12), kick: foot * 0.95 - 0.5 * during(t, 2.5, 3.05, 0.22) }, bits: t > 3.05 ? [{ mode: 7, ink: [0.6, 0.55, 0.5], since: 3.05 }] : [] }; }
+    // Phone up, and held still.
+    case 'photo': return { pose: { hold: ease(clamp((t + 2.2) / 0.7)) * ease(clamp((1.5 - t) / 0.6)), tip: 0.03 }, bits: [], phone: true };
     case 'won': return { pose: { lift: Math.abs(Math.sin(t * 4.2)) * 1.1, spin: 6.283 * ease(clamp((t % 1.5) / 0.75)), arms: 0.92 }, bits: [{ mode: 6, ink: GOLD }] };
     case 'surprise': return { pose: { lift: hop(t, 0.8, 0.42), arms: 0.8 * during(t, 0, 0.9, 0.15) }, bits: [] };
     default: { const k = during(t, 0, 4.4, 0.5); return { pose: { spin: t < 4.4 ? 26 * (1 - Math.exp(-t * 0.9)) : 0, roll: 0.18 * k * Math.sin(t * 6), arms: 0.5 * k }, bits: [{ mode: 9, ink: [1, 0.78, 0.12] }] }; }

@@ -4,7 +4,6 @@ export default card<{ pair: number }>({
   title: 'Cut off',
   icon: '<circle cx="20" cy="20" r="15"/><path d="M26 14l-4 8-8 4 4-8z" fill="currentColor"/><path d="M6 34L34 6"/>',
   zombies: false,
-  scene: 'static',
   effect: 'Choose a pair of chasers. Their compass stops working for 10 minutes.',
   lastsMs: 10 * MINUTE,
   needsPairs: true,

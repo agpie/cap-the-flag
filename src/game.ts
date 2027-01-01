@@ -3,6 +3,7 @@
  * is no server: every phone replays the same messages and reaches the same
  * answer, so a phone that reopens after a lock is straight back in the game.
  */
+import type { Wearing } from './hats';
 import { distanceM, type LatLng } from './geo';
 import { CARDS, deckName, takeCredit, type Held, spent } from './kit/card-engine';
 import type { Fix, Message, Role } from './net/room';
@@ -81,7 +82,7 @@ export function purse(g: Pick<Game, 'money' | 'startingCoins'>): { coins: number
 }
 
 export const debtPenaltyMs = (g: Pick<Game, 'money' | 'startingCoins'>) => purse(g).overspent * RULES.debtPenaltyMsPerCoin;
-export interface Person { name: string; role: Role; phone: string }
+export interface Person { name: string; role: Role; phone: string; hat?: Wearing }
 
 export const everyone = (g: Setup & { z?: ZState }) => g.z?.all ?? [...g.runners, ...g.teams.flat()];
 /** When the runner can set off. */
@@ -132,7 +133,7 @@ export function replay(messages: readonly Message[]): { people: Map<string, Pers
   const ordered = [...messages].sort((a, b) => timeOf(a) - timeOf(b) || (a.id < b.id ? -1 : 1));
   for (const { id, from, at, body } of ordered) {
     if (body.type === 'join') {
-      people.set(from, { name: body.name, role: body.role, phone: body.phone });
+      people.set(from, { name: body.name, role: body.role, phone: body.phone, ...(body.hat ? { hat: body.hat } : {}) });
     } else if (body.type === 'leave') {
       people.delete(from);
       if (game?.z && game.zombies && !game.end) {

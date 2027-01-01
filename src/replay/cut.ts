@@ -1,12 +1,11 @@
 /**
- * Cuts a whole game down to a few minutes: the biggest moments, more or less in order,
- * with at least one clip of everyone. There's no chance in it, so the same file
- * always gives the same film.
+ * Cuts a whole game down to a few minutes: the biggest moments, more or less in order.
+ * In Zombies everyone gets at least one clip. In the classic game it follows the runner
+ * through the head start, and nobody is shown just for the sake of it.
  */
 import { distanceM, type LatLng } from '../geo';
 import type { Scene } from '../kit/card';
-import { archetypes } from './archetypes';
-import type { Moment, MomentKind, Replay } from './types';
+import type { Moment, MomentKind, Replay, Trip } from './types';
 import { whereAt } from './route';
 import { aboutCatch, diceOf } from './words';
 
@@ -18,7 +17,7 @@ export interface Shot {
   who: number[];
   /** Somewhere to keep in the picture as well. */
   place?: LatLng;
-  kind: MomentKind | 'close' | 'journey' | 'start' | 'ride' | 'far';
+  kind: MomentKind | 'close' | 'journey' | 'start' | 'ride' | 'far' | 'trek';
   title: string; words: string;
   /** Something true about this one that sets it apart. */
   fact: string;
@@ -27,7 +26,11 @@ export interface Shot {
   /** It goes back in time a little, to what someone else was doing. */
   meanwhile?: boolean;
   photo?: number;
+  /** Each stretch of the runner's head start, and how long it's on screen. */
+  beats?: Beat[];
 }
+/** Walking, or one ride. */
+export interface Beat { from: number; to: number; ms: number; name: string; colour: string; words: string; mode: 'walk' | Trip['mode']; stations?: NonNullable<Trip['parts'][number]['stations']> }
 interface Pick extends Omit<Shot, 'from' | 'to' | 'ms'> { moment: Moment; score: number; before: number; after: number; ms: number }
 
 const SEC = 1000, MIN = 60 * SEC;
@@ -35,15 +38,15 @@ const SEC = 1000, MIN = 60 * SEC;
 const WORTH: Record<Shot['kind'], [score: number, before: number, after: number, ms: number]> = {
   start: [100, 0, 90, 13_000],
   caught: [90, 65, 12, 9_500], escaped: [200, 90, 3, 14_500], survived: [200, 90, 3, 14_500],
-  flag: [80, 75, 14, 6_500], exits: [45, 15, 30, 6_000], trap: [70, 45, 25, 10_500], close: [62, 60, 30, 9_500],
+  flag: [80, 9, 14, 10_500], exits: [45, 15, 30, 6_000], trap: [70, 45, 25, 10_500], close: [62, 60, 30, 9_500],
   endgame: [95, 10, 240, 12_000], zone: [26, 10, 240, 6_500], lost: [64, 60, 20, 9_000], found: [50, 60, 12, 8_500],
   race: [68, 85, 10, 10_500], pass: [50, 55, 12, 8_000], potato: [46, 50, 12, 7_500], meet: [50, 80, 12, 8_500], showdown: [60, 15, 60, 8_500],
   together: [12, 15, 60, 5_500], racing: [30, 10, 60, 7_000], holding: [12, 20, 50, 5_500],
-  curse: [30, 12, 60, 8_000], handicap: [4, 10, 35, 4_500], power: [4, 10, 35, 4_500], challenge: [24, 50, 15, 6_000], stray: [30, 30, 15, 6_000], journey: [10, 100, 100, 6_500],
+  curse: [30, 12, 60, 8_000], handicap: [4, 10, 35, 4_500], power: [4, 10, 35, 4_500], challenge: [24, 50, 15, 6_000], stray: [30, 30, 15, 6_000], journey: [10, 100, 100, 6_500], trek: [100, 0, 0, 0],
   ride: [44, 20, 20, 7_500], far: [32, 90, 20, 7_000],
 };
-/** A card being played is only someone walking along, so it's told in the clips around it instead. */
-const DULL: ReadonlySet<Shot['kind']> = new Set(['power', 'handicap']);
+/** Playing a card or finishing a challenge is only someone walking along, so there's nothing to watch. Curses still count towards what kind of player someone was. */
+const DULL: ReadonlySet<Shot['kind']> = new Set(['power', 'handicap', 'curse', 'challenge']);
 /** The very last moment gets the longest clip. */
 const LAST_MS = 14_500;
 /** How far back in time a clip can go, to follow someone else. There's more going on early in a game. */
@@ -110,6 +113,24 @@ function pick(r: Replay, m: Moment, kind: Shot['kind'] = m.kind, extra = 0): Pic
   return { key: m.at, kind, who: m.who, place: m.place, title: m.title, words: m.words ?? '', fact: '', ...(m.scene ? { scene: m.scene } : {}), moment: m, score: score + extra, before: before * SEC, after: after * SEC, ms, ...(photo >= 0 && r.photos.some((p) => p.flag === photo) ? { photo } : {}) };
 }
 
+/** In the classic game, everywhere the runner went before the chasers could move, and exactly how they got there. */
+export function headStart(r: Replay): Shot | null {
+  const who = r.players.findIndex((p, i) => p.side === 'runner' && r.routes[i].length > 1), begin = -Math.min(r.headMs, 40 * MIN);
+  if (r.game !== 'classic' || who < 0 || begin > -MIN) return null;
+  const trips = r.trips.filter((t) => t.who === who && t.from < 0 && t.to > begin), to = Math.min(r.ms, Math.max(0, ...trips.map((t) => t.to))), route = r.routes[who];
+  // The first clip shows them leaving.
+  const from = Math.min(begin + 30 * SEC, trips[0]?.from ?? 0), beats: Beat[] = [];
+  const metres = (a: number, b: number) => { let m = 0, was = whereAt(route, a)!; for (let k = 1; k <= 20; k++) { const p = whereAt(route, a + ((b - a) * k) / 20)!; m += distanceM(was, p); was = p; } return m; };
+  const walk = (a: number, b: number) => { const m = b - a > 5 * SEC ? metres(a, b) : 0; if (m > 30) beats.push({ from: a, to: b, ms: Math.min(5_000, 1_300 + m * 4), name: 'On foot', colour: '#c2410c', words: `${m < 950 ? `${Math.round(m / 50) * 50 || 50} m` : `${(m / 1000).toFixed(1)} km`}`, mode: 'walk' }); else if (b > a) beats.push({ from: a, to: b, ms: 500, name: 'On foot', colour: '#c2410c', words: '', mode: 'walk' }); };
+  let at = from;
+  for (const t of trips) for (const p of t.parts) { if (p.to <= at) continue; walk(at, Math.max(at, p.from)); const a = Math.max(at, p.from); beats.push({ from: a, to: p.to, ms: Math.min(5_500, 2_700 + metres(a, p.to) * (t.mode === 'bus' ? 1.4 : 0.8)), name: p.name, colour: p.colour, words: p.words, mode: t.mode, ...(p.stations ? { stations: p.stations } : {}) }); at = p.to; }
+  walk(at, to);
+  if (beats.reduce((m, b) => m + metres(b.from, b.to), 0) < 250) return null;
+  const long = beats.reduce((n, b) => n + b.ms, 0), fit = Math.min(1, 30_000 / long);
+  for (const b of beats) b.ms = Math.round(b.ms * fit);
+  return { from, key: from, to, ms: beats.reduce((n, b) => n + b.ms, 0), who: [who], kind: 'trek', title: `${r.players[who].name}’s journey`, words: '', fact: '', beats };
+}
+
 /** Gives each clip its own words, so that two catches never read the same. */
 function tell(r: Replay, chosen: Pick[]) {
   const roll = diceOf(r, 7), name = (i: number) => r.players[i].name, last = chosen.at(-1);
@@ -163,10 +184,11 @@ function order(r: Replay, list: Pick[]): (Pick & { meanwhile?: boolean })[] {
 
 export function cut(r: Replay): Shot[] {
   const seen = (i: number) => r.routes[i].length > 1;
+  const headEnd = headStart(r)?.to ?? 0;
   const filmed = (p: Pick) => p.who.some(seen) || !p.who.length || !!p.place;
   const all: Pick[] = [
     ...r.moments.map((m) => pick(r, m, undefined, m.kind === 'caught' && m.at > r.ms - 2 * SEC ? 110 : 0)),
-    ...portraits(r),
+    ...portraits(r).filter((p) => p.kind !== 'ride' || p.key > headEnd + MIN),
     ...closeCalls(r).map((m) => pick(r, m, 'close', Math.round((CLOSE_M - m.metres) / 2.5))),
   ].filter(filmed);
   // Long enough to see everyone, and short enough to watch twice.
@@ -175,13 +197,11 @@ export function cut(r: Replay): Shot[] {
   let length = WORTH.start[3];
   /** A catch hides anything smaller right beside it about the same people. Two people can each have their own moment. */
   const clash = (p: Pick) => chosen.find((c) => Math.abs(c.key - p.key) < APART && (!c.who.length || !p.who.length || c.who.some((i) => p.who.includes(i)) || Math.abs(c.key - p.key) < 5 * SEC));
-  // Curses are only someone being annoyed from a distance, so there's one at most, for whoever played the most.
-  const hexer = archetypes(r, closeCalls(r)).findIndex((a) => a?.trait === 'hexer'), hexes = r.players[hexer]?.curses ?? 0;
   const take = (p: Pick) => { chosen.push(p); used.set(p.kind, (used.get(p.kind) ?? 0) + 1); length += p.ms + 1_600; };
-  const worth = (p: Pick) => p.score * (p.kind === 'caught' || p.kind === 'flag' ? 0.95 : p.kind === 'close' ? 0.7 : p.kind === 'curse' ? 0.1 : p.kind === 'trap' ? 0.85 : 0.74) ** (used.get(p.kind) ?? 0);
-  const left = all.filter((p) => !DULL.has(p.kind) && (p.kind !== 'curse' || p.moment.by === hexer));
-  // Leave room for anyone who hasn't been in it yet.
-  const missing = () => r.players.map((_, i) => i).filter((i) => seen(i) && !chosen.some((c) => c.who.includes(i)));
+  const worth = (p: Pick) => p.score * (p.kind === 'caught' || p.kind === 'flag' ? 0.95 : p.kind === 'close' ? 0.7 : p.kind === 'trap' ? 0.85 : 0.74) ** (used.get(p.kind) ?? 0);
+  const left = all.filter((p) => !DULL.has(p.kind));
+  // Leave room for anyone who hasn't been in it yet. In the classic game, someone who did nothing isn't missed.
+  const missing = () => (r.game === 'classic' ? [] : r.players.map((_, i) => i).filter((i) => seen(i) && !chosen.some((c) => c.who.includes(i))));
   while (left.length) {
     left.sort((a, b) => worth(b) - worth(a) || a.key - b.key);
     const next = left.shift()!;
@@ -189,7 +209,7 @@ export function cut(r: Replay): Shot[] {
     if (!clash(next)) take(next);
   }
   for (const i of missing()) {
-    const mine = left.concat(all).filter((p) => p.who.includes(i) && !DULL.has(p.kind) && p.kind !== 'curse' && !clash(p)).sort((a, b) => b.score - a.score)[0] ?? journey(r, i);
+    const mine = left.concat(all).filter((p) => p.who.includes(i) && !DULL.has(p.kind) && !clash(p)).sort((a, b) => b.score - a.score)[0] ?? journey(r, i);
     if (!mine) continue;
     const beside = clash(mine);
     // Nothing of their own, so they join whatever is happening at the time.
@@ -197,13 +217,17 @@ export function cut(r: Replay): Shot[] {
   }
   const told = order(r, chosen);
   tell(r, told);
-  for (const p of told) if (p.kind === 'curse' && hexes > 1) p.fact = `${r.players[hexer].name} played ${hexes} curses`;
 
-  const shots: Shot[] = [{ from: -Math.min(r.headMs, 15 * MIN), key: -Math.min(r.headMs, 15 * MIN), to: Math.min(90 * SEC, r.ms), ms: WORTH.start[3], who: [], place: r.start, kind: 'start', title: 'The chase is on', words: `From ${r.start.name}`, fact: '' }];
+  const shots: Shot[] = [{ from: -Math.min(r.headMs, 40 * MIN), key: -Math.min(r.headMs, 40 * MIN), to: Math.min(90 * SEC, r.ms), ms: WORTH.start[3], who: [], place: r.start, kind: 'start', title: 'The chase is on', words: `From ${r.start.name}`, fact: '' }];
+  const trek = headStart(r);
+  if (trek) {
+    Object.assign(shots[0], { title: 'The head start', words: `${r.players[trek.who[0]].name} sets off from ${r.start.name}`, to: trek.from, ms: 9_500 });
+    shots.push(trek);
+  }
   for (const { score: _, moment: __, before, after, ...p } of told) {
     // Don't show the same minute of the same person twice.
     const mine = shots.filter((s) => (!s.meanwhile || p.who.length) && (s.kind === 'start' || (s.who.length > 0 && s.who.some((i) => p.who.includes(i)) && s.key <= p.key))).sort((a, b) => b.to - a.to)[0] ?? shots[0];
-    if (Math.max(p.key - before, mine.to) > p.key - 15 * SEC) mine.to = Math.max(mine.key, Math.min(mine.to, p.key - Math.min(before, 25 * SEC)));
+    if (!mine.beats && Math.max(p.key - before, mine.to) > p.key - 15 * SEC) mine.to = Math.max(mine.key, Math.min(mine.to, p.key - Math.min(before, 25 * SEC)));
     const from = Math.min(Math.max(p.key - before, mine.to, 0), p.key);
     shots.push({ ...p, from, to: Math.max(p.key, Math.min(Math.max(p.key + after, from + 5 * SEC), r.ms)) });
   }

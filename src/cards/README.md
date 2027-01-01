@@ -39,7 +39,7 @@ export default card({
 | `needsSweeps` | For Zombies power-ups about sweeps, which stop in the endgame. They leave the deck then |
 | `needsPairs` | Set this if it only makes sense with two pairs of chasers. It stays out of other games |
 | `effectCompass` | What it does in games with two pairs, who have a compass instead of a dot. Leave it out if `effect` still makes sense |
-| `scene` | Curses and traps: what the replay shows happening to the chaser, such as `'coins'`, `'blast'` or `'ice'`. The whole list is `Scene` in `src/kit/card.ts` |
+| `scene` | Traps only: what the replay shows happening to the chaser, such as `'coins'`, `'blast'` or `'ice'`. The whole list is `Scene` in `src/kit/card.ts` |
 | `needsFlags` | For power-ups that do nothing once the runner has every flag. It leaves the deck then |
 | `trap` | Traps only, and always needed. For example, `{ at: 'anywhere', radiusM: 50 }`. Use `at: 'station'` for one that can only be placed at stations. The radius can be 30 to 300 m. Add `manual: true` if the runner sets it off by hand |
 | `onePerGame` | Any word, such as `'buses'`. Of all the cards with the same word, only one comes up in a game, and it can't be copied |

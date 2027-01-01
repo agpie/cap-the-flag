@@ -151,10 +151,15 @@ Every number the game uses. Coins and times for single cards and challenges are 
 | Setting | Value |
 | --- | --- |
 | Length | About 2 to 4½ minutes, longer with more players |
-| First clip / last clip | 13 seconds / 14.5 seconds |
+| First clip / last clip | 13 seconds, or 9.5 in the classic game / 14.5 seconds |
+| The runner’s head start, in the classic game | Up to 30 seconds. 2.7 to 5.5 for each ride, and 1.3 to 5 for each walk |
+| A flag | 10.5 seconds, with the photo after 2 |
 | A trap, race or close call | 10.5 / 10.5 / 9.5 seconds |
 | Going back to show someone else | Up to 6 minutes in the first third of the game, then 3½ |
-| Curse clips | 1 at most |
+| Camera angles tried for each clip, to see past buildings | 24 ways round, 3 distances and 3 heights |
+| Music: opening, journeys, chases, endgame, last screen | 60, 84, 118, 60 and 60 beats a minute |
+| A change of music | At least 15 seconds after the last one, blended over about 6 |
+| The endgame’s music | The last 80 seconds at most |
 | Flat map | When zoomed out past the width of a few streets |
 | Places named in captions | Within 380 m |
 | Wait for everyone’s route | 20 seconds |
