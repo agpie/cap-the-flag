@@ -396,6 +396,12 @@ Curses only hit the nearest group of chasers, and a group can only have one curs
 | Static | Curse | The nearest group of chasers has no compass for 8 minutes |
 | Lone wolf | Curse | The nearest group’s compasses only reach 250 m for 12 minutes, even together |
 
+## The replay
+
+When a game ends, everyone can press **Watch the replay** for a two-minute 3D film of it. It picks out the biggest moments, such as catches, close calls and traps, with at least one clip of everyone. Everybody gets the same film.
+
+To make it, each phone notes its own route during the game. Nobody can see these until the game is over, and then the phones swap them. Going back to the lobby deletes the replay for good. It can’t be saved or shared from the app.
+
 ## Safety and fair play
 
 - **Walk, never run.** This applies to everyone, everywhere, for the whole game.

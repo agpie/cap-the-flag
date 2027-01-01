@@ -529,6 +529,11 @@ Two come with a hint:
 | The last one to be caught. | Zombies: under them |
 | *Alex* lasted the whole game. | Zombies: if it stops after 4 hours |
 | How long you lasted as a runner | Zombies: under your own time |
+| Watch the replay | The button for the film |
+| Waiting for *Sam* to send their route | Under it, for up to 20 seconds. Says “*3* players” if there are more than two |
+| It’s deleted for good when you go back to the lobby | Under it, once it’s ready |
+| *Sam* didn’t send a route, so theirs may have gaps. | Before that, if someone’s phone was off |
+| Nobody’s route was recorded, so there’s no replay | Instead, if there’s nothing to show |
 | Back to the lobby | The button |
 
 The list underneath can say:
@@ -540,6 +545,43 @@ The list underneath can say:
 - In debt by *200* coins
 - Left the map, lost every coin
 - Caught by touch / Caught by the capture meter / Escaped / Time ran out / Game cancelled / Everyone was caught
+
+### The replay
+
+Each clip has a small heading, a big one and a line of detail. Catches, close calls and other surprises only get their words as they happen.
+
+| Words | When it shows |
+| --- | --- |
+| Getting the replay ready | While the map loads |
+| *17 October 2026*. Zombies. *8* players | The title, in Zombies |
+| *17 October 2026*. The chase. *Rae* against *Kit and Lou* | The title, in the classic game |
+| Go! The chase is on. From *Charing Cross* | The first clip |
+| Caught. *Ben* is caught. By *Theo*. *5* left | A catch. The nearest chaser gets it, if one was within 80 m |
+| Caught. *Alex* is the last one caught, and wins. By *Zara* | The end of Zombies |
+| Caught. *Rae* is caught. The capture meter filled up | The end of the classic game, if the meter did it |
+| So close. Close call. *Zara* gets within *35 m* of *Alex* | A chaser got within 70 m, and there was no catch for 3 minutes |
+| Trap. *Pickpocket*. *Zara* set off *Mia*’s trap | A trap goes off |
+| Curse. *Static*. *Priya* cursed *Zara* | A curse is played. Says “the chasers” in the classic game |
+| Power-up. *Spyglass*. Played by *Alex* | A power-up is played |
+| Cursed challenge. *Dead phone*. *Alex* took the coins | A cursed challenge is accepted |
+| Challenge. *Perfect loop*. *Alex* won *500* coins | A challenge is won |
+| Flag. Flag *1* of 3. *Tower Bridge* | A flag is collected, with its photo |
+| Exits. Exits open. Now everyone knows where to go | The third flag |
+| Escaped. *Rae* escaped! Through an exit, just like that | Reaching an exit |
+| Survived. Time’s up. *Rae* lasted the whole game | Two hours passed. In Zombies the big words are “They got away” |
+| Off the map. *Rae* lost every coin | Leaving the map in the classic game |
+| Zone. Zone *2*. The zone starts closing in | A circle starts moving |
+| The end is near. Endgame. The last zone starts closing in | The last circle does |
+| Together. Rendezvous. *Alex and Sam*, at *Russell Square* | It’s set. Then “They met up”, if they do |
+| Race. *Sam* wins the race | A race ends |
+| Hot potato. *Priya* has it / *Priya* gives it to *Sam* / Left with the hot potato | It starts, is passed on, and ends |
+| Showdown. Find *a post box* / *Sam* found one. Safe for now / *Alex* lost the showdown. Now the chasers can see them | Showdowns |
+| Meanwhile. *Jo*. On the run / On the hunt | For anyone who isn’t in a bigger moment |
+| *Alex* wins / *Rae* was caught, and so on | The last screen, with each player’s time, catches and distance |
+| *2* catches · *8.9 km* | Beside each name on the last screen |
+| Watch again / Close | Its buttons |
+| Back to the film | After moving the map by hand |
+| Replay, Play, Pause, Sound, Close the replay, Place in the replay, Photo of the flag | Read out for the pictures and buttons |
 
 ## The menu
 

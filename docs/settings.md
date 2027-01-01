@@ -146,6 +146,17 @@ Every number the game uses. Coins and times for single cards and challenges are 
 | A waypoint fades over | 5 minutes |
 | Holding pocket mode to open it | 1.5 seconds |
 
+## Replays
+
+| Setting | Value |
+| --- | --- |
+| Length | About 1 to 2 minutes, longer with more players |
+| Wait for everyone’s route | 20 seconds |
+| A chaser gets a catch if they were within | 80 m |
+| A close call is within | 70 m, with no catch for 3 minutes |
+| Moments closer together than this share one clip | 45 seconds |
+| Encrypted routes stay on the message servers for | Up to 1 hour |
+
 ## Practice mode
 
 | Setting | Value |
