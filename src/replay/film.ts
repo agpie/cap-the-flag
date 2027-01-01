@@ -185,7 +185,7 @@ export class Film {
   }
   private showEnd() {
     this.toTheEnd = true;
-    this.end.hidden = false; this.shown = ''; this.card.hidden = true; this.photo.hidden = true; this.free = false; this.back.hidden = true;
+    this.end.hidden = false; this.shown = ''; this.intro.hidden = this.card.hidden = true; this.photo.hidden = true; this.free = false; this.back.hidden = true;
     this.stood = performance.now();
     this.slides.scrollLeft = 0; this.turned = 0;
     this.noises.under('');
