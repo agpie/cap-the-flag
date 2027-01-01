@@ -7,7 +7,7 @@ import type { Message } from '../net/room';
 import type { Place } from '../places';
 import { RULES } from '../settings';
 import { stagesOf } from '../zombies';
-import { VERSION, type Moment, type Player, type Replay } from './file';
+import type { Moment, Player, Replay } from './types';
 import { lengthM, markGaps, whereAt, type Step } from './route';
 
 /** The nearest chaser gets the catch, if one was anywhere near. */
@@ -132,7 +132,7 @@ export function makeReplay({ game: g, messages, routes, flags, photos, thing, no
     : `${and(runners)} ${end.how === 'escaped' ? 'escaped' : end.how === 'survived' ? 'survived' : runners.length > 1 ? 'were caught' : 'was caught'}`;
   const chased = and(players.filter((p) => p.side === 'chaser').map((p) => p.name));
   return {
-    v: VERSION, when: began, game: g.z ? 'zombies' : 'classic', map: g.mode === 'wide' ? 'zones12' : g.mode === 'quick' ? 'test' : 'zone1', ms: length,
+    when: began, game: g.z ? 'zombies' : 'classic', ms: length,
     result, detail: g.z ? `${players.length} players` : `${and(runners)} against ${chased}`, players,
     headMs: g.headStartMs, start: { lat: g.start.lat, lng: g.start.lng, name: g.start.name }, routes: paths,
     moments: moments.sort((a, b) => a.at - b.at || (a.title < b.title ? -1 : 1)),

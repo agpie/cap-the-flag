@@ -7,7 +7,7 @@ import { drawing, ICONS, icon, type Icon } from '../icons';
 import { in3d } from '../map-style';
 import { isNight } from '../sun';
 import { cut, sideAt, type Shot } from './cut';
-import type { Replay } from './file';
+import type { Replay } from './types';
 import { whereAt } from './route';
 import { Timeline, zoneOf, type Piece } from './timeline';
 import { dayOf, longClock as clock } from './words';
@@ -197,7 +197,7 @@ export class Film {
     if (this.playing) {
       // A phone that was busy or asleep carries on from where it was.
       this.at += Math.min(100, now - this.last);
-      if (this.at >= this.line.ms) { this.at = this.line.ms; this.pause(); this.end.hidden = false; }
+      if (this.at >= this.line.ms) { this.at = this.line.ms; this.pause(); this.end.hidden = false; this.shown = ''; this.card.hidden = true; }
       if (now > this.busyUntil) this.el.classList.add('idle');
     }
     this.last = now;
@@ -224,6 +224,7 @@ export class Film {
     this.time.textContent = clock(this.line.gameAt(film));
     this.slide.value = String(film);
     this.slide.style.setProperty('--done', `${(film / this.line.ms) * 100}%`);
+    if (!this.end.hidden) return;
     if (this.shown === name) return;
     this.shown = name;
     this.card.hidden = !on;
@@ -334,9 +335,11 @@ export class Film {
     }
 
     // Whoever it's about goes on top.
-    const names: { x: number; y: number; words: string; colour: string }[] = [];
+    const names: { x: number; y: number; words: string; colour: string }[] = [], spots: { x: number; y: number }[] = [];
     for (const { p, side, now, star } of [...people].sort((a, b) => Number(a.star) - Number(b.star))) {
       const s = now && see(now);
+      // Side by side rather than on top of each other, such as when someone is caught.
+      if (s && star) { while (spots.some((o) => Math.hypot(o.x - s.x, o.y - s.y) < 26)) s.x += 27; spots.push({ x: s.x, y: s.y }); }
       if (!s || s.x < -30 || s.y < -30 || s.x > w + 30 || s.y > h + 30) continue;
       const size = star ? 11 : 7.5, colour = side === 'runner' ? '#c2410c' : '#1b3fa0';
       c.globalAlpha = star ? 1 : 0.8;

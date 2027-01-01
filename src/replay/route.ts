@@ -1,5 +1,5 @@
 /** Where one person went, kept small enough to send to everyone in a single message. */
-import { strFromU8, strToU8, unzlibSync, zlibSync } from 'fflate';
+import { unzlibSync, zlibSync } from 'fflate';
 import { distanceM, type LatLng } from '../geo';
 
 /** `at` is when, in milliseconds. `gap` means nobody knows how they got here from the point before, such as underground. */
@@ -24,7 +24,7 @@ export class RouteRecorder {
     return true;
   }
   private at(i: number): Step { return { at: this.points[i], lat: this.points[i + 1] / TO_E5, lng: this.points[i + 2] / TO_E5 }; }
-  get saved(): { game: string; points: number[] } { return { game: this.game, points: this.points }; }
+  toJSON(): { game: string; points: number[] } { return { game: this.game, points: this.points }; }
   get steps(): Step[] { return markGaps(Array.from({ length: Math.floor(this.points.length / 3) }, (_, i) => this.at(i * 3))); }
 }
 
@@ -117,6 +117,3 @@ export function unpackRoute(packed: string): Step[] {
   }
   return steps;
 }
-export const squeeze = (text: string) => words(zlibSync(strToU8(text), { level: 9 }));
-/** `most` stops a tiny file from unpacking into something enormous. */
-export const unsqueeze = (packed: string, most: number) => strFromU8(unzlibSync(bytes(packed), { out: new Uint8Array(most) }));

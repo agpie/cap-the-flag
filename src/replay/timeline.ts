@@ -1,7 +1,7 @@
 /** Where the film is and where the camera looks, at every moment of it. Nothing here draws anything. */
 import { distanceM, type LatLng } from '../geo';
 import { sideAt, type Shot } from './cut';
-import type { Circle, Replay } from './file';
+import type { Circle, Replay } from './types';
 import { whereAt } from './route';
 
 export interface Camera { lat: number; lng: number; zoom: number; pitch: number; bearing: number }

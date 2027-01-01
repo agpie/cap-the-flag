@@ -1,4 +1,4 @@
-/** An invented game, for the example in Match history. Nobody in it is real. */
+/** An invented game, for testing replays. Nobody in it is real. example-walks.json has walking routes between these places, from OpenStreetMap. */
 export const PLACES = {
   charing: [51.5081, -0.1248], covent: [51.5117, -0.1240], holborn: [51.5174, -0.1201], russell: [51.5218, -0.1259], bloomsbury: [51.5190, -0.1285], goodge: [51.5205, -0.1343],
   soho: [51.5136, -0.1340], oxford: [51.5152, -0.1418], piccadilly: [51.5100, -0.1347], green: [51.5067, -0.1428], victoria: [51.4965, -0.1447], westminster: [51.5010, -0.1262], waterloo: [51.5033, -0.1147],

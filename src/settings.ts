@@ -250,11 +250,11 @@ export const NETWORK = {
   staleAfterMs: 30_000,
   /** Ask relays to delete stored messages after this long. */
   keepForMs: 24 * 60 * MIN,
+  /** Routes are only needed while people are still on the last screen. */
+  keepRoutesMs: 60 * MIN,
 } as const;
 
 export const APP = {
-  /** Where the site's files live, for keeping replays. */
-  repo: 'agpie/cap-the-flag',
   pocketHoldMs: 1_500,
   mapCentre: [51.5117, -0.1233] as [number, number],
   mapZoom: 14,

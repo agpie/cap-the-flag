@@ -796,26 +796,10 @@ input.film-slide { position: absolute; inset: 0; width: 100%; height: 48px; min-
 .film-wait i { width: 0; max-width: 60vw; height: 8px; border-radius: 4px; background: var(--gold); transition: width .25s; }
 .film-end { position: absolute; inset: 0; overflow: auto; display: grid; background: #10162be0; padding: max(76px, env(safe-area-inset-top)) 18px max(76px, env(safe-area-inset-bottom)); }
 .film-end > div { width: 100%; max-width: 440px; margin: auto; display: grid; gap: 10px; } .film-end small { font-size: 17px; font-weight: 800; } .film-end h2 { margin: 0 0 4px; font-size: clamp(38px, 12vw, 54px); font-weight: 900; line-height: 1; }
-.film-end ol, .past ol { list-style: none; margin: 0 0 6px; padding: 0; display: grid; gap: 4px; }
+.film-end ol { list-style: none; margin: 0 0 6px; padding: 0; display: grid; gap: 4px; }
 .film-end li { display: flex; align-items: center; gap: 10px; background: #ffffff1c; border-radius: 6px; padding: 9px 12px 7px; } .film-end li.runner .icon { color: #ff8a4d; } .film-end li.chaser .icon { color: #8fb0ff; }
 .film-end li strong { font-weight: 900; font-size: 17px; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; } .film-end li span { font-size: 15px; font-weight: 700; white-space: nowrap; }
 .film-end .wide:not(.main) { background: #fff; color: var(--ink); }
 
 /* At the end of a game. */
-.keep { display: grid; gap: 8px; padding-bottom: 14px; } .keep p { margin: 0; font-weight: 700; } .keep .duo { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; } .keep button { display: flex; align-items: center; justify-content: center; gap: 9px; padding-top: 0; } .keep button span { padding-top: 4px; }
-.keep ol { margin: 0; padding-left: 22px; font-weight: 700; display: grid; gap: 4px; } .keep .watch { min-height: 62px; font-size: 21px; }
-
-/* Match history. */
-.join-past { margin-top: 10px; display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; }
-.past h3 { font-size: 21px; font-weight: 900; margin: 24px 0 10px; } .past h3:first-child { margin-top: 4px; } .past .open { display: flex; align-items: center; justify-content: center; gap: 9px; margin-top: 8px; }
-.past .games { gap: 8px; }
-.past .games button { width: 100%; min-height: 76px; text-align: left; display: flex; align-items: center; gap: 14px; padding: 8px 14px 8px 0; border: 0; border-radius: 8px; overflow: hidden; background: var(--soft); font-weight: 700; }
-.past .games b { align-self: stretch; margin: -8px 0; width: 62px; flex: none; display: grid; place-items: center; color: #fff; background: var(--runner); } .past .games .zombies b { background: var(--curse); }
-.past .games strong { display: block; font-size: 20px; font-weight: 900; line-height: 1.1; } .past .games small { font-size: 15px; font-weight: 700; color: var(--muted); } .past .games div { flex: 1; min-width: 0; padding-top: 4px; }
-.past .best { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0; } .past .best div { background: #000; color: #fff; border-radius: 8px; padding: 12px 14px 10px; } .past .best dt { font-size: 15px; font-weight: 700; } .past .best dd { margin: 2px 0 0; color: #ffb521; font: 900 24px/1.1 Doto, monospace; } .past .best span { display: block; font-size: 16px; font-weight: 800; margin-top: 4px; }
-.past table { width: 100%; border-collapse: collapse; font-weight: 700; } .past th { text-align: right; font-size: 14px; font-weight: 800; color: var(--muted); padding: 0 0 4px 8px; } .past td { text-align: right; padding: 9px 0 7px 8px; border-top: 2px solid var(--soft); font-variant-numeric: tabular-nums; } .past th:first-child, .past td:first-child { text-align: left; padding-left: 0; font-weight: 900; }
-.past .result { font-size: 38px; font-weight: 900; line-height: 1; margin: 4px 0 6px; } .past .empty { font-weight: 700; }
-.night .past .games button { background: #fff; }
-
-.toast { position: fixed; z-index: 1600; left: 16px; right: 16px; bottom: max(20px, env(safe-area-inset-bottom)); max-width: 420px; margin: 0 auto; padding: 14px 18px 12px; border-radius: 8px; background: var(--ink); color: #fff; font-weight: 800; text-align: center; box-shadow: 0 6px 24px #0005; }
-.page .bar #past-back { margin-left: -12px; }
+.keep { display: grid; gap: 8px; padding-bottom: 14px; } .keep p { margin: 0; font-weight: 700; } .keep .watch { display: flex; align-items: center; justify-content: center; gap: 9px; padding-top: 0; min-height: 62px; font-size: 21px; } .keep .watch span { padding-top: 4px; }

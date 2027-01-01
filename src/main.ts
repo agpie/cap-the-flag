@@ -37,9 +37,7 @@ import { bearingDeg, distanceM, pastLine, travel, type LatLng } from './geo';
 import { pictureOf, recap } from './recap';
 import { reinIn } from './rein';
 import { Film } from './replay/film';
-import { History } from './replay/history';
 import { Keeper } from './replay/keeper';
-import type { Replay } from './replay/file';
 import { isNight } from './sun';
 import { CODE_LENGTH, isPartyCode, newPartyCode, showCode, tidyCode } from './net/crypto';
 import { parsePlaces, Room, type Fix, type Message, type Role } from './net/room';
@@ -235,7 +233,7 @@ function doneLoading() { $('loading').hidden = true; }
 async function leave() {
   stopLocation();
   awake.stop();
-  keeper.leave();
+  keeper.forget();
   bots?.removeAll();
   await room?.send({ type: 'leave' });
   // Give the relays a moment to hear it before the page goes.
@@ -249,10 +247,11 @@ async function leave() {
 
 /** Notes where everyone went, and looks after the replay once the game is over. */
 const keeper = new Keeper($('keep'), {
-  store, practice, room: () => room, game: () => whole, nameOf: (id) => plainName(id),
+  store, room: () => room, game: () => whole, nameOf: (id) => plainName(id),
   bots: () => bots?.everyone ?? [], flags: () => (amRunner() ? flagsNow() : null),
   photos: () => [...(whole?.flags ?? [])].flatMap((flag) => (room?.messages ?? []).flatMap((m) => (m.body.type === 'photo' && m.body.game === whole!.id && m.body.flag === flag ? [{ flag, jpeg: m.body.jpeg }] : [])).slice(-1)),
-  thing: (id) => THINGS[id]?.name ?? 'something nearby', watch: (r) => watch(r), say: (words) => toast(words),
+  thing: (id) => THINGS[id]?.name ?? 'something nearby',
+  watch: (r) => void new Film(r, { sounds, closed: () => {} }).open(),
 });
 
 function onMyFix(fix: Fix) {
@@ -3419,11 +3418,9 @@ function drawButtons() {
   const before = (el: Element, name: Icon, size: number) => el.prepend(icon(name, size));
   before($('switch'), 'swap', 28); before($('collect'), 'camera', 28);
   (['clock', 'pin', 'map', 'capture'] as const).forEach((name, i) => document.querySelectorAll('.options label > b')[i].append(icon(name, 30)));
-  for (const [id, name] of [['spending', 'swap'], ['past', 'flag'], ['how', 'help'], ['health', 'gps'], ['alert', 'earlywarning'], ['cancel', 'warn'], ['leave', 'leave']] as const) before($(id), name, 32);
+  for (const [id, name] of [['spending', 'swap'], ['how', 'help'], ['health', 'gps'], ['alert', 'earlywarning'], ['cancel', 'warn'], ['leave', 'leave']] as const) before($(id), name, 32);
   for (const b of document.querySelectorAll('[data-close]')) b.append(icon('cross', 24));
   for (const [role, name] of [['runner', 'runner'], ['chaser', 'chaser']] as const) before(document.querySelector(`.pick.${role} span`)!, name, 30);
-  $('join-past').prepend(icon('flag', 26));
-  $('past-back').append(icon('back', 26));
   document.querySelector('.alarm b')!.append(icon('gps', 50));
   document.querySelector('.undo-note b')!.append(icon('undo', 26));
   document.querySelector('#camera .top b')!.append(icon('flag', 34));
@@ -3444,27 +3441,11 @@ for (const id of ['zbar', 'z-left']) $(id).addEventListener('click', () => { con
 $('flags-close').addEventListener('click', () => { flagsOpen = false; render(); });
 
 /** Pages that cover the whole screen, opened from the menu. */
-const PAGES = ['chat-page', 'coins-page', 'how-page', 'rules-page', 'phone-page', 'past-page'];
+const PAGES = ['chat-page', 'coins-page', 'how-page', 'rules-page', 'phone-page'];
 function closePages() { for (const id of PAGES) $(id).hidden = true; }
 function openPage(id: string) { closePages(); openMenu(false); $(id).hidden = false; $(id).scrollTo({ top: 0 }); render(); }
 for (const b of document.querySelectorAll('[data-close]')) b.addEventListener('click', closePages);
 
-// ---------- Replays ----------
-
-let toastTimer: ReturnType<typeof setTimeout>;
-/** A line at the bottom of any screen. Banners only show over the map. */
-function toast(words: string) {
-  setText($('toast'), words);
-  show('toast', true);
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => show('toast', false), 4_000);
-}
-function watch(r: Replay) { void new Film(r, { sounds, closed: () => {} }).open(); }
-const past = new History($('past-body'), $('past-title'), { watch, say: toast });
-function openPast() { past.open(); openPage('past-page'); }
-$('past').addEventListener('click', openPast);
-$('join-past').addEventListener('click', openPast);
-$('past-back').addEventListener('click', () => { if (!past.back()) closePages(); $('past-page').scrollTo({ top: 0 }); });
 $('spending').addEventListener('click', () => openPage('coins-page'));
 $('purse').addEventListener('click', () => openPage('coins-page'));
 $('health').addEventListener('click', () => openPage('phone-page'));
@@ -3549,7 +3530,7 @@ $('start').addEventListener('click', () => {
   }
   void room.send({ type: 'start', setup });
 });
-$('again').addEventListener('click', () => { if (game) store.set('seen', game.id); render(); });
+$('again').addEventListener('click', () => { if (game) store.set('seen', game.id); keeper.forget(); render(); });
 $('alert').addEventListener('click', () => {
   void room?.send({ type: 'alert', text: 'Test alert!' });
   banner('Test alert sent', 6_000, 'news', 'earlywarning');
@@ -3678,8 +3659,6 @@ drawSky(Date.now());
 showChecks();
 const resume = prefill();
 if (!practice) tidyUp('ctf:', store.get<Session>('session')?.code ?? null);
-const match = params.get('match');
-if (match) { openPage('past-page'); void past.openGame(match).then((found) => { if (!found) past.open(); }); }
 restoreDraft();
 if (resume) void enter(resume, false);
 else doneLoading();

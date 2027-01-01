@@ -4,7 +4,7 @@
  * always gives the same film.
  */
 import { distanceM, type LatLng } from '../geo';
-import type { Moment, MomentKind, Replay } from './file';
+import type { Moment, MomentKind, Replay } from './types';
 import { whereAt } from './route';
 
 export interface Shot {

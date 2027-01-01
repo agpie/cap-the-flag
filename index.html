@@ -32,7 +32,6 @@
         <p id="join-error" class="error" role="alert"></p>
         <button id="go" class="main big" type="submit">Start a party</button>
       </form>
-      <button id="join-past" class="join-past" type="button"><span>Match history</span></button>
       <ul id="checks" class="checks"></ul>
       <p id="check-note" class="small"></p>
       <p class="small">Only people with your party code can see you. Leaving the party stops sharing.</p>
@@ -173,7 +172,6 @@
         <nav id="menu-list" class="menu-list">
           <div id="menu-top" class="menu-top" hidden><h2>Menu</h2><button id="menu-close" type="button" aria-label="Close menu"></button></div>
           <button id="spending" type="button" hidden><span><strong>Coins and trips</strong><small id="spending-title"></small></span></button>
-          <button id="past" type="button"><span><strong>Match history</strong></span></button>
           <button id="how" type="button"><span><strong>How to play</strong></span></button>
           <button id="health" type="button"><span><strong>Phone check</strong><small></small></span></button>
           <button id="alert" type="button"><span><strong>Send a test alert</strong></span></button>
@@ -213,11 +211,6 @@
       <header class="bar"><h2>Full rules</h2><button type="button" data-close aria-label="Close"></button></header>
       <div id="rules-body" class="body rulebook"></div>
     </section>
-    <section id="past-page" class="page" hidden>
-      <header class="bar"><button id="past-back" type="button" aria-label="Back"></button><h2 id="past-title">Match history</h2><button type="button" data-close aria-label="Close"></button></header>
-      <div id="past-body" class="body"></div>
-    </section>
-    <p id="toast" class="toast" role="status" hidden></p>
     <section id="phone-page" class="page" hidden>
       <header class="bar"><h2>Phone check</h2><button type="button" data-close aria-label="Close"></button></header>
       <div class="body"><ul id="mates" class="spots"></ul><pre id="report"></pre><button id="copy" class="wide" type="button">Copy report</button></div>

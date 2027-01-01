@@ -1,11 +1,8 @@
-import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { replay as play, type Setup } from '../src/game';
 import { distanceM, travel } from '../src/geo';
 import { parseBody, type Body, type Message } from '../src/net/room';
 import { closeCalls, cut } from '../src/replay/cut';
-import { fileName, readReplay, summaryOf, writeReplay, type Replay } from '../src/replay/file';
-import { records } from '../src/replay/history-records';
 import { makeReplay } from '../src/replay/make';
 import { lengthM, packRoute, RouteRecorder, thin, unpackRoute, whereAt, type Step } from '../src/replay/route';
 import { Timeline, zoneOf } from '../src/replay/timeline';
@@ -13,7 +10,6 @@ import { tidyUp } from '../src/storage';
 import { exampleGame } from './example-game';
 
 const MIN = 60_000, start = { lat: 51.5081, lng: -0.1248, name: 'Charing Cross' };
-const HOME = 'https://agpie.github.io/cap-the-flag/';
 /** Three hours of wandering, with a reading every three seconds. */
 const wander = (hours: number): Step[] => {
   const out: Step[] = [{ lat: 51.51, lng: -0.12, at: 0 }];
@@ -38,7 +34,7 @@ describe('routes', () => {
     expect(r.steps.map((s) => !!s.gap)).toEqual([false, false, true]);
     expect(unpackRoute(packRoute(r.steps)).map((s) => !!s.gap)).toEqual([false, false, true]);
     expect(whereAt(r.steps, 200_000)!.gap).toBe(true);
-    expect(new RouteRecorder('g', JSON.parse(JSON.stringify(r.saved.points))).steps).toEqual(r.steps);
+    expect(new RouteRecorder('g', (JSON.parse(JSON.stringify(r)) as { points: number[] }).points).steps).toEqual(r.steps);
   });
   it('keep a straight walk as two points', () => {
     const line = Array.from({ length: 50 }, (_, i) => ({ ...travel(start, 90, i * 5), at: i * 4_000 }));
@@ -67,31 +63,12 @@ describe('a replay', () => {
     for (const m of r.moments) { expect(m.at).toBeLessThanOrEqual(r.ms); expect(`${m.title} ${m.words ?? ''}`).not.toMatch(/undefined|null|Someone/); }
     expect(zoneOf(r, 0)).toBeNull();
   });
-  it('is a small text file that opens again exactly as it was', () => {
-    const text = writeReplay(r, HOME);
-    expect(text.length).toBeLessThan(40_000);
-    expect(text.split('\n')[0]).toContain(HOME);
-    const back = readReplay(text)!;
-    expect(back.moments).toEqual(r.moments);
-    expect(back.players).toEqual(r.players);
-    expect(back.zones).toEqual(r.zones);
-    back.routes.forEach((route, i) => { for (let t = 0; t < r.ms; t += 5 * MIN) expect(distanceM(whereAt(route, t)!, whereAt(r.routes[i], t)!)).toBeLessThan(14); });
-    expect(readReplay(text.replace(/\n/g, '\r\n'))?.result, 'after being through a Windows computer').toBe('Alex wins');
-    expect(summaryOf(text)).toMatchObject({ result: 'Alex wins', game: 'zombies' });
-    expect(fileName(r)).toBe('2026-10-17-1430-zombies.txt');
-  });
-  it('gives nothing for a file that is broken, or from the future', () => {
-    const text = writeReplay(r, HOME), lines = text.split('\n');
-    expect(readReplay('hello')).toBeNull();
-    expect(readReplay(text.slice(0, text.length / 2))).toBeNull();
-    expect(readReplay([lines[0], lines[1].replace('"v":1', '"v":99'), ...lines.slice(2)].join('\n'))).toBeNull();
-    expect(readReplay([lines[0], lines[1].replace('"Alex"', '7'), ...lines.slice(2)].join('\n'))).toBeNull();
-    expect(readReplay(writeReplay({ ...r, moments: [{ at: 1, kind: 'caught', who: [99], title: 'x' }] } as Replay, HOME))).toBeNull();
-  });
   it('is cut down to a couple of minutes, in order, with a clip of everyone', () => {
     const shots = cut(r), line = new Timeline(r, shots, { w: 390, h: 800 });
     expect(cut(r), 'the same every time').toEqual(shots);
-    expect(cut(readReplay(writeReplay(r, HOME))!).map((s) => s.title), 'and from the file').toEqual(shots.map((s) => s.title));
+    const sent = new Map([...ex.routes].reverse().map(([id, s]) => [id, unpackRoute(packRoute(s))]));
+    const other = makeReplay({ game: ex.game, messages: ex.messages, routes: sent, flags: [], photos: [], now: ex.end + 90_000 });
+    expect(cut(other).map((s) => s.title), 'and on every phone, whatever order things arrive in').toEqual(shots.map((s) => s.title));
     expect(line.ms).toBeGreaterThan(50_000);
     expect(line.ms).toBeLessThan(160_000);
     r.players.forEach((p, i) => expect(shots.some((s) => s.who.includes(i)), `${p.name} is in it`).toBe(true));
@@ -119,19 +96,9 @@ describe('a replay', () => {
     const made = makeReplay({ game: play(log).game!, messages: log, routes: new Map([[A, path(10)], [X, path(12)]]), flags: [0, 1, 2].map((i) => ({ ...travel(start, 10, 900 + i * 500), name: `Flag ${i}` })), photos: [{ flag: 1, jpeg: 'abcd' }], now: T + 51 * MIN });
     expect(made.result).toBe('Rae was caught');
     expect(made.players.map((p) => p.ms)).toEqual([40 * MIN, undefined, undefined]);
-    const again = readReplay(writeReplay(made, HOME))!, shots = cut(again);
+    const shots = cut(made);
     expect(shots.find((s) => s.kind === 'flag')).toMatchObject({ photo: 1, title: 'Flag 1 of 3' });
-    expect(new Timeline(again, shots, { w: 390, h: 800 }).ms).toBeGreaterThan(8_000);
-  });
-  it('keeps records by name', () => {
-    const best = records([r, { ...r, players: r.players.map((p) => ({ ...p, name: p.name.toUpperCase() })) }]);
-    expect(best.find((b) => b.what === 'Most wins')).toMatchObject({ value: '2', who: 'Alex' });
-    expect(best.find((b) => b.what === 'Best score')).toBeUndefined();
-  });
-  it('has an example that opens, and so does every game that has been kept', () => {
-    if (process.env.EXAMPLE) writeFileSync('public/example-replay.txt', writeReplay(r, HOME));
-    expect(readReplay(readFileSync('public/example-replay.txt', 'utf8'))?.result).toBe('Alex wins');
-    for (const f of existsSync('public/replays') ? readdirSync('public/replays').filter((x) => x.endsWith('.txt')) : []) if (!readReplay(readFileSync(`public/replays/${f}`, 'utf8'))) console.warn(`${f} can't be opened`);
+    expect(new Timeline(made, shots, { w: 390, h: 800 }).ms).toBeGreaterThan(8_000);
   });
 });
 

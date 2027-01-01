@@ -362,7 +362,7 @@ export class Room {
     const stored = isStored(body);
     const now = Math.floor(Date.now() / 1000);
     const tags = [['t', this.keys.topic]];
-    if (stored) tags.push(['expiration', String(now + Math.floor(NETWORK.keepForMs / 1000))]);
+    if (stored) tags.push(['expiration', String(now + Math.floor((body.type === 'route' ? NETWORK.keepRoutesMs : NETWORK.keepForMs) / 1000))]);
     const event = finalizeEvent(
       { kind: stored ? STORED_KIND : LIVE_KIND, created_at: now, tags, content: await seal(this.keys.key, body) },
       secret,

@@ -13,7 +13,8 @@
     "test:five": "tsx tests/five-phones.ts",
     "test:bots": "tsx tests/bot-phones.ts",
     "test:zombies": "tsx tests/zombie-phones.ts",
-    "test:endgame": "tsx tests/endgame-phones.ts"
+    "test:endgame": "tsx tests/endgame-phones.ts",
+    "test:replay": "tsx tests/replay-phones.ts"
   },
   "dependencies": {
     "@fontsource/doto": "^6.0.0",

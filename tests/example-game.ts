@@ -1,4 +1,4 @@
-/** Plays the invented game in tools/example-plan.ts through the real rules, and makes its replay. */
+/** Plays the invented game in example-plan.ts through the real rules, and makes its replay. */
 import { existsSync, readFileSync } from 'node:fs';
 import { clockStart, replay as play, type Game, type Setup } from '../src/game';
 import { distanceM, type LatLng } from '../src/geo';
@@ -8,7 +8,7 @@ import { makeReplay } from '../src/replay/make';
 import { whereAt, type Step } from '../src/replay/route';
 import { Network } from '../src/transport';
 import { groundFor, isEndgame, nextCentre, radiiFor, reachOf, stagesOf, zoneDue } from '../src/zombies';
-import { CAUGHT, PLACES, PLAN, START, type PlaceName } from '../tools/example-plan';
+import { CAUGHT, PLACES, PLAN, START, type PlaceName } from './example-plan';
 
 const MIN = 60_000;
 const at = (p: PlaceName): LatLng => ({ lat: PLACES[p][0], lng: PLACES[p][1] });
@@ -47,7 +47,7 @@ function walk(stops: (typeof PLAN)[number]['stops'], walks: Record<string, numbe
 }
 
 export function exampleGame() {
-  const walks = existsSync('tools/example-walks.json') ? (JSON.parse(readFileSync('tools/example-walks.json', 'utf8')) as Record<string, number[][]>) : {};
+  const walks = existsSync('tests/example-walks.json') ? (JSON.parse(readFileSync('tests/example-walks.json', 'utf8')) as Record<string, number[][]>) : {};
   const net = new Network(JSON.parse(readFileSync('public/transport.json', 'utf8')));
   const ground = readGround(JSON.parse(readFileSync('public/ground.json', 'utf8')))!;
   const ids = new Map(PLAN.map((p, i) => [p.name, String(i + 1).repeat(64)]));
