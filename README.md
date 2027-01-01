@@ -15,6 +15,8 @@ It is a web app with no server of its own. Phones talk to each other through pub
 - [x] **7. Five players:** two pairs of chasers with compasses, private messages, touch only, and a choice of Zone 1 or Zones 1 and 2
 - [x] **8. Zombies:** for seven or more, with sweeps, a shrinking zone, and challenges between runners
 
+- [x] **9. Replays:** a short 3D film of the whole game, made on everyone's phone at the end and deleted with the lobby
+
 ## Playing
 
 1. Everyone opens the site, enters a name and joins the same party. Allow location, and compass if asked.
@@ -49,6 +51,7 @@ npm run test:cards   # plays every card the same way
 npm run test:five    # one runner and two pairs
 npm run test:zombies # two phones and seven bots play Zombies, twenty times faster
 npm run test:endgame # the last circle, with a showdown
+npm run test:replay  # the film at the end, and deleting it
 npm run test:bots    # two phones and three bots, with messages and the cards for two pairs
 ```
 
