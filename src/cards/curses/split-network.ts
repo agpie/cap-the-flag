@@ -7,6 +7,7 @@ export default card<{ pair: number }>({
   title: 'Split network',
   icon: '<path d="M20 35V24M20 24L9 14V6M20 24l11-10V6"/><path d="M5 10l4-5 4 5M27 10l4-5 4 5"/>',
   zombies: false,
+  scene: 'bolt',
   effect: 'Choose a pair of chasers. For 30 minutes they can only use trains, and the other pair can only use buses.',
   lastsMs: 30 * MINUTE,
   needsPairs: true,

@@ -6,12 +6,18 @@
 import type { CustomLayerInterface, CustomRenderMethodInput, Map as Maplibre } from 'maplibre-gl';
 import type { LatLng } from '../geo';
 import { sunAt } from '../sun';
+import { limbs, type Bits, type Pose } from './scenes';
 import { buildMesh, STRIDE, type Mesh } from './mesh';
-import { BUILDING_FRAG, BUILDING_VERT, SHADOW_FRAG, SIGN_FRAG, SIGN_VERT, TREE_FRAG, TREE_VERT, WATER_FRAG, WATER_VERT } from './shaders';
+import { BITS_FRAG, BITS_VERT, BUILDING_FRAG, BUILDING_VERT, FIGURE_FRAG, FIGURE_VERT, PARTS, SHADOW_FRAG, SIGN_FRAG, SIGN_VERT, TREE_FRAG, TREE_VERT, WATER_FRAG, WATER_VERT } from './shaders';
 
 type V3 = [number, number, number];
 /** A place to light up: how wide, what colour, and how strongly from 0 to 1. */
-export interface Lit extends LatLng { r: number; colour: V3; power: number; beam?: boolean; dome?: boolean; flag?: V3 }
+export interface Lit extends LatLng { r: number; colour: V3; power: number; beam?: boolean; /** How wide the beam is, if it isn't the usual. */ narrow?: number; dome?: boolean; flag?: V3 }
+/** Someone standing in the street: how tall in metres, whether they're a chaser, which way they face, and how solid they are. */
+export interface Figure extends LatLng, Pose { high: number; chaser: boolean; facing: number; solid: number }
+/** Something flying about: where, how long ago it began in seconds, and how big. */
+export interface Burst extends LatLng, Bits { age: number; big: number }
+export interface Post extends LatLng { high: number; ink: V3 }
 interface Tile { vao: WebGLVertexArrayObject; faces: number; wet: WebGLVertexArrayObject | null; drops: number; wood: WebGLVertexArrayObject | null; trees: number; /** Its top left corner, and when it was last in view. */ corner: [number, number]; used: number; buffers: WebGLBuffer[] }
 interface Program { p: WebGLProgram; at: Map<string, WebGLUniformLocation | null> }
 
@@ -66,6 +72,9 @@ export class City implements CustomLayerInterface {
   grow = 1; time = 0; cut = 0;
   watching: LatLng;
   places: Lit[] = [];
+  people: Figure[] = []; bursts: Burst[] = []; posts: Post[] = [];
+  /** 0 is the city, and 1 is only the flat map. */
+  flatness = 0;
   /** The edge of the zone, as a wall of light. */
   wall: (LatLng & { r: number }) | null = null;
   /** 2 draws everything, 1 leaves out reflections and trees' shadows, 0 leaves out shadows and trees too. */
@@ -77,8 +86,12 @@ export class City implements CustomLayerInterface {
   private gl!: WebGL2RenderingContext;
   private tiles = new Map<string, Tile | null>();
   private coming = new Map<string, Promise<void>>();
-  private programs: Record<'building' | 'shadow' | 'water' | 'tree' | 'treeShadow' | 'sign', Program> | null = null;
+  private programs: Record<'building' | 'shadow' | 'water' | 'tree' | 'treeShadow' | 'sign' | 'figure' | 'bits', Program> | null = null;
   private ball!: { buffer: WebGLBuffer; faces: WebGLBuffer; n: number };
+  private body!: { vao: WebGLVertexArrayObject; n: number };
+  private bits!: { vao: WebGLVertexArrayObject; n: number };
+  /** What the last picture was drawn with, for putting names over people's heads. */
+  private seen_: { view: Float32Array; w: number; h: number } | null = null;
   private grid!: { vao: WebGLVertexArrayObject; n: number };
   private origin: { x: number; y: number };
   private unit: number;
@@ -109,7 +122,7 @@ export class City implements CustomLayerInterface {
       if (!(gl instanceof WebGL2RenderingContext)) throw new Error('needs WebGL 2');
       this.programs = {
         building: this.program(BUILDING_VERT, BUILDING_FRAG), shadow: this.program(BUILDING_VERT, SHADOW_FRAG), water: this.program(WATER_VERT, WATER_FRAG),
-        tree: this.program(TREE_VERT, TREE_FRAG), treeShadow: this.program(TREE_VERT, SHADOW_FRAG), sign: this.program(SIGN_VERT, SIGN_FRAG),
+        tree: this.program(TREE_VERT, TREE_FRAG), treeShadow: this.program(TREE_VERT, SHADOW_FRAG), sign: this.program(SIGN_VERT, SIGN_FRAG), figure: this.program(FIGURE_VERT, FIGURE_FRAG), bits: this.program(BITS_VERT, BITS_FRAG),
       };
       this.shapes();
     } catch (e) { console.warn('Plain buildings instead:', e); this.broken = true; }
@@ -136,6 +149,20 @@ export class City implements CustomLayerInterface {
     for (let i = 0; i < M; i++) for (let j = 0; j < N; j++) { const k = i * (N + 1) + j; faces.push(k, k + 1, k + N + 2, k, k + N + 2, k + N + 1); }
     gl.bindVertexArray(null);
     this.ball = { buffer: this.buffer(Float32Array.from(pts)), faces: this.buffer(Uint16Array.from(faces), gl.ELEMENT_ARRAY_BUFFER), n: faces.length };
+    const fine: number[] = [], joins: number[] = [], A = 10, B = 14;
+    for (let k = 0; k < PARTS; k++) {
+      const first = fine.length / 4;
+      for (let i = 0; i <= A; i++) for (let j = 0; j <= B; j++) { const a = (i / A - 0.5) * Math.PI, b = (j / B) * Math.PI * 2; fine.push(Math.cos(a) * Math.cos(b), Math.cos(a) * Math.sin(b), Math.sin(a), k); }
+      for (let i = 0; i < A; i++) for (let j = 0; j < B; j++) { const q = first + i * (B + 1) + j; joins.push(q, q + 1, q + B + 2, q, q + B + 2, q + B + 1); }
+    }
+    const person = gl.createVertexArray()!;
+    gl.bindVertexArray(person); this.buffer(Float32Array.from(fine)); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 0, 0); this.buffer(Uint16Array.from(joins), gl.ELEMENT_ARRAY_BUFFER); gl.bindVertexArray(null);
+    this.body = { vao: person, n: joins.length };
+    const bits: number[] = [];
+    for (let i = 0; i < 220; i++) for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]]) bits.push(x, y, i);
+    const fly = gl.createVertexArray()!;
+    gl.bindVertexArray(fly); this.buffer(Float32Array.from(bits)); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0); gl.bindVertexArray(null);
+    this.bits = { vao: fly, n: bits.length / 3 };
     const grid: number[] = [], W = 96, H = 8;
     for (let i = 0; i < W; i++) for (let j = 0; j < H; j++) for (const [u, v] of [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]]) grid.push((i + u) / W, (j + v) / H);
     const vao = gl.createVertexArray()!;
@@ -215,6 +242,9 @@ export class City implements CustomLayerInterface {
     const mid = map.getCenter(), c = this.local(mid), pitch = (map.getPitch() * Math.PI) / 180, turn = (map.getBearing() * Math.PI) / 180;
     const away = (1.5 * map.getContainer().clientHeight * 78_271.517 * Math.cos((mid.lat * Math.PI) / 180)) / 2 ** map.getZoom();
     const eye: V3 = [c[0] - Math.sin(turn) * Math.sin(pitch) * away, c[1] + Math.cos(turn) * Math.sin(pitch) * away, Math.cos(pitch) * away];
+    this.seen_ = { view, w: map.getContainer().clientWidth, h: map.getContainer().clientHeight };
+    // Zoomed right out, the map says it better.
+    if (this.flatness >= 1) return;
     const middle = view[3] * c[0] + view[7] * c[1] + view[15], range = [middle * 0.08, middle * 14];
     const reach = Math.min(5_200, 1_100 + away * 2.4), size = this.across;
     this.frame++; this.drawn = 0;
@@ -242,10 +272,11 @@ export class City implements CustomLayerInterface {
     const { zenith, horizon, sun: glare, night } = this.light, lit = [...this.places].sort((a, b) => b.power - a.power), target = this.local(this.watching);
     const common = (p: Program, flat = false) => {
       const s = this.use(p);
-      s.m('uView', view); s.v2('uRange', range); s.f('uGrow', this.grow); s.f('uTime', this.time); s.f('uFlip', 1); s.v3('uShadow', [0, 0, 0]);
+      s.m('uView', view); s.v2('uRange', range); s.f('uGrow', this.grow * (1 - this.flatness)); s.f('uTime', this.time); s.f('uFlip', 1); s.v3('uShadow', [0, 0, 0]);
+      s.v3('uEye', eye); s.v2('uTarget', target); s.f('uCut', this.cut); s.f('uGap', Math.min(20, Math.max(7, away * 0.06)));
       if (flat) return s;
-      s.v3('uSun', sun); s.v3('uSunColour', glare); s.v3('uZenith', zenith); s.v3('uHorizon', horizon); s.v3('uGroundLight', blend(horizon.map((v) => v * 0.28) as V3, [0.05, 0.045, 0.05], night)); s.v3('uEye', eye);
-      s.f('uNight', night); s.f('uHaze', mix(0.00009, 0.00016, night)); s.f('uLit', 1); s.v2('uTarget', target); s.f('uCut', this.cut); s.f('uMirror', 0);
+      s.v3('uSun', sun); s.v3('uSunColour', glare); s.v3('uZenith', zenith); s.v3('uHorizon', horizon); s.v3('uGroundLight', blend(horizon.map((v) => v * 0.28) as V3, [0.05, 0.045, 0.05], night));
+      s.f('uNight', night); s.f('uHaze', mix(0.00009, 0.00016, night)); s.f('uLit', 1); s.f('uMirror', 0);
       const at: number[] = [], colours: number[] = [];
       for (let i = 0; i < 6; i++) { const l = lit[i]; at.push(...(l ? [...this.local(l), l.r, l.power] : [0, 0, 1, 0])); colours.push(...(l?.colour ?? [0, 0, 0])); }
       s.list4('uPlace[0]', at); s.list3('uPlaceColour[0]', colours);
@@ -262,7 +293,7 @@ export class City implements CustomLayerInterface {
 
     // Shadows, each spot darkened once however many buildings are in the way.
     // From high up they'd only be specks.
-    if (this.detail > 0 && away < 5_000) {
+    if (this.detail > 0 && away < 5_000 && this.flatness < 0.5) {
       const long = Math.min(6, 1 / Math.tan(height)), slide: V3 = [(sun[0] / Math.cos(height)) * long, (sun[1] / Math.cos(height)) * long, 1], tint = [...blend([0.06, 0.085, 0.16], [0, 0.01, 0.04], night), mix(0.56, 0.4, night)];
       gl.stencilFunc(gl.EQUAL, 0, 255); gl.stencilOp(gl.KEEP, gl.KEEP, gl.INCR);
       const s = common(programs.shadow, true); s.v3('uShadow', slide); s.v4('uTint', tint); walls(s, seen.slice(0, 9));
@@ -285,10 +316,52 @@ walls(s, seen.filter((t) => wet.some((v) => Math.hypot(v.corner[0] - t.corner[0]
     gl.disable(gl.STENCIL_TEST); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.disable(gl.BLEND);
     walls(common(programs.building), seen);
     if (this.detail > 0) woods(common(programs.tree));
+    this.folk(common, sun, height, turn, pitch);
     this.signs(lit, common);
 
     // Leave things as the map expects, so names still go on top.
     gl.bindVertexArray(null); gl.disable(gl.DEPTH_TEST); gl.depthMask(true); gl.clear(gl.DEPTH_BUFFER_BIT | gl.STENCIL_BUFFER_BIT); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+  }
+
+  /** Where somewhere this many metres up is on the screen, or null if it's behind the camera. */
+  project(p: LatLng, up: number): { x: number; y: number } | null {
+    if (!this.seen_) return null;
+    const { view: v, w, h } = this.seen_, [x, y] = this.local(p), at = (k: number) => v[k] * x + v[4 + k] * y + v[8 + k] * up + v[12 + k], d = at(3);
+    return d <= 0 ? null : { x: ((at(0) / d + 1) / 2) * w, y: ((1 - at(1) / d) / 2) * h };
+  }
+
+  /** The people, whatever's standing round them, and anything flying about. */
+  private folk(common: (p: Program) => ReturnType<City['use']>, sun: V3, height: number, turn: number, pitch: number) {
+    const { gl } = this, night = this.light.night;
+    if (this.people.length || this.posts.length) {
+      const s = common(this.programs!.figure), long = Math.min(4, 1 / Math.tan(height)), slide: V3 = [(sun[0] / Math.cos(height)) * long, (sun[1] / Math.cos(height)) * long, 1];
+      gl.bindVertexArray(this.body.vao);
+      const poses = this.people.map(limbs), pixel = (78_271.517 * Math.cos((this.map.getCenter().lat * Math.PI) / 180)) / 2 ** this.map.getZoom();
+      const body = (f: Figure, k: number) => { s.v4('uWhere', [...this.local(f), 0, f.lift * (f.high / 2.8)]); s.f('uTall', f.high); s.v4('uPose', [((f.facing * Math.PI) / 180) + f.spin, f.roll, f.tip, f.squash]); s.list4('uFrom[0]', poses[k].from); s.list3('uTo[0]', poses[k].to); gl.drawElements(gl.TRIANGLES, this.body.n, gl.UNSIGNED_SHORT, 0); };
+      const ink = (f: Figure): V3 => (f.chaser ? [0.106, 0.247, 0.627] : [0.9, 0.29, 0.04]);
+      gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); s.f('uRim', 0);
+      // Shadows, then a faint shape through any wall that's in the way, then the people themselves with a thin white line round them, like the dots.
+      gl.depthMask(false); s.v3('uShadow', slide); s.f('uKind', 9);
+      this.people.forEach((f, k) => { s.v4('uInk', [0, 0, 0, 0.16 * f.solid]); body(f, k); });
+      s.v3('uShadow', [0, 0, 0]); gl.depthFunc(gl.GREATER);
+      this.people.forEach((f, k) => { s.v4('uInk', [...ink(f).map((v) => v * 0.3 * f.solid), 0.3 * f.solid]); body(f, k); });
+      gl.depthFunc(gl.LEQUAL); gl.depthMask(true);
+      this.people.forEach((f, k) => {
+        s.f('uKind', 1); s.f('uRim', 1.7 * pixel); s.v4('uInk', [1, 1, 1, f.solid]); body(f, k);
+        s.f('uKind', 0); s.f('uRim', 0); s.v4('uInk', [...ink(f), f.solid]); body(f, k);
+      });
+      // A post is one part, standing up.
+      const post: number[] = [], top: number[] = [];
+      for (let k = 0; k < PARTS; k++) { post.push(0, 0, 0, 0.07); top.push(0, 0, 0.93); }
+      if (this.posts.length) { s.f('uKind', 2); s.list4('uFrom[0]', post); s.list3('uTo[0]', top); }
+      for (const p of this.posts) { s.v4('uInk', [...p.ink, 1]); s.v4('uWhere', [...this.local(p), 0, 0]); s.f('uTall', p.high); s.v4('uPose', [0, 0, 0, 1]); gl.drawElements(gl.TRIANGLES, this.body.n / PARTS, gl.UNSIGNED_SHORT, 0); }
+    }
+    if (!this.bursts.length) return;
+    const s = common(this.programs!.bits);
+    gl.bindVertexArray(this.bits.vao); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
+    s.f('uNight', night); s.v3('uRight', [Math.cos(turn), Math.sin(turn), 0]); s.v3('uUp', [Math.sin(turn) * Math.cos(pitch), -Math.cos(turn) * Math.cos(pitch), Math.sin(pitch)]);
+    for (const b of this.bursts) { s.v3('uWhere', [...this.local(b), 0]); s.f('uMode', b.mode); s.f('uAge', b.age); s.f('uBig', b.big); s.v3('uInk', b.ink); gl.drawArrays(gl.TRIANGLES, 0, this.bits.n); }
+    gl.depthMask(true);
   }
 
   private signs(lit: Lit[], common: (p: Program) => ReturnType<City['use']>) {
@@ -299,7 +372,7 @@ walls(s, seen.filter((t) => wet.some((v) => Math.hypot(v.corner[0] - t.corner[0]
     // Light adds to what's behind it.
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.depthMask(false);
     if (this.wall) draw(4, { ...this.wall, colour: [1, 0.12, 0.08], power: 1 }, [1, 0.12, 0.08]);
-    for (const l of lit) { if (l.beam && l.power > 0.02) draw(2, l, l.colour, 7 * close); if (l.dome && l.power > 0.02) draw(3, l, l.colour); }
+    for (const l of lit) { if (l.beam && l.power > 0.02) draw(2, l, l.colour, (l.narrow ?? 7) * close); if (l.dome && l.power > 0.02) draw(3, l, l.colour); }
     gl.depthMask(true);
   }
 }

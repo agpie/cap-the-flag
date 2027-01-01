@@ -7,7 +7,7 @@ import type { Message } from '../net/room';
 import type { Place } from '../places';
 import { RULES } from '../settings';
 import { stagesOf } from '../zombies';
-import type { Moment, Player, Replay } from './types';
+import type { Moment, Player, Replay, Ride } from './types';
 import { lengthM, markGaps, whereAt, type Step } from './route';
 
 /** The nearest chaser gets the catch, if one was anywhere near. */
@@ -78,8 +78,8 @@ export function makeReplay({ game: g, messages, routes, flags, photos, thing, ne
   for (const c of g.cards) {
     const file = CARDS.get(c.id)?.file, owner = c.owner ?? c.by;
     if (!file || !c.playedAt) continue;
-    if (c.deck === 'trap') add(c.playedAt, 'trap', [c.by], `${nameOf(c.by)} walks into ${file.title}`, c.by === owner ? did(file, owner) : `${nameOf(owner)}’s trap. ${did(file, owner)}`, c.sprungAt ?? c.place, { by: n(owner), card: file.title });
-    else if (c.deck === 'curse') add(c.playedAt, 'curse', c.hits ?? [...firstChasers], `${nameOf(owner)} curses ${c.hits ? and(c.hits.map(nameOf)) : 'the chasers'}`, `${file.title}. ${did(file, owner)}`, null, { by: n(owner), card: file.title });
+    if (c.deck === 'trap') add(c.playedAt, 'trap', [c.by], `${nameOf(c.by)} walks into ${file.title}`, c.by === owner ? did(file, owner) : `${nameOf(owner)}’s trap. ${did(file, owner)}`, c.sprungAt ?? c.place, { by: n(owner), card: file.title, scene: file.scene ?? 'spin' });
+    else if (c.deck === 'curse') add(c.playedAt, 'curse', c.hits ?? [...firstChasers], `${nameOf(owner)} curses ${c.hits ? and(c.hits.map(nameOf)) : 'the chasers'}`, `${file.title}. ${did(file, owner)}`, null, { by: n(owner), card: file.title, scene: file.scene ?? 'spin' });
     else if (c.deck === 'cursed') add(c.playedAt, 'handicap', [owner], file.title, `${nameOf(owner)} took the coins`, null, { card: file.title });
     else if (c.deck === 'power-up') add(c.playedAt, 'power', [owner], file.title, `Played by ${nameOf(owner)}`, null, { card: file.title });
   }
@@ -129,6 +129,24 @@ export function makeReplay({ game: g, messages, routes, flags, photos, thing, ne
   if (end.how === 'escaped') add(end.at, 'escaped', g.runners, `${and(runners)} escaped!`, 'Through an exit, just like that');
   if (end.how === 'survived') add(end.at, 'survived', g.runners, g.z ? 'They got away' : 'Time’s up', `${and(runners)} lasted the whole game`);
 
+  const length0 = t(end.at);
+  /** Underground trips show as a gap in the route. Buses are only known from the trips runners paid for. */
+  const ridesOf = (id: string, i: number): { buses: number; hiddenMs: number; ride?: Ride } => {
+    const paid = g.money.filter((e) => e.kind === 'trip' && !e.undone && (e.by ?? g.runners[0]) === id) as { mode: 'train' | 'bus'; label: string; at: number }[];
+    let hiddenMs = 0, ride: Ride | undefined;
+    const longest = (r: Ride) => { if (!ride || r.to - r.from > ride.to - ride.from) ride = r; };
+    paths[i].forEach((s, k) => {
+      const was = paths[i][k - 1];
+      if (!s.gap || !was || distanceM(was, s) < 350) return;
+      hiddenMs += s.at - was.at;
+      const trip = paid.find((p) => p.mode === 'train' && Math.abs(t(p.at) - s.at) < 3 * 60_000), ends = [near?.(was), near?.(s)];
+      // Long enough to be a train, and not a phone that was off for half an hour.
+      if (s.at - was.at < 40 * 60_000 && distanceM(was, s) > 900) longest({ mode: 'train', from: was.at, to: s.at, words: trip?.label ?? (ends[0] && ends[1] && ends[0] !== ends[1] ? `${ends[0]} to ${ends[1]}` : `${(distanceM(was, s) / 1000).toFixed(1)} km underground`) });
+    });
+    for (const b of paid) if (b.mode === 'bus') { const stops = Number(/(\d+) stop/.exec(b.label)?.[1] ?? 1), from = t(b.at), to = Math.min(length0, from + stops * 90_000); if (to > from) longest({ mode: 'bus', from, to, words: b.label }); }
+    return { buses: paid.filter((p) => p.mode === 'bus').length, hiddenMs, ...(ride ? { ride } : {}) };
+  };
+  const played = (deck: string, id: string) => g.cards.filter((c) => c.deck === deck && c.playedAt && (c.owner ?? c.by) === id && (deck !== 'trap' || c.by !== id)).length;
   const length = Math.max(0, Math.min(end.at, clockEnd(g)) - began);
   const players = ids.map((id, i): Player => {
     const out = g.z?.caught.find((c) => c.id === id);
@@ -136,6 +154,8 @@ export function makeReplay({ game: g, messages, routes, flags, photos, thing, ne
     const won = end.how !== 'cancelled' && (g.z ? side === 'runner' && (g.runners.includes(id) || (end.how === 'last' && g.z.caught.at(-1)?.id === id)) : (side === 'runner') === (end.how === 'escaped' || end.how === 'survived'));
     return {
       name: nameOf(id), side, km: Math.round(lengthM(paths[i]) / 100) / 10, catches: catches.get(id) ?? 0,
+      coins: g.money.reduce((sum, e) => sum + (e.kind === 'earn' && dares.has(e.label) && (e.by ?? g.runners[0]) === id ? e.amount : 0), 0), curses: played('curse', id), traps: played('trap', id), ...ridesOf(id, i),
+      far: paths[i].reduce((best, s) => { const m = Math.round(distanceM(g.start, s)); return m > best.m ? { m, at: s.at } : best; }, { m: 0, at: 0 }),
       ...(side === 'runner' ? { ms: out ? Math.max(0, t(out.at)) : g.z ? length : scoreOf(g, now) } : {}), ...(out ? { caught: t(out.at) } : {}), ...(won ? { won } : {}),
     };
   });

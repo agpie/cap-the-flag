@@ -44,6 +44,13 @@ export interface Table {
   chosen: string[];
 }
 
+/**
+ * What can happen to a chaser in the replay: coins fly off them, something drains them, an explosion,
+ * barriers or red signals come up round them, lightning, slipping on ice, a searchlight, hanging upside
+ * down, being thrown in the air, darkness, fog, crackling static, or spinning round.
+ */
+export type Scene = 'coins' | 'drain' | 'blast' | 'barrier' | 'signal' | 'bolt' | 'ice' | 'eye' | 'flip' | 'launch' | 'dark' | 'fog' | 'static' | 'spin';
+
 /** A card that is working right now. */
 export interface Active<Data> {
   /** Whatever `setUp` returned. */
@@ -107,6 +114,8 @@ export interface CardFile<Data> {
   effect: string;
   /** The same, for games where the chasers have compasses and no dot. */
   effectCompass?: string;
+  /** Curses and traps: what the replay shows happening to the chaser. Without one, they just look dizzy. */
+  scene?: Scene;
   /** `'only'` if it's just for Zombies, or `false` if it makes no sense there. */
   zombies?: 'only' | false;
   /** Set this if it only makes sense with two pairs of chasers. */

@@ -150,6 +150,8 @@ export function in3d(night: boolean, lit: (made: readonly [number, number, numbe
   C.text = C.area = C.station = night ? '#ffffff' : '#10162b'; C.halo = night ? '#10162b' : '#ffffff';
   const style = styleIn(C);
   const layers = style.layers.filter((l) => !['street-names', 'sights', 'park-names', 'water-names', 'water-line-names', 'river-names'].includes(l.id));
+  // Streets carry on getting wider as the camera comes right down to them.
+  for (const l of layers) if (l.type === 'line') { const w = l.paint?.['line-width'] as unknown as number[] | undefined; if (Array.isArray(w) && w[0] as unknown === 'interpolate') w.push(20, w.at(-1)! * 4, 22, w.at(-1)! * 16); }
   // Flat shapes for anywhere too far off to be worth standing up.
   const flat = layers.find((l) => l.id === 'buildings') as FillLayerSpecification;
   flat.minzoom = 12.5; flat.paint = { 'fill-color': C.block };
@@ -164,9 +166,14 @@ export function in3d(night: boolean, lit: (made: readonly [number, number, numbe
     },
   });
   return {
-    ...style, layers, light: { anchor: 'map', color: night ? '#b9c8ff' : '#ffffff', intensity: night ? 0.45 : 0.28, position: [1.2, 200, 38] },
+    ...style, layers, transition: { duration: 450, delay: 0 }, light: { anchor: 'map', color: night ? '#b9c8ff' : '#ffffff', intensity: night ? 0.45 : 0.28, position: [1.2, 200, 38] },
     sky: { 'sky-color': sky.top, 'horizon-color': sky.horizon, 'fog-color': sky.horizon, 'sky-horizon-blend': 0.7, 'horizon-fog-blend': 0.6, 'fog-ground-blend': 0.75 },
   };
+}
+
+/** The colours of the ordinary map, for the same layers, when the replay is zoomed right out. */
+export function flatPaint(night: boolean): { id: string; name: string; value: unknown }[] {
+  return (night ? NIGHT_STYLE : MAP_STYLE).layers.flatMap((l) => Object.entries(l.paint ?? {}).filter(([k]) => k.endsWith('-color')).map(([name, value]) => ({ id: l.id, name, value })));
 }
 
 /** What the Blank map challenge still shows. */

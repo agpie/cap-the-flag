@@ -77,7 +77,7 @@ export const SHADOW_FRAG = `${HEAD}uniform vec4 uTint; out vec4 o; void main() {
 export const BUILDING_FRAG = `${HEAD}${SKY}${PLACES}
 in vec3 vAt; in float vAlong; flat in vec2 vBlock; flat in vec3 vFace; flat in vec4 vColour;
 uniform vec2 uTarget;
-uniform float uCut, uMirror, uLit;
+uniform float uCut, uMirror, uLit, uGap;
 out vec4 o;
 void main() {
   float along = vAlong, high = vBlock.x, seed = vBlock.y, z = vAt.z;
@@ -85,7 +85,7 @@ void main() {
   float far = length(toEye);
   // Open up the city between the camera and whoever it's watching.
   vec2 line = uTarget - uEye.xy; float t = clamp(dot(vAt.xy - uEye.xy, line) / dot(line, line), 0., 1.);
-  float off = distance(vAt.xy, uEye.xy + line * t), open = mix(400., max(uEye.z * (1. - t) * .8 - 2., 2.5), uCut * smoothstep(38., 20., off) * step(t, .995));
+  float off = distance(vAt.xy, uEye.xy + line * t), open = mix(400., max(uEye.z * (1. - t) * .8 - 2., 2.5), uCut * smoothstep(uGap * 1.9, uGap, off) * step(t, .995));
   if (z > open) discard;
   // What's left is filled in, like a slice through a model.
   if (dot(N, V) < 0. && N.z < .5) { o = vec4(film(haze(mix(uHorizon, uZenith, .4) * .32 + uSunColour * max(uSun.z, 0.) * .14, far)), 1.); return; }
@@ -178,10 +178,13 @@ void main() {
 export const TREE_VERT = `${HEAD}${DEPTH}
 layout(location = 0) in vec3 aBall;
 layout(location = 1) in vec4 aTree;
-uniform mat4 uView; uniform float uGrow, uTime; uniform vec3 uShadow; uniform vec2 uShift;
+uniform mat4 uView; uniform float uGrow, uTime; uniform vec3 uShadow, uEye; uniform vec2 uShift, uTarget; uniform float uCut, uGap;
 out vec3 vN, vAt; out float vSeed, vUp;
 void main() {
-  float s = aTree.w, high = aTree.z * clamp(uGrow * 2. - s, 0., 1.), wide = high * (.36 + .1 * s);
+  // A tree that's in the way of whoever it's watching shrinks out of sight.
+  vec2 stem = aTree.xy + uShift, sight = uTarget - uEye.xy; float along = clamp(dot(stem - uEye.xy, sight) / dot(sight, sight), 0., 1.);
+  float clear = 1. - uCut * step(along, .995) * (1. - smoothstep(uGap * 1.1, uGap * 1.9, distance(stem, uEye.xy + sight * along))) * smoothstep(.85, 1.1, aTree.z / max(uEye.z * (1. - along), .1));
+  float s = aTree.w, high = aTree.z * clear * clamp(uGrow * 2. - s, 0., 1.), wide = high * (.36 + .1 * s);
   // Lumpy, so no two are quite the same.
   float lump = 1. + .22 * sin(aBall.x * 7. + s * 40.) * sin(aBall.y * 6. + s * 17.) * sin(aBall.z * 5. + s * 9.);
   vec3 p = vec3(aTree.xy + uShift + aBall.xy * wide * lump, high * .6 + aBall.z * high * .42 * lump);
@@ -248,4 +251,112 @@ void main() {
     float rim = pow(1. - abs(dot(N, V)), 2.2), lines = smoothstep(.86, 1., abs(sin(vGrid.y * 30. - uTime * 2.))) * .35;
     o = vec4(uInk * (rim * .6 + lines * .5 + .03) * uStrength, 0.);
   }
+}`;
+
+/** The little people, like the one on a fire exit sign: a round head, and a body and limbs with round ends. No face, and one flat colour. */
+export const PARTS = 10;
+export const FIGURE_VERT = `${HEAD}${DEPTH}
+layout(location = 0) in vec4 aBall;
+uniform mat4 uView;
+/** Where they stand, how high off the ground, and how tall. Then which way they face, their roll and pitch, and how squashed. */
+uniform vec4 uWhere, uPose; uniform vec3 uShadow; uniform float uTall, uRim;
+/** Each part runs from one point to another, with a thickness, for someone 1 tall. */
+uniform vec4 uFrom[${PARTS}]; uniform vec3 uTo[${PARTS}];
+out vec3 vN, vAt; out float vAlong;
+mat3 about(vec3 a, float t) { float c = cos(t), s = sin(t), k = 1. - c; return mat3(c + a.x * a.x * k, a.y * a.x * k + a.z * s, a.z * a.x * k - a.y * s, a.x * a.y * k - a.z * s, c + a.y * a.y * k, a.z * a.y * k + a.x * s, a.x * a.z * k + a.y * s, a.y * a.z * k - a.x * s, c + a.z * a.z * k); }
+void main() {
+  int k = int(aBall.w + .5);
+  vec3 from = uFrom[k].xyz, to = uTo[k], way = to - from; float far = length(way);
+  way = far < 1e-4 ? vec3(0, 0, 1) : way / far;
+  vec3 side = normalize(cross(way, abs(way.y) > .9 ? vec3(1, 0, 0) : vec3(0, 1, 0))), up = cross(way, side);
+  vec3 n = side * aBall.x + up * aBall.y + way * aBall.z;
+  vec3 p = ((aBall.z > 0. ? to : from) + n * uFrom[k].w) * uTall + n * uRim;
+  p.xy *= 2. - uPose.w; p.z *= uPose.w;
+  vec3 mid = vec3(0, 0, uTall * .5);
+  mat3 turn = about(vec3(0, 1, 0), uPose.y) * about(vec3(1, 0, 0), uPose.z);
+  p = turn * (p - mid) + mid; n = turn * n;
+  // Facing north is up the map, and the map's y goes down.
+  float c = cos(uPose.x), s = sin(uPose.x);
+  vec3 right = vec3(c, s, 0), ahead = vec3(s, -c, 0);
+  vAt = uWhere.xyz + vec3(0, 0, uWhere.w) + right * p.x + ahead * p.y + vec3(0, 0, p.z);
+  vN = right * n.x + ahead * n.y + vec3(0, 0, n.z); vAlong = aBall.z > 0. ? 1. : 0.;
+  vec3 q = vAt;
+  if (uShadow.z > 0.) q = vec3(q.xy - uShadow.xy * max(q.z, 0.), .07);
+  gl_Position = deep(uView * vec4(q, 1.));
+}`;
+export const FIGURE_FRAG = `${HEAD}${SKY}
+in vec3 vN, vAt; in float vAlong;
+/** Kind 0 is a person, 1 the white line round them, 2 a striped post, and 9 a shadow. */
+uniform vec4 uInk; uniform float uKind;
+out vec4 o;
+void main() {
+  if (uKind > 8.) { o = uInk; return; }
+  vec3 N = normalize(vN), V = normalize(uEye - vAt);
+  if (uKind > .5 && uKind < 1.5) { if (dot(N, V) > 0.) discard; o = vec4(uInk.rgb * uInk.a, uInk.a); return; }
+  vec3 base = uInk.rgb;
+  if (uKind > 1.5) base = mix(vec3(.85), base, step(.5, fract(vAlong * 2.5)));
+  // Flat, like a sign, with only a little shape from the light.
+  float shape = .86 + .14 * dot(N, normalize(vec3(uSun.xy, max(uSun.z, .4))));
+  o = vec4(base * shape * mix(1., .86, uNight) * uInk.a, uInk.a);
+}`;
+
+/** Bits that fly about when something happens: coins, smoke, sparks, ice and confetti. Each is a small square that always faces the camera. */
+export const BITS_VERT = `${HEAD}${DEPTH}
+layout(location = 0) in vec3 aBit;
+uniform mat4 uView; uniform vec3 uWhere, uRight, uUp; uniform float uMode, uAge, uBig;
+out vec2 vSpot; out vec4 vR; out float vLife;
+float r1(float n) { return fract(sin(n * 127.1 + 3.7) * 43758.5453); }
+void main() {
+  float id = aBit.z; vec4 r = vec4(r1(id), r1(id + 41.), r1(id + 97.), r1(id + 151.));
+  float a = r.x * 6.2831853, t = uAge, size = .1, life = 1.; vec3 dir = vec3(cos(a), sin(a), 0), p = vec3(0); vec2 flat2 = vec2(1);
+  if (uMode < .5) { // coins: thrown up, and bouncing
+    t = max(0., t - r.w * .9); float v = 4.5 + 3. * r.y, fall = 2. * v / 9.8, up = mod(t, fall), n = floor(t / fall);
+    float h = n < .5 ? v * up - 4.9 * up * up : max(0., (v * up - 4.9 * up * up) * .25 * step(n, 1.5));
+    p = dir * (.35 + t * (.7 + r.z * 1.3)) * smoothstep(2.6, 0., t * .6) + vec3(0, 0, 1.4 * step(n, .5) * (1. - up / fall) + h); size = .2; flat2.x = .25 + .75 * abs(cos(t * 9. + id)); life = step(id, 70.) * step(.001, t) * smoothstep(3.4, 2.6, t);
+  } else if (uMode < 1.5) { // a blast: fire, then smoke
+    float R = (2.2 + 3.6 * r.y) * (1. - exp(-4.5 * t)), e = acos(1. - r.z * .95);
+    p = vec3(dir.xy * sin(e), cos(e)) * R + vec3(0, 0, .5 + t * .7); size = mix(.35, 1.7, clamp(t * .8, 0., 1.)) * (.6 + r.w * .7); life = smoothstep(2.3, .5, t) * smoothstep(0., .05, t);
+  } else if (uMode < 2.5) { // drawn up and round
+    float z = fract(r.z + t * .42); a += t * 5. + z * 5.; p = vec3(cos(a), sin(a), 0) * (1.15 - z * .75) + vec3(0, 0, z * 3.6); size = .13 * (1.3 - z); life = smoothstep(0., .15, z) * smoothstep(1., .7, z) * smoothstep(0., .4, t) * smoothstep(5., 4., t);
+  } else if (uMode < 3.5) { // a cloud closing in
+    float e = r.z * 3.14159; float k = mix(3.4, 1.15, smoothstep(0., 1., t)); a += t * .5 * (r.w - .5);
+    p = vec3(cos(a) * sin(e), sin(a) * sin(e), cos(e) * .8) * vec3(1.25, 1.25, .5) * k * (.7 + .4 * r.y) + vec3(0, 0, .75 + .25 * sin(t + id)); size = .55 + .4 * r.w; life = step(id, 46.) * smoothstep(0., .5, t) * smoothstep(5.2, 4., t) * .5;
+  } else if (uMode < 4.5) { // lightning, twice
+    float strike = mod(t, 1.7), z = id / 220., step_ = floor(t / 1.7), k = floor(z * 16.), f = fract(z * 16.);
+    vec2 j0 = vec2(r1(k + step_ * 9.), r1(k + 50. + step_ * 9.)) - .5, j1 = vec2(r1(k + 1. + step_ * 9.), r1(k + 51. + step_ * 9.)) - .5;
+    p = vec3(mix(j0, j1, f) * 3.2 * min(1., z * 4.), z * 26.); size = .5; life = step(t, 3.4) * (strike < .1 ? 1. : strike < .18 ? .1 : smoothstep(.55, .18, strike));
+  } else if (uMode < 5.5) { // ice spreading underfoot, with a few chips
+    float R = sqrt(r.y) * 2.5 * (1. - exp(-3. * t)); p = dir * R + vec3(0, 0, .06 + step(.8, r.w) * max(0., 2.4 * t - 4.9 * t * t)); size = .2 + .2 * r.z; flat2.y = .5; life = smoothstep(0., .2, t) * smoothstep(5.2, 4.2, t) * .8;
+  } else if (uMode < 6.5) { // confetti
+    t = max(0., t - r.w * .35); float v = 7. + 5. * r.y; p = dir * (1. - exp(-1.3 * t)) * (1.5 + 3.6 * r.z) + vec3(0, 0, 1.6 + v * (1. - exp(-1.9 * t)) / 1.9 * 1.4 - 1.05 * t * t * .6); p.z = max(p.z, .08); size = .13; flat2 = vec2(1., .25 + .75 * abs(sin(t * 7. + id))); life = step(.001, t) * smoothstep(5.5, 4.6, t);
+  } else if (uMode < 7.5) { // dust kicked out along the ground
+    float R = (1. + 3.2 * r.y) * (1. - exp(-3.4 * t)); p = dir * R + vec3(0, 0, .25 + r.z * .5 + t * .25); size = .35 + .5 * t; life = smoothstep(1.7, .2, t) * .5 * smoothstep(0., .06, t);
+  } else if (uMode < 8.5) { // static, jumping from place to place
+    float f = floor(t * 13. + r.w * 7.); a = r1(id + f * 3.1) * 6.2831853; p = vec3(cos(a), sin(a), 0) * (.55 + .5 * r1(id + f)) + vec3(0, 0, r1(id + f * 1.7) * 3.); size = .07 + .1 * r.y; flat2 = vec2(.35, 1.6); life = step(.45, r1(f + id * .5)) * smoothstep(5., 4., t);
+  } else { // stars going round their head
+    float k = mod(id, 6.); a = k * 1.0471976 + t * 4.2; p = vec3(cos(a) * .95, sin(a) * .95, 3.1 + .12 * sin(t * 6. + k)); size = .2; life = step(id, 17.5) * smoothstep(0., .3, t) * smoothstep(5., 4.2, t);
+  }
+  vSpot = aBit.xy; vR = r; vLife = life;
+  vec3 at = uWhere + p * uBig + (uRight * aBit.x * flat2.x + uUp * aBit.y * flat2.y) * size * uBig;
+  gl_Position = life <= 0. ? vec4(0, 0, -2, 1) : deep(uView * vec4(at, 1.));
+}`;
+export const BITS_FRAG = `${HEAD}
+in vec2 vSpot; in vec4 vR; in float vLife;
+uniform float uMode, uAge, uNight; uniform vec3 uInk;
+out vec4 o;
+void main() {
+  float d = length(vSpot), soft = smoothstep(1., .2, d), hard = 1. - smoothstep(.85, 1., d); vec3 c = uInk; float a = soft, solid = 0.;
+  if (uMode < .5) { c *= .75 + .5 * smoothstep(-.6, .6, vSpot.y); c = mix(c, c * .6, step(.62, d)); a = hard; solid = 1.; }
+  else if (uMode < 1.5) { float hot = clamp(1.25 - uAge * 1.6 - vR.w * .3, 0., 1.); c = mix(vec3(.1, .09, .09) + .1 * vR.z, mix(vec3(1., .25, .03), vec3(1., .85, .4), hot), hot); a = soft * .8; solid = 1. - hot; }
+  else if (uMode < 2.5) a = soft;
+  else if (uMode < 3.5) { a = smoothstep(1., 0., d) * .75; solid = 1.; }
+  else if (uMode < 4.5) { c = mix(c, vec3(1), smoothstep(.5, 0., d)); a = soft * 1.4; solid = .7; }
+  else if (uMode < 5.5) { a = hard * (.35 + .4 * vR.w); c = mix(c, vec3(1), step(.3, vSpot.x + vSpot.y) * .5); solid = .8; }
+  else if (uMode < 6.5) { c = vR.x < .25 ? vec3(1., .76, .1) : vR.x < .5 ? vec3(.92, .28, .05) : vR.x < .75 ? vec3(.16, .4, .95) : vec3(1.); a = 1.; solid = 1.; }
+  else if (uMode < 7.5) solid = 1.;
+  else if (uMode < 8.5) a = soft * 1.3;
+  else { float k = atan(vSpot.y, vSpot.x), star = .45 + .5 * pow(abs(cos(k * 2.5 + .785)), 2.2); a = 1. - smoothstep(star - .08, star, d); solid = 1.; }
+  c *= mix(1., .6, uNight * solid * step(uMode, 7.5) * step(.5, uMode));
+  a *= vLife;
+  o = vec4(c * a, a * solid);
 }`;

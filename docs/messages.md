@@ -551,7 +551,7 @@ The list underneath can say:
 
 ### The replay
 
-Each clip has a small heading, a big one and a line of detail. Catches, curses, close calls and other surprises only get their words as they happen. Power-ups and cursed challenges don’t get clips of their own.
+Each clip has one line in bold and one below it. Names are in the colour of their side. “Meanwhile” shows above them when the film goes back a little. The heading at the start of each row here is only read out. Catches, curses, close calls and other surprises only get their words as they happen. Power-ups and cursed challenges don’t get clips of their own.
 
 | Words | When it shows |
 | --- | --- |
@@ -562,10 +562,12 @@ Each clip has a small heading, a big one and a line of detail. Catches, curses, 
 | Caught. *Ben* is caught / *Theo* catches *Ben* / *Theo* gets *Ben* / *Ben* is out. By *Theo*. Near *Holborn*. *5* left | A catch in Zombies. The four ways of saying it take turns. The nearest chaser gets it, if one was within 80 m |
 | Caught. *Alex* is the last one caught, and wins. By *Zara* | The end of Zombies |
 | Caught. *Rae* is caught. By *Kit* / The capture meter filled up | The end of the classic game |
-| The first one out, after *11 minutes* / *Third* catch for *Theo* / *Ben* was caught just *6 minutes* before / *Ben* used to be a runner too / Only *3 minutes* after *Jo* / *4 minutes* after playing *Blur* / Lasted *48 minutes* | One of these goes under each catch, whichever is most unusual |
+| The first one out, after *11 minutes* / *Third* catch for *Theo* / *Ben* was caught just *6 minutes* before / *Ben* used to be a runner too / Only *3 minutes* after *Jo* / *4 minutes* after playing *Blur* / Lasted *48 minutes* | One of these replaces the second line after a few seconds, whichever is most unusual |
 | So close. Close call. *Zara* gets within *35 m* of *Alex* | A chaser got within 70 m, and there was no catch for 3 minutes. Under 15 m it says “*Zara* goes right past *Alex*” |
 | Trap. *Zara* walks into *Pickpocket*. *Mia*’s trap. *Mia* gains 600 coins | A trap goes off, with what it did |
-| Curse. *Priya* curses *Zara*. *Static*. The nearest group of chasers has no compass for 8 minutes | A curse is played. The clip follows whoever it hit, and says what it did to them |
+| Curse. *Priya* curses *Zara*. *Static*. The nearest group of chasers has no compass for 8 minutes. *Priya* played *3* curses | One curse at most, by whoever played the most |
+| Journey. *Mia* takes the Tube / bus. *Bank to Angel*. The longest journey of the game, *14* minutes | The longest trip, if it took over 4 minutes |
+| Furthest away. *Jo* is *3.0 km* from the start. Nobody got further away | The furthest anyone got, if it was over 1.5 km |
 | Challenge. *Perfect loop*. *Alex* wins *500* coins | A challenge is won |
 | Flag. Flag *1* of 3. *Tower Bridge* | A flag is collected, with its photo. The third adds “Now the exits open” |
 | Exits. Exits open. Now everyone knows where to go | The third flag |
@@ -586,7 +588,18 @@ Each clip has a small heading, a big one and a line of detail. Catches, curses, 
 | Meanwhile. *Jo*. On the run / On the hunt | For anyone who isn’t in a bigger moment |
 | *Alex* wins / *Rae* was caught, and so on | The last screen, with each player’s time, catches and distance |
 | *2* catches · *8.9 km* | Beside each name on the last screen |
-| *Theo* caught the most, with *3* / *Ben and Jo* were caught *2 minutes* apart / The nearest miss was *10 m*, between *Alex* and *Zara* / *Mia* went the furthest, *12.9 km* / *3* traps went off / *2* curses were played | Under the names, up to three of these, whichever stand out |
+| The survivor. Lasted *2 hours 3 min* | Under the winner of Zombies |
+| The hunter. Caught *3* runners | One of these titles goes beside each other player. Nobody gets two, and nobody shares one |
+| The escape artist. *3* close calls | |
+| The hexer. Cursed the chasers *twice* | |
+| The trapper. Caught someone in a trap *3 times* | |
+| The commuter. Longest journey: *Bank to Angel* | |
+| The mole. Underground for *18 minutes* | |
+| The bus regular. Took *3* buses | |
+| The earner. Won *1,900* coins in challenges | |
+| The explorer. Got *3.1 km* from the start | |
+| The marathon walker / The wanderer / The rambler / The stroller. Covered *8.2 km* | |
+| *Ben and Jo* were caught *2 minutes* apart / The nearest miss was *10 m*, between *Alex* and *Zara* | Below everyone, if they happened |
 | Watch again / Close | Its buttons |
 | Back to the film | After moving the map by hand |
 | Replay, Play, Pause, Sound, Close the replay, Place in the replay, Photo of the flag | Read out for the pictures and buttons |
