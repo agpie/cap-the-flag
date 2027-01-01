@@ -136,9 +136,12 @@ export const ZONE_EDGE_M = 900;
 
 export const PHOTO = {
   /** Longest side in pixels, trying the biggest first. */
-  sizes: [480, 360, 240],
+  sizes: [640, 560, 480, 360, 240],
   /** Relays often refuse messages over 64 KB, and encryption adds a third. */
   maxChars: 30_000,
+  /** Letters in a caption, and how long after a shared challenge someone is asked for a photo. */
+  maxCaption: 60,
+  askMs: 3 * MIN,
 } as const;
 
 /** Lengths offered in the lobby. */

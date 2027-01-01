@@ -82,7 +82,7 @@ export function purse(g: Pick<Game, 'money' | 'startingCoins'>): { coins: number
 }
 
 export const debtPenaltyMs = (g: Pick<Game, 'money' | 'startingCoins'>) => purse(g).overspent * RULES.debtPenaltyMsPerCoin;
-export interface Person { name: string; role: Role; phone: string; hat?: Wearing }
+export interface Person { name: string; role: Role; phone: string; hat?: Wearing; /** Since when they've worn it. */ hatAt?: number }
 
 export const everyone = (g: Setup & { z?: ZState }) => g.z?.all ?? [...g.runners, ...g.teams.flat()];
 /** When the runner can set off. */
@@ -127,13 +127,14 @@ function timeOf({ at, body }: Message): number {
   return at + 999;
 }
 
+const sameHat = (a?: Wearing, b?: Wearing) => !!a && !!b && a.hat === b.hat && a.ink === b.ink;
 export function replay(messages: readonly Message[]): { people: Map<string, Person>; game: Game | null } {
   const people = new Map<string, Person>();
   let game: Game | null = null;
   const ordered = [...messages].sort((a, b) => timeOf(a) - timeOf(b) || (a.id < b.id ? -1 : 1));
   for (const { id, from, at, body } of ordered) {
     if (body.type === 'join') {
-      people.set(from, { name: body.name, role: body.role, phone: body.phone, ...(body.hat ? { hat: body.hat } : {}) });
+      people.set(from, { name: body.name, role: body.role, phone: body.phone, ...(body.hat ? { hat: body.hat, hatAt: sameHat(people.get(from)?.hat, body.hat) ? people.get(from)!.hatAt : at } : {}) });
     } else if (body.type === 'leave') {
       people.delete(from);
       if (game?.z && game.zombies && !game.end) {

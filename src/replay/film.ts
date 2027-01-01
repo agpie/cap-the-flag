@@ -11,8 +11,8 @@ import { closeCalls, cut, sideAt, type Shot } from './cut';
 import type { Replay } from './types';
 import { whereAt } from './route';
 import { roadAt, underBridge } from './models';
-import { act, type Act } from './scenes';
-import { beatAt, lineUp, nextZone, SHUTTER, snapAt, Timeline, zoneOf, type Piece } from './timeline';
+import { act, CONFETTI, type Act } from './scenes';
+import { beatAt, lineUp, nextZone, SHUTTER, SNAP, snapAt, Timeline, zoneOf, type Piece } from './timeline';
 import { hatPicture, type Hat, type Wearing } from '../hats';
 import { wordsOn } from '../lines';
 import { Soundtrack } from './music';
@@ -55,7 +55,7 @@ export class Film {
   private bars = make('div', 'film-bars');
   private flat = false;
   private paints: { flat: ReturnType<typeof flatPaint>; lit: ReturnType<typeof flatPaint> } = { flat: [], lit: [] };
-  private photo = make('img', 'film-photo') as HTMLImageElement;
+  private photos = make('div', 'film-photos');
   private legs = make('div', 'film-legs');
   private intro = make('div', 'film-intro');
   private wait = make('div', 'film-wait');
@@ -74,7 +74,6 @@ export class Film {
   private last = 0;
   private busyUntil = 0;
   private shown = '';
-  private hasPhoto = false;
   private zoneSaid = '';
   private chimed = -1;
   private noises: Noises;
@@ -107,7 +106,6 @@ export class Film {
 
     this.card.append(make('small'), make('strong'), make('span'), this.legs);
     this.card.setAttribute('role', 'status');
-    this.photo.alt = 'Photo of the flag';
     this.intro.append(make('small', '', dayOf(r.when)), make('h2', '', titleOf(r.when)), make('p', '', `${r.game === 'zombies' ? 'Zombies' : 'Cap the Flag'}, from ${r.start.name}. ${r.detail}`));
     this.wait.append(make('p', '', 'Getting the replay ready'), make('i'));
 
@@ -127,8 +125,8 @@ export class Film {
     }));
     this.bar.append(this.play_, track);
     this.buildEnd();
-    this.el.append(this.stage, this.glow, this.over, this.bars, top, this.photo, this.card, this.back, this.bar, this.intro, this.end, this.wait);
-    this.photo.hidden = this.card.hidden = this.end.hidden = true;
+    this.el.append(this.stage, this.glow, this.over, this.bars, top, this.photos, this.card, this.back, this.bar, this.intro, this.end, this.wait);
+    this.photos.hidden = this.card.hidden = this.end.hidden = true;
     this.stage.addEventListener('pointerdown', () => this.wake());
     this.el.addEventListener('keydown', (e) => { if (e.key === 'Escape') this.close(); if (e.key === ' ' && e.target === this.el) { e.preventDefault(); this.play_.click(); } });
     this.el.tabIndex = -1;
@@ -185,7 +183,7 @@ export class Film {
   }
   private showEnd() {
     this.toTheEnd = true;
-    this.end.hidden = false; this.shown = ''; this.intro.hidden = this.card.hidden = true; this.photo.hidden = true; this.free = false; this.back.hidden = true;
+    this.end.hidden = false; this.shown = ''; this.intro.hidden = this.card.hidden = true; this.photos.hidden = true; this.free = false; this.back.hidden = true;
     this.stood = performance.now();
     this.slides.scrollLeft = 0; this.turned = 0;
     this.noises.under('');
@@ -227,7 +225,7 @@ export class Film {
       const round = (((k - this.turned) * 360) / n), p = r.players[i], at = travel(ring.at, ring.bearing + 180 - round, this.ringM);
       const pose = { lift: 0, spin: 0, roll: 0, tip: 0, squash: 1 + 0.012 * Math.sin(secs * 2.2 + k), arms: 0, gait: 0, stride: 0 };
       const since = secs - this.landed.at;
-      if (p.won && k === now && since < 3.74 && !this.calm) { const a = act('won', since); Object.assign(pose, a.pose, { lift: a.pose.lift! * 0.6 }); for (const b of a.bits) city.bursts.push({ ...at, ...b, ground: 0, age: since, big: 1 }); }
+      if (p.won && k === now && since < 3.74 && !this.calm) { const a = act('won', since); Object.assign(pose, a.pose, { lift: a.pose.lift! * 0.6 }); }
       return { ...at, ...pose, ground: 0, high: TALL_M, chaser: p.side === 'chaser', facing: ring.bearing + 180 - round, solid: 1, hat: p.hat };
     });
     city.places.push({ ...front, r: 5, colour: [1, 0.76, 0.2], power: 0.5 });
@@ -360,7 +358,7 @@ export class Film {
     const zoom = this.map?.getZoom() ?? c.zoom;
     city.flatness = clamp((CITY_BY - zoom) / (CITY_BY - CITY_FROM));
     this.flatten(city.flatness > 0.5);
-    city.watching = c; city.cut = this.line.cutAt(film); city.prune = x.shot ? 1 : 0; city.under = zoom > 17 && !roadAt(c);
+    city.watching = c; city.cut = this.line.cutAt(film); city.red = 0.6 - 0.32 * clamp((zoom - 16.5) / 2.5); city.prune = x.shot ? clamp((zoom - 17.6) / 0.8) : 0; city.under = zoom > 17 && !roadAt(c);
     city.wall = zoneOf(this.r, at);
     this.stagePeople(film, at, zoom);
     city.places = this.lights(film, at, city.people.length ? city.people[0].solid : 0);
@@ -371,7 +369,7 @@ export class Film {
     if (flat === this.flat || !this.map?.isStyleLoaded()) return;
     this.flat = flat;
     for (const { id, name, value } of flat ? this.paints.flat : this.paints.lit) if (this.map.getLayer(id)) this.map.setPaintProperty(id, name as 'fill-color', value as string);
-    if (this.map.getLayer('zone')) this.map.setPaintProperty('zone', 'fill-opacity', flat ? 0.22 : 0.13);
+    if (this.map.getLayer('zone')) this.map.setPaintProperty('zone', 'fill-opacity', flat ? 0.3 : 0.34 - 0.18 * clamp((this.map.getZoom() - 16.5) / 2.5));
   }
 
   private beams: Lit[] = [];
@@ -433,7 +431,8 @@ export class Film {
       if (mine && mine.since < 7) {
         const doing: Act = act(mine.what, this.calm ? 1 : mine.since);
         if (!this.calm) Object.assign(pose, doing.pose);
-        for (const bit of doing.bits) bursts.push({ ...spot, ground, ...bit, age: mine.since - (bit.since ?? 0), big });
+        const over = mine.what === 'won' && (shot?.kind === 'escaped' || (shot?.kind === 'caught' && x === this.line.pieces.at(-1)));
+        for (const bit of over ? [...doing.bits, CONFETTI] : doing.bits) bursts.push({ ...spot, ground, ...bit, age: mine.since - (bit.since ?? 0), big });
         phone = !!doing.phone;
         if (doing.posts) for (let k = 0; k < doing.posts.n; k++) posts.push({ ...travel(spot, (k * 360) / doing.posts.n, 1.7 * big), ground, ink: doing.posts.ink, high: 2.1 * big * doing.posts.up });
         if (doing.beam) this.beams.push({ ...spot, r: 7 * big, colour: doing.beam.ink, power: doing.beam.power, beam: true, narrow: 1.5 * big });
@@ -447,7 +446,8 @@ export class Film {
     const x = this.line.pieceAt(film), { shot } = x, { noises, heard } = this, key = this.line.keyOf(x), once = (what: string, at: number, play: () => void) => { const id = `${x.start}${what}`; if (film >= at && film < at + 400 && !heard.has(id)) { heard.add(id); play(); } };
     if (!shot) once('fly', x.start, () => noises.fly(x.ms / 1000));
     if (x.style === 'snap') { once('snap', x.start + x.ms * SHUTTER, () => noises.shutter()); once('flag', key, () => noises.cloth()); }
-    if (shot?.beats) { const { beat, i } = beatAt(x, film); noises.under(beat.mode === 'walk' ? '' : beat.mode); const from = x.start + shot.beats.slice(0, i).reduce((n, b) => n + b.ms, 0); if (beat.mode !== 'walk') once(`beat${i}`, from, () => (beat.mode === 'bus' ? noises.bell() : noises.doors())); } else noises.under('');
+    if (shot?.beats) { const { beat, i } = beatAt(x, film); noises.under(beat.mode === 'walk' || beat.mode === 'rest' ? '' : beat.mode); const from = x.start + shot.beats.slice(0, i).reduce((n, b) => n + b.ms, 0); if (beat.mode === 'bus' || beat.mode === 'train') once(`beat${i}`, from, () => (beat.mode === 'bus' ? noises.bell() : noises.doors())); } else noises.under('');
+    if (shot?.photos?.length && x.style !== 'snap') once('photo', this.photoFrom(x), () => noises.shutter());
     const city = this.city, solid = city?.people[0]?.solid ?? 0;
     if (!city || !shot || solid < 0.6) return;
     if (shot.scene) once('scene', key, () => noises.scene(shot.scene!));
@@ -488,13 +488,11 @@ export class Film {
     this.slide.value = String(film);
     this.slide.style.setProperty('--done', `${(film / this.line.ms) * 100}%`);
     if (!this.end.hidden) return;
-    // The photo appears once it's been taken.
-    if (x.style === 'snap' && this.shown === name) this.photo.hidden = !this.hasPhoto || film < x.start + x.ms * SHUTTER + 250;
+    this.holdUp(x, film);
     if (this.shown === name) return;
     const same = name && this.shown.replace(/b|,\d+$/g, '') === `${x.start}`;
     this.shown = name;
     this.card.hidden = !on;
-    if (!same) this.photo.hidden = true;
     if (!shot || !on) return;
     const [colour, , label] = LOOK[shot.kind] ?? LOOK.power;
     this.card.style.setProperty('--tone', colour);
@@ -505,22 +503,39 @@ export class Film {
     this.legs.hidden = !beat;
     if (beat) {
       // Each ride is added to the row as it happens.
-      const rides = shot.beats!.slice(0, beat.i + 1).filter((b) => b.mode !== 'walk'), now = beat.beat;
-      strong.textContent = now.mode === 'walk' && !rides.length ? shot.title : now.name; span.textContent = now.words;
+      const rides = shot.beats!.slice(0, beat.i + 1).filter((b) => b.mode === 'bus' || b.mode === 'train'), now = beat.beat;
+      strong.replaceChildren(...this.named(now.mode === 'walk' && !rides.length ? shot.title : now.name, this.line.gameAt(film))); span.textContent = now.words;
       this.legs.replaceChildren(...rides.map((b) => { const chip = make('i', b === now ? 'on' : '', b.name.replace(/ line$/, '')); chip.style.background = b.colour; chip.style.color = wordsOn(b.colour); return chip; }));
-      if (!this.calm && now.mode !== 'walk') (this.legs.lastElementChild as HTMLElement | null)?.animate([{ opacity: 0, translate: '0 6px' }, { opacity: 1, translate: '0 0' }], 350);
+      if (!this.calm && (now.mode === 'bus' || now.mode === 'train')) (this.legs.lastElementChild as HTMLElement | null)?.animate([{ opacity: 0, translate: '0 6px' }, { opacity: 1, translate: '0 0' }], 350);
     }
     if (same && beat) return;
     if (same) { span.getAnimations().forEach((a) => a.cancel()); if (!this.calm) span.animate([{ opacity: 0 }, { opacity: 1 }], 350); return; }
-    const jpeg = this.r.photos.find((p) => p.flag === shot.photo)?.jpeg;
-    if (jpeg) { this.photo.src = `data:image/jpeg;base64,${jpeg}`; this.photo.hidden = x.style === 'snap'; }
-    this.hasPhoto = !!jpeg;
     if (this.playing && !this.quiet && this.chimed !== x.start) {
       this.chimed = x.start;
       const tune = SOUND[shot.kind];
       if (tune) this.host.sounds.play(CHIMES[tune], []);
     }
   }
+
+  /** Holds up any photos, filling most of the screen. A flag's moves to the corner as the flag turns green. */
+  private holdUp(x: Piece, film: number) {
+    const { shot } = x, { photos } = this, on = !!shot?.photos?.length && this.at >= 0 && film >= this.photoFrom(x);
+    if (!on) { photos.hidden = true; return; }
+    if (photos.dataset.of !== String(x.start)) {
+      photos.dataset.of = String(x.start);
+      photos.replaceChildren(...shot!.photos!.slice(0, 2).map(({ jpeg, caption, by }) => {
+        const card = make('figure'), img = make('img') as HTMLImageElement, words = make('figcaption', '', caption || (shot!.kind === 'flag' ? '' : this.r.players[by].name));
+        img.alt = shot!.kind === 'flag' ? `Photo of the flag at ${caption}` : `Photo by ${this.r.players[by].name}`;
+        img.src = `data:image/jpeg;base64,${jpeg}`;
+        card.append(img, words);
+        return card;
+      }));
+      photos.classList.toggle('two', photos.childElementCount > 1);
+    }
+    photos.classList.toggle('small', x.style === 'snap' && film > x.start + x.ms * (SNAP - 0.03));
+    photos.hidden = false;
+  }
+  private photoFrom(x: Piece) { return x.style === 'snap' ? x.start + x.ms * SHUTTER + 260 : this.line.keyOf(x) + 1_700; }
 
   /** Players' names in the colour of their side, so it's clear who is who. */
   private named(words: string, at: number): (Node | string)[] {
@@ -542,6 +557,11 @@ export class Film {
     map.addLayer(city, 'towers');
     if (city.broken) { map.removeLayer('city'); this.city = null; } else map.setLayoutProperty('towers', 'visibility', 'none');
   }
+  /** When the exits show. If they have a clip, that's when everyone finds out. */
+  private opened(film: number): number {
+    const at = this.r.moments.find((m) => m.kind === 'exits')?.at ?? Infinity, clip = this.line.pieces.find((p) => p.style === 'reveal');
+    return clip && film < clip.start + clip.ms * 0.3 ? Infinity : at;
+  }
   /** What to light up right now: flags, traps, exits, and wherever this clip is about. */
   private lights(film: number, at: number, street: number): Lit[] {
     const { r } = this, x = this.line.pieceAt(film), { shot } = x, key = this.line.keyOf(x), out: Lit[] = [];
@@ -550,7 +570,7 @@ export class Film {
     const near = (p: LatLng) => shot?.place && Math.abs(shot.place.lat - p.lat) < 1e-4 && Math.abs(shot.place.lng - p.lng) < 1e-4;
     for (const f of r.flags) { const got = f.at !== null && at >= f.at; out.push({ ...f, r: 55, colour: got ? [0.1, 0.9, 0.35] : [1, 0.42, 0.08], power: shot?.kind === 'flag' && near(f) ? swell : 0.16, flag: got ? [0.03, 0.42, 0.13] : [0.78, 0.14, 0.02], beam: shot?.kind === 'flag' && !!near(f) }); }
     for (const t of r.traps) if (t.set <= at && (t.at === null || at < t.at + 180_000)) { const sprung = t.at !== null && at >= t.at; out.push({ ...t, r: t.r, colour: sprung ? [1, 0.1, 0.06] : [1, 0.6, 0.08], power: (near(t) ? Math.max(0.35, swell) : 0.3) * (1 - 0.8 * street), dome: true }); }
-    const opened = r.moments.find((m) => m.kind === 'exits')?.at ?? Infinity;
+    const opened = this.opened(film);
     if (at >= opened) for (const e of r.exits) out.push({ ...e, r: 60, colour: [0.1, 1, 0.4], power: 0.6, beam: true });
     if (shot?.place && !['flag', 'trap'].includes(shot.kind)) out.push({ ...shot.place, r: 60, colour: TINT[shot.kind] ?? [0.1, 0.75, 0.7], power: (shot.kind === 'start' ? 0.4 : swell) * (1 - 0.7 * street), beam: shot.kind !== 'start' && street < 0.5 });
     return out;
@@ -573,7 +593,7 @@ export class Film {
     const map = this.map!, empty = { type: 'FeatureCollection' as const, features: [] };
     map.addSource('zone', { type: 'geojson', data: empty });
     map.addSource('ring', { type: 'geojson', data: empty });
-    map.addLayer({ id: 'zone', type: 'fill', source: 'zone', paint: { 'fill-color': '#c4161c', 'fill-opacity': 0.13 } }, map.getLayer('city') ? 'city' : 'towers');
+    map.addLayer({ id: 'zone', type: 'fill', source: 'zone', paint: { 'fill-color': '#c4161c', 'fill-opacity': 0.34 } }, map.getLayer('city') ? 'city' : 'towers');
     map.addLayer({ id: 'ring', type: 'line', source: 'ring', paint: { 'line-color': '#ff4a3d', 'line-width': 5 } }, map.getLayer('city') ? 'city' : undefined);
     this.zoneSaid = '';
   }
@@ -621,17 +641,19 @@ export class Film {
     if (!this.city || this.city.flatness < 0.5) for (const t of r.traps) if (t.set <= at && (t.at === null || at < t.at + 180_000)) { circle(t, t.r, t.at !== null && at >= t.at ? '#c4161c' : '#ffc21a'); mark(t, t.at !== null && at >= t.at ? '#c4161c' : '#8a5200', 'warn', 0.85); }
     // With the real city, flags are flags.
     if (this.at >= 0 && (!this.city || this.city.flatness > 0.5)) r.flags.forEach((f) => mark(f, f.at !== null && at >= f.at ? '#0f6b34' : '#c2410c', f.at !== null && at >= f.at ? 'tick' : 'flag'));
-    const opened = r.moments.find((m) => m.kind === 'exits')?.at ?? Infinity;
-    if (at >= opened) r.exits.forEach((e) => mark(e, '#0f6b34', 'exit'));
+    const opened = this.opened(film);
+    // One after another, with a letter each.
+    if (at >= opened) r.exits.forEach((e, i) => { const since = x.style === 'reveal' ? (film - x.start) / x.ms - 0.34 - i * 0.08 : 1; if (since > 0) { const big = 1.1 * Math.min(1, since / 0.04); mark(e, '#0f6b34', 'exit', big); const s = x.style === 'reveal' && see(e); if (s) { c.fillStyle = '#0f6b34'; c.beginPath(); c.roundRect(s.x - 25, s.y + 5, 50, 21, 5); c.fill(); c.fillStyle = '#fff'; c.font = '900 15px Overpass, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'top'; c.fillText(`Exit ${'ABCDEFGH'[i]}`, s.x, s.y + 9); } } });
     if (at < 60_000) mark(r.start, '#1b3fa0', 'flag');
     if (shot?.place && !['flag', 'start', 'trap'].includes(shot.kind)) mark(shot.place, LOOK[shot.kind]?.[0] ?? '#00706b', 'pin');
 
     // Trails: where everyone was over the last few seconds of film, fading out behind them.
     const people = r.players.map((p, i) => ({ p, i, now: whereAt(r.routes[i], at), side: sideAt(r, i, at), star: !shot || shot.who.includes(i) || !shot.who.length }));
     if (shot?.beats) this.drawTrek(c, see, x, film, at);
+    if (x.style === 'duel') this.drawDuel(c, see, x, at, street);
     const back = this.line.gameAt(Math.max(0, film - 2_600));
     for (const { i, side, now, star } of people) {
-      if (!now || (star && (shot?.beats || (x.style === 'snap' && street > 0.3)))) continue;
+      if (!now || (star && (shot?.beats || x.style === 'duel' || (x.style === 'snap' && street > 0.3)))) continue;
       const colour = side === 'runner' ? '#ff6a1f' : '#3f6fff';
       const from = Math.min(back, at - 60_000), pts: { x: number; y: number; gap: boolean; at: number }[] = [];
       const push = (q: LatLng, gap: boolean, when: number) => { const s = see(q); if (s) pts.push({ ...s, gap, at: when }); else pts.length = 0; };
@@ -651,7 +673,7 @@ export class Film {
     }
 
     // How far someone got, measured from the start.
-    if (shot?.kind === 'far') {
+    if (shot?.kind === 'far' && beatAt(x, film).beat.mode === 'rest') {
       const a = see(r.start), to = people[shot.who[0]]?.now, b = to && see(to);
       if (a && b) {
         c.setLineDash([3, 9]); c.lineCap = 'round'; c.strokeStyle = '#10162b'; c.lineWidth = 4; c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(b.x, b.y); c.stroke(); c.setLineDash([]);
@@ -662,7 +684,7 @@ export class Film {
     }
 
     // A ring bursts out from the moment itself.
-    if (shot && !['start', 'ride', 'far', 'trek'].includes(shot.kind) && street < 1) {
+    if (shot && !['start', 'ride', 'far', 'trek', 'exits'].includes(shot.kind) && street < 1) {
       const since = film - this.line.keyOf(x), from = shot.who.length ? people[shot.who[0]]?.now : shot.place;
       const s = from && see(from);
       if (s && since >= 0 && since < 1_300) for (const late of [0, 220]) {
@@ -719,22 +741,34 @@ export class Film {
     c.lineCap = 'round'; c.lineJoin = 'round';
     const names: { x: number; y: number; words: string }[] = [];
     shot.beats!.slice(0, last + 1).forEach((b) => {
+      if (b.mode === 'rest') return;
       const to = Math.min(b.to, at), ends = [b.from, to].map((w) => whereAt(route, w)), pts = [ends[0], ...route.filter((s) => s.at > b.from && s.at < to), ends[1]].flatMap((p) => { const s = p && see(p); return s ? [s] : []; });
       const line = () => { c.beginPath(); pts.forEach((p, i) => (i ? c.lineTo(p.x, p.y) : c.moveTo(p.x, p.y))); c.stroke(); };
       // The whole of the line they're on, faintly, so it's clear where it's going.
       if (b === now && b.stations) { const all = b.stations.map(see); c.globalAlpha = 0.3; c.strokeStyle = b.colour; c.lineWidth = 7; c.beginPath(); all.forEach((p, i) => p && (i ? c.lineTo(p.x, p.y) : c.moveTo(p.x, p.y))); c.stroke(); c.globalAlpha = 1; }
-      if (b.mode === 'walk') { c.setLineDash([0.1, 10]); c.strokeStyle = '#fff'; c.lineWidth = 8.5; line(); c.strokeStyle = '#ff6a1f'; c.lineWidth = 5.5; line(); c.setLineDash([]); } else { c.strokeStyle = '#fff'; c.lineWidth = 11; line(); c.strokeStyle = b.colour; c.lineWidth = 7; line(); }
+      if (b.mode === 'walk') { c.setLineDash([0.1, 10]); c.strokeStyle = '#fff'; c.lineWidth = 8.5; line(); c.strokeStyle = b.colour === '#c2410c' ? '#ff6a1f' : '#3f6fff'; c.lineWidth = 5.5; line(); c.setLineDash([]); } else { c.strokeStyle = '#fff'; c.lineWidth = 11; line(); c.strokeStyle = b.colour; c.lineWidth = 7; line(); }
       b.stations?.forEach((st, k, list) => {
         const s = see(st), end = k === 0 || k === list.length - 1;
-        if (!s || (b !== now && !end)) return;
+        if (!s || (b !== now && !end && now.mode !== 'rest')) return;
         c.fillStyle = '#fff'; c.strokeStyle = end ? '#10162b' : b.colour; c.lineWidth = end ? 3.5 : 2.5; c.beginPath(); c.arc(s.x, s.y, end ? 6.5 : 4, 0, Math.PI * 2); c.fill(); c.stroke();
-        if (end && b === now) names.push({ x: s.x + 12, y: s.y, words: st.name });
+        if (end && (b === now || now.mode === 'rest')) names.push({ x: s.x + 12, y: s.y, words: st.name });
       });
     });
     c.font = '800 14px Overpass, sans-serif'; c.textAlign = 'left'; c.textBaseline = 'middle'; c.lineWidth = 4; c.strokeStyle = '#fff'; c.fillStyle = '#10162b';
     for (const n of names) { const wide = c.measureText(n.words).width, left = n.x + wide > this.el.clientWidth - 8 ? n.x - wide - 24 : n.x; c.strokeText(n.words, left, n.y); c.fillText(n.words, left, n.y); }
   }
 
+  /** Everywhere each of them went since it was set, one in orange and one in yellow. */
+  private drawDuel(c: CanvasRenderingContext2D, see: (p: LatLng) => { x: number; y: number } | null, x: Piece, at: number, street: number) {
+    const shot = x.shot!;
+    c.lineCap = 'round'; c.lineJoin = 'round';
+    [...shot.who].reverse().forEach((i, k, all) => {
+      const route = this.r.routes[i], pts = [whereAt(route, shot.from), ...route.filter((s) => s.at > shot.from && s.at < at), whereAt(route, Math.max(shot.from, at))].flatMap((p) => { const s = p && see(p); return s ? [s] : []; });
+      for (const [ink, wide] of [['#fff', 10.5], [k === all.length - 1 ? '#ff6a1f' : '#ffc21a', 6.5]] as const) { c.globalAlpha = 1 - 0.75 * street; c.strokeStyle = ink; c.lineWidth = wide; c.beginPath(); pts.forEach((p, n) => (n ? c.lineTo(p.x, p.y) : c.moveTo(p.x, p.y))); c.stroke(); }
+      if (pts[0]) { c.fillStyle = '#fff'; c.strokeStyle = '#10162b'; c.lineWidth = 3; c.beginPath(); c.arc(pts[0].x, pts[0].y, 5.5, 0, Math.PI * 2); c.fill(); c.stroke(); }
+    });
+    c.globalAlpha = 1;
+  }
   private hatOn(c: CanvasRenderingContext2D, w: Wearing, x: number, foot: number, wide: number) {
     const key = `${w.hat}${w.ink}`;
     let img = this.art.get(key);

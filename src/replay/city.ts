@@ -74,6 +74,8 @@ export class City implements CustomLayerInterface {
   /** How much of the city has risen, how far into the film it is, and what the camera is watching. */
   grow = 1; time = 0; cut = 0;
   /** Whether trees move out of the way. */
+  /** How red it is outside the zone. */
+  red = 0.6;
   prune = 0;
   /** Whether bridges and landmarks are opened up too. Not for anyone standing on one. */
   under = false;
@@ -321,7 +323,7 @@ export class City implements CustomLayerInterface {
       s.v3('uEye', eye); s.v2('uTarget', target); s.f('uCut', this.cut); s.f('uGap', Math.min(20, Math.max(7, away * 0.06)));
       if (flat) return s;
       s.v3('uSun', sun); s.v3('uSunColour', glare); s.v3('uZenith', zenith); s.v3('uHorizon', horizon); s.v3('uGroundLight', blend(horizon.map((v) => v * 0.28) as V3, [0.05, 0.045, 0.05], night));
-      s.f('uNight', night); s.f('uHaze', mix(0.00009, 0.00016, night)); s.f('uLit', 1); s.f('uMirror', 0);
+      s.v3('uZone', this.wall ? [...this.local(this.wall), this.wall.r] : [0, 0, 0]); s.f('uRed', this.red); s.f('uNight', night); s.f('uHaze', mix(0.00009, 0.00016, night)); s.f('uLit', 1); s.f('uMirror', 0);
       const at: number[] = [], colours: number[] = [];
       for (let i = 0; i < 6; i++) { const l = lit[i]; at.push(...(l ? [...this.local(l), l.r, l.power] : [0, 0, 1, 0])); colours.push(...(l?.colour ?? [0, 0, 0])); }
       s.list4('uPlace[0]', at); s.list3('uPlaceColour[0]', colours);

@@ -156,6 +156,12 @@ export class Network {
     return (ways.find((w) => w.reduce((n, l) => n + l.cost, 0) === cost) ?? ways[0]).map(({ line, name, stations }) => ({ line, name, stations: stations.map((s) => this.stations[s]) }));
   }
 
+  /** The likeliest train between two places, for someone who went out of sight near one station and turned up near another. */
+  guess(a: LatLng, b: LatLng, within = 450): RailLeg[] {
+    const [from, to] = [this.nearestStation(a, within), this.nearestStation(b, within)];
+    return from === null || to === null || from === to ? [] : this.way(from, to, false).map(({ line, name, stations }) => ({ line, name, stations: stations.map((s) => this.stations[s]) }));
+  }
+
   /** Every stop reachable on one bus from the stops near here. */
   busesFrom(here: LatLng, within: number, hour: number, perStop: number = RULES.fares.busPerStop): { fares: BusStopFare[]; lines: LatLng[][][] } {
     const night = hour < 5;

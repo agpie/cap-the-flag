@@ -54,6 +54,7 @@ npm run test:zombies # two phones and seven bots play Zombies, twenty times fast
 npm run test:endgame # the last circle, with a showdown
 npm run test:replay  # the film at the end, and deleting it
 npm run test:hats    # choosing hats, and who can see them
+npm run test:snaps   # optional photos in Zombies, from the camera to the replay
 npm run test:bots    # two phones and three bots, with messages and the cards for two pairs
 ```
 

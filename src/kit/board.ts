@@ -13,6 +13,8 @@ export interface Notice {
   /** What its button says, and does as well as closing it. */
   button?: string;
   press?: () => void;
+  /** A second button that only closes it. */
+  skip?: string;
   /** False once it no longer matters. */
   live: () => boolean;
 }
@@ -53,6 +55,7 @@ export class Board {
       ok.type = 'button';
       ok.addEventListener('click', () => { this.queue.shift(); this.update(); n.press?.(); });
       box.append(top, make('ul', 'board-rows'), make('p'), ok);
+      if (n.skip) { const no = make('button', 'wide', n.skip) as HTMLButtonElement; no.type = 'button'; no.addEventListener('click', () => { this.queue.shift(); this.update(); }); box.append(no); }
       this.el.replaceChildren(box);
       if (moves()) { this.flickedAt = Date.now(); const t = setInterval(() => { this.update(); if (Date.now() - this.flickedAt > FLICK_MS) clearInterval(t); }, 50); }
     }

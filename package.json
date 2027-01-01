@@ -15,7 +15,8 @@
     "test:zombies": "tsx tests/zombie-phones.ts",
     "test:endgame": "tsx tests/endgame-phones.ts",
     "test:replay": "tsx tests/replay-phones.ts",
-    "test:hats": "tsx tests/hat-phones.ts"
+    "test:hats": "tsx tests/hat-phones.ts",
+    "test:snaps": "tsx tests/snap-phones.ts"
   },
   "dependencies": {
     "@fontsource/doto": "^6.0.0",

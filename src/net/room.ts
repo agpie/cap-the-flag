@@ -35,6 +35,8 @@ export type Body =
   | { type: 'plan'; game: string; for: string; locked: string }
   | { type: 'flag'; game: string; flag: number; at: number }
   | { type: 'photo'; game: string; flag: number; jpeg: string }
+  /** A photo from a shared challenge in Zombies, with its caption. Only sent once the game is over, because it would give away where someone was. */
+  | { type: 'snap'; game: string; n: number; caption: string; jpeg: string }
   | { type: 'exits'; game: string; exits: Place[]; at: number }
   | { type: 'escaped'; game: string; at: number }
   /** A runner's fare. Sent again with the same trip name if it changes; the latest `sent` wins. */
@@ -58,7 +60,7 @@ export type Body =
   | { type: 'alert'; text: string }
   /** Between chasers. Sealed with its own key, which is locked for each chaser in `to`, so runners can't read it. */
   /** Where someone went, sent once the game is over. A runner adds their flags. */
-  | { type: 'route'; game: string; packed: string; flags: Place[] | null }
+  | { type: 'route'; game: string; packed: string; flags: Place[] | null; /** How many photos are on their way too, so that nobody starts watching without them. */ snaps?: number }
   | { type: 'chat'; game: string; to: string[]; keys: string[]; sealed: string };
 
 export interface Message { id: string; from: string; at: number; body: Body }
@@ -67,7 +69,7 @@ export interface Message { id: string; from: string; at: number; body: Body }
 const LIVE_KIND = 24_517;
 const STORED_KIND = 4_517;
 const STORED: readonly Body['type'][] = [
-  'join', 'leave', 'start', 'plan', 'flag', 'photo', 'exits', 'escaped', 'trip', 'earn', 'stray', 'challenge', 'card', 'caught', 'cancel', 'alert', 'chat', 'zombie', 'route',
+  'join', 'leave', 'start', 'plan', 'flag', 'photo', 'exits', 'escaped', 'trip', 'earn', 'stray', 'challenge', 'card', 'caught', 'cancel', 'alert', 'chat', 'zombie', 'route', 'snap',
 ];
 const isStored = (b: Body) => STORED.includes(b.type);
 
@@ -191,6 +193,10 @@ export function parseBody(v: unknown): Body | null {
       return isId(b.game) && isFlag(b.flag) && str(b.jpeg, PHOTO.maxChars) && BASE64.test(b.jpeg)
         ? { type: 'photo', game: b.game, flag: b.flag, jpeg: b.jpeg }
         : null;
+    case 'snap':
+      return isId(b.game) && num(b.n) && b.n >= 0 && typeof b.caption === 'string' && b.caption.length <= PHOTO.maxCaption && str(b.jpeg, PHOTO.maxChars) && BASE64.test(b.jpeg)
+        ? { type: 'snap', game: b.game, n: b.n, caption: b.caption, jpeg: b.jpeg }
+        : null;
     case 'exits': {
       const exits = parsePlaces(b.exits);
       return isId(b.game) && num(b.at) && exits ? { type: 'exits', game: b.game, exits, at: b.at } : null;
@@ -232,7 +238,7 @@ export function parseBody(v: unknown): Body | null {
       return parseZombie(b);
     case 'route': {
       const flags = b.flags === null || b.flags === undefined ? null : parsePlaces(b.flags);
-      return isId(b.game) && str(b.packed, MAX_ROUTE) && /^[\w-]*$/.test(b.packed) ? { type: 'route', game: b.game, packed: b.packed, flags } : null;
+      return isId(b.game) && str(b.packed, MAX_ROUTE) && /^[\w-]*$/.test(b.packed) ? { type: 'route', game: b.game, packed: b.packed, flags, ...(num(b.snaps) && b.snaps > 0 && b.snaps <= 6 ? { snaps: b.snaps } : {}) } : null;
     }
     case 'chat':
       return isId(b.game) && isIds(b.to) && Array.isArray(b.keys) && b.keys.length === b.to.length && b.keys.every((k) => str(k, 400)) && str(b.sealed, 32_000)
@@ -363,7 +369,7 @@ export class Room {
     const stored = isStored(body);
     const now = Math.floor(Date.now() / 1000);
     const tags = [['t', this.keys.topic]];
-    if (stored) tags.push(['expiration', String(now + Math.floor((body.type === 'route' ? NETWORK.keepRoutesMs : NETWORK.keepForMs) / 1000))]);
+    if (stored) tags.push(['expiration', String(now + Math.floor((body.type === 'route' || body.type === 'snap' ? NETWORK.keepRoutesMs : NETWORK.keepForMs) / 1000))]);
     const event = finalizeEvent(
       { kind: stored ? STORED_KIND : LIVE_KIND, created_at: now, tags, content: await seal(this.keys.key, body) },
       secret,

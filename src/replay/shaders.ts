@@ -25,6 +25,9 @@ vec3 shine(vec3 N, vec3 V, vec3 L, vec3 F0, float rough) {
   return D * G * F / (4. * nv * max(nl, .05)) * nl;
 }
 vec3 film(vec3 c) { c *= .8; c = (c * (2.51 * c + .03)) / (c * (2.43 * c + .59) + .14); return pow(clamp(c, 0., 1.), vec3(1. / 2.2)); }
+/** Everything outside the zone is red: its middle, and how wide it is, or 0 if there isn't one. */
+uniform vec3 uZone; uniform float uRed;
+vec3 outside(vec3 c, vec2 p) { if (uZone.z <= 0.) return c; float k = smoothstep(-3., 9., distance(p, uZone.xy) - uZone.z) * uRed; return mix(c, vec3(.95, .07, .05) * (.16 + dot(c, vec3(.45))), k); }
 vec3 haze(vec3 c, float far) { return mix(c, uHorizon, (1. - exp(-far * uHaze)) * .85); }
 `;
 const HEAD = '#version 300 es\nprecision highp float;\nprecision highp int;\n';
@@ -144,7 +147,7 @@ void main() {
   vec3 c = base * (1. - F) * (sky(N, 1.) * 1.05 * shut + uSunColour * nl * .9);
   c += sky(R, rough) * F * mix(1., 2.2, step(rough, .2)) * shut + shine(N, V, uSun, F0, rough) * uSunColour;
   c += light + glow(vAt.xy, z, 1.);
-  c = haze(c, far);
+  c = haze(outside(c, vAt.xy), far);
   if (z > open - .7 && uCut > 0. && open < 200.) c = mix(c, vec3(1.), .35);
   if (uMirror > 0.) { c *= vec3(.62, .74, .8); if (z < .3) discard; }
   o = vec4(film(c), 1.);
@@ -177,7 +180,7 @@ void main() {
   spark += uSunColour * caustic(vAt) * .09 * max(uSun.z, 0.) * calm + glow(vAt, 0., 1.) * .7;
   // First the water itself, then, over the top of the reflections, a broken surface.
   float broken = smoothstep(.9, 1.9, h);
-  o = uOver > 0. ? vec4(film(haze(c + spark, far)), mix(.34, .82, broken) + (1. - fres) * .12) : vec4(film(haze(c, far)), 1.);
+  o = uOver > 0. ? vec4(film(haze(outside(c + spark, vAt), far)), mix(.34, .82, broken) + (1. - fres) * .12) : vec4(film(haze(outside(c, vAt), far)), 1.);
 }`;
 
 export const TREE_VERT = `${HEAD}${DEPTH}
@@ -207,7 +210,7 @@ void main() {
   // Leaves let some light through, so they glow when the sun is behind them, and light wraps round the edge.
   float wrap = max((dot(N, uSun) + .45) / 1.45, 0.), through = pow(max(dot(-V, normalize(uSun + N * .35)), 0.), 3.);
   vec3 c = leaf * (sky(N, 1.) * mix(.45, 1.1, vUp * .5 + .5) + uSunColour * wrap * .8 * smoothstep(-.02, .05, uSun.z)) + vec3(.32, .42, .06) * uSunColour * through * .55 * smoothstep(-.02, .05, uSun.z);
-  o = vec4(film(haze(c + glow(vAt.xy, vAt.z, 1.) * .5 + leaf * uNight * .05, distance(uEye, vAt))), 1.);
+  o = vec4(film(haze(outside(c + glow(vAt.xy, vAt.z, 1.) * .5 + leaf * uNight * .05, vAt.xy), distance(uEye, vAt))), 1.);
 }`;
 
 /** Flags, and the light that stands over a place. Both are built from one small grid. */

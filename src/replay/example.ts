@@ -27,7 +27,7 @@ const NAMES = ['Alex', 'Sam', 'Priya', 'Jo', 'Theo', 'Mia', 'Ben', 'Zara', 'Kai'
 /** Metres a second: strolling, and nearly caught. */
 const WALK = 1.35, HURRY = 1.75;
 
-export interface Kit { net: Network; ground: Ground | null; walks: Record<string, [number, number][]>; thing?: (id: string) => string; near?: (p: LatLng) => string | null; things: string[]; photo?: (name: string) => string }
+export interface Kit { net: Network; ground: Ground | null; walks: Record<string, [number, number][]>; thing?: (id: string) => string; near?: (p: LatLng) => string | null; things: string[]; photo?: (name: string) => string; selfie?: (people: number, dice: () => number) => string }
 interface Person { name: string; id: string; node: number; t: number; steps: Step[]; chaser: boolean }
 
 type Made = { game: Game; messages: Message[]; replay: Replay };
@@ -85,20 +85,41 @@ function invent(kind: 'zombies' | 'classic', kit: Kit, random: () => number): Ma
   const fitsFor = (p: Person, q: LatLng) => (p.chaser ? !room || distanceM(room, q) < room.r + 500 : fits(q));
   const at = (p: Person, when: number): LatLng => { const s = whereAt(p.steps, when)!; return { lat: s.lat, lng: s.lng }; };
   const stand = (p: Person, until: number) => { if (until > p.t + SEC) { p.steps.push({ ...p.steps.at(-1)!, at: until, gap: false }); p.t = until; } };
+  let riding = false;
   /** Walks there, getting in at `by` if there's time, and by Tube if there isn't. */
   const go = (p: Person, to: number, by?: number, speed = WALK) => {
     if (to === p.node) { if (by) stand(p, by); return; }
     const path = streets.path(p.node, to);
     const need = path ? (path.m / speed) * SEC : Infinity;
     if (!path || (by && need > (by - p.t) * 1.35)) {
+      // To a station, a train, and out at another one, if there's time.
+      const [a, b] = [net.nearestStation(streets.nodes[p.node], 700), net.nearestStation(streets.nodes[to], 700)];
+      if (a !== null && b !== null && a !== b && net.hasTrains(a) && net.hasTrains(b) && !riding) {
+        const down = streets.nearest(net.stations[a]), up = streets.nearest(net.stations[b]), walks = [streets.path(p.node, down)?.m ?? Infinity, streets.path(up, to)?.m ?? Infinity], ride = ((net.faresFrom(a)[b]?.minutes ?? Infinity) + 2.5) * MIN, feet = ((walks[0] + walks[1]) / HURRY) * SEC;
+        if (down !== up && (!by || feet + ride <= by - p.t)) {
+          riding = true;
+          const spare = by ? by - p.t - feet - ride : 0;
+          go(p, down, undefined, HURRY); stand(p, p.t + spare * 0.6);
+          const began = p.t + SEC, there = began + ride, last = p.steps.at(-1)!;
+          p.steps.push({ ...last, at: began, gap: false }, { ...streets.nodes[up], at: there, gap: true });
+          if (!p.chaser) say(p, there, { type: 'trip', game: G, trip: `t${messages.length}`, mode: 'train', label: `${net.stations[a].name} to ${net.stations[b].name}`, cost: net.legs(a, b).reduce((n, l) => n + l.cost, 0), undone: false, at: there, sent: there });
+          p.node = up; p.t = there;
+          go(p, to, by, HURRY);
+          riding = false;
+          return;
+        }
+      }
+      // If not, they hurry along the streets, as if they'd caught a cab. Only as a last resort do they vanish and turn up there.
+      if (!path || !by || by <= p.t || path.m / ((by - p.t) / SEC) > 7.5) {
       const arrive = by ?? p.t + 8 * MIN, leave = Math.max(p.t + 10 * SEC, arrive - Math.max(3 * MIN, (distanceM(streets.nodes[p.node], streets.nodes[to]) / 8) * SEC));
       const was = streets.nodes[p.node], there = Math.max(arrive, leave + SEC), ends = [spotName(was), spotName(streets.nodes[to])];
       p.steps.push({ ...p.steps.at(-1)!, at: leave, gap: false }, { ...streets.nodes[to], at: there, gap: true });
       if (!p.chaser && ends[0] !== ends[1]) say(p, there, { type: 'trip', game: G, trip: `t${messages.length}`, mode: 'train', label: `${ends[0]} to ${ends[1]}`, cost: 240, undone: false, at: there, sent: there });
       p.node = to; p.t = Math.max(arrive, leave + SEC);
       return;
+      }
     }
-    if (by) stand(p, by - need);
+    if (by && by - need > p.t) stand(p, by - need);
     const began = p.t, ms = by ? by - p.t : need;
     let gone = 0;
     path.nodes.forEach((n, i) => {
@@ -274,6 +295,9 @@ function invent(kind: 'zombies' | 'classic', kit: Kit, random: () => number): Ma
     const p = shuffle(runners()).find((x) => !not.includes(x) && x.t > when), at0 = p && whereAt(p.steps, when), label = dares.pop();
     if (p && at0 && !at0.gap && label && when > began + 2 * MIN) say(p, when, { type: 'earn', game: G, label, amount: 300 + Math.floor(random() * 4) * 100, at: when });
   };
+  /** Some people can't resist. */
+  const SMACK = { race: ['Too slow!', 'Was that your top speed?', 'See you at the finish. Oh wait', 'I even stopped for a coffee'], rendezvous: ['We made it!', 'Nobody saw us. Probably', 'Best friends, worst hiding place'], potato: ['All yours!', 'Enjoy!', 'No returns'], showdown: ['Found it!', 'Never been so happy to see one'] };
+  const snaps: { n: number; from: string; jpeg: string; caption: string }[] = [], snap = (n: number, p: Person, kind: keyof typeof SMACK, two = 1) => { const jpeg = kit.selfie?.(two, random); if (jpeg && random() < 0.8) snaps.push({ n, from: p.id, jpeg, caption: random() < 0.85 ? pick(SMACK[kind]) : '' }); };
   let events = 0;
   const together = (when: number, what: 'rendezvous' | 'race' | 'potato') => {
     when = begin(when);
@@ -292,6 +316,7 @@ function invent(kind: 'zombies' | 'classic', kit: Kit, random: () => number): Ma
     apart([b], 90, b.t, () => wander(b, Math.max(when, a.t) + late, spot));
     if (what !== 'race') stand(a, b.t);
     if (a.t < from + 11.5 * MIN) zombie(a, a.t, what === 'potato' ? { do: 'pass', n, to: b.id } : { do: 'reach', n });
+    if (a.t < from + 11.5 * MIN) { snap(n, a, what, what === 'rendezvous' ? 2 : 1); if (what === 'rendezvous' && random() < 0.5) snap(n, b, what, 2); }
     if (what === 'potato') {
       // Whoever still has it when time is up pays for it.
       const over = from + 12 * MIN;
@@ -360,7 +385,7 @@ function invent(kind: 'zombies' | 'classic', kit: Kit, random: () => number): Ma
         zombie(a, t, { do: 'event', n, kind: 'showdown', who: [a.id, b.id], place: null, thing: pick(kit.things) });
         const spot = somewhere(a.node, 60, 260);
         wander(a, t + between(70, 130) * SEC, spot ?? undefined);
-        zombie(a, a.t, { do: 'reach', n });
+        zombie(a, a.t, { do: 'reach', n }); snap(n, a, 'showdown');
         others(a.t, a);
         t = a.t;
         t = chase(later(1.5, 3), b, true);
@@ -415,6 +440,6 @@ function invent(kind: 'zombies' | 'classic', kit: Kit, random: () => number): Ma
 
   const over = game(), end = over.end?.at ?? t;
   const photos = messages.flatMap((m) => (m.body.type === 'photo' ? [{ flag: m.body.flag, jpeg: m.body.jpeg }] : []));
-  return { game: over, messages, replay: makeReplay({ game: over, messages, routes: new Map(people.map((p) => [p.id, thin(p.steps.filter((s) => s.at <= end + MIN), 3)])), flags, photos, thing: kit.thing, near: kit.near, rail: (label, cost) => net.rail(label, cost), now: end + SEC }) };
+  return { game: over, messages, replay: makeReplay({ game: over, messages, routes: new Map(people.map((p) => [p.id, thin(p.steps.filter((s) => s.at <= end + MIN), 3)])), flags, photos, thing: kit.thing, near: kit.near, rail: (label, cost) => net.rail(label, cost), guess: (a, b) => net.guess(a, b), snaps, now: end + SEC }) };
 }
 

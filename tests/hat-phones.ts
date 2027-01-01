@@ -13,6 +13,23 @@ check(await c.page.evaluate(() => [...document.querySelectorAll('#players li')].
 await c.page.reload();
 await c.page.waitForFunction(() => document.querySelectorAll('#players .hat').length === 4, null, { timeout: 15_000 });
 check((await c.page.textContent('#hat span')) === 'Change your hat', 'hats survive a reload');
+// ---------- The same hat ----------
+const worn = (p: typeof r, name: string) => p.page.evaluate((n) => [...document.querySelectorAll('#players li')].find((li) => li.textContent!.includes(n))!.querySelector('.hat')!.innerHTML, name);
+const ring = () => c.page.locator('#hat-inks button').evaluateAll((all) => all.map((b) => (b as HTMLButtonElement).disabled));
+await c.page.click('#hat');
+await c.page.click(`#hat-list button[aria-label="${HATS[0]}"]`);
+check((await ring()).filter(Boolean).length === 1 && (await ring())[5], 'someone else can choose the same hat, but not in the same colour');
+await c.page.click('#hat-done');
+await c.page.waitForTimeout(600);
+check((await worn(r, 'Kit')) !== (await worn(r, 'Rae')), 'so the two are different');
+await r.page.click('#hat'); await c.page.click('#hat');
+// Both press the same colour before either has heard from the other.
+await Promise.all([r, c].map((p) => p.page.click('#hat-inks button >> nth=7')));
+await Promise.all([r, c].map((p) => p.page.click('#hat-done')));
+await r.page.waitForFunction(() => { const [a, b] = ['Rae', 'Kit'].map((n) => [...document.querySelectorAll('#players li')].find((li) => li.textContent!.includes(n))?.querySelector('.hat')?.innerHTML); return a !== b; }, null, { timeout: 10_000 }).catch(() => {});
+await r.page.waitForTimeout(1_000);
+check((await worn(r, 'Kit')) !== (await worn(r, 'Rae')) && (await worn(c, 'Kit')) !== (await worn(c, 'Rae')), 'and if two people choose at the same moment, one of them changes colour');
+if (shots) await r.page.screenshot({ path: `${shots}/hats-same.png` });
 const onMap = (p: typeof r) => p.page.evaluate(() => [...document.querySelectorAll<HTMLElement>('#map .pin')].map((e) => ({ hat: !!e.querySelector('.hat'), me: e.classList.contains('me'), blip: e.classList.contains('blip'), name: e.querySelector('span')?.textContent ?? '' })));
 
 await r.page.selectOption('#length', 'practiceZombies');

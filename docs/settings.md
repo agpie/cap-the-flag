@@ -153,8 +153,13 @@ Every number the game uses. Coins and times for single cards and challenges are 
 | Length | About 2 to 4½ minutes, longer with more players |
 | First clip / last clip | 13 seconds, or 9.5 in the classic game / 14.5 seconds |
 | The runner’s head start, in the classic game | Up to 30 seconds. 2.7 to 5.5 for each ride, and 1.3 to 5 for each walk |
-| A flag | 10.5 seconds, with the photo after 2 |
-| A trap, race or close call | 10.5 / 10.5 / 9.5 seconds |
+| A flag | 13 seconds. The photo fills the screen for about 4 of them |
+| A trap / race / close call | 10.5 / 13 / 9.5 seconds |
+| The exits opening | 7 seconds |
+| The longest trip / the furthest anyone got | Up to 18 seconds each |
+| A photo from a shared challenge in Zombies | Makes its clip 4.5 seconds longer |
+| Time to say yes to taking that photo | 3 minutes |
+| Longest caption | 60 letters |
 | Going back to show someone else | Up to 6 minutes in the first third of the game, then 3½ |
 | Camera angles tried for each clip, to see past buildings | 24 ways round, 3 distances and 3 heights |
 | Music: opening, journeys, chases, endgame, last screen | 60, 84, 118, 60 and 60 beats a minute |
@@ -162,7 +167,7 @@ Every number the game uses. Coins and times for single cards and challenges are 
 | The endgame’s music | The last 80 seconds at most |
 | Flat map | When zoomed out past the width of a few streets |
 | Places named in captions | Within 380 m |
-| Wait for everyone’s route | 20 seconds |
+| Wait for everyone’s route and photos | 20 seconds |
 | A chaser gets a catch if they were within | 80 m |
 | A close call is within | 70 m, with no catch for 3 minutes |
 | Moments closer together than this share one clip, if they’re about the same people | 45 seconds |
