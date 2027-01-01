@@ -31,12 +31,16 @@ export interface Parts {
   near?: (p: LatLng) => string | null;
   /** Which lines a train trip took, and every station on the way. */
   rail?: (label: string, cost: number) => RailLeg[];
+  /** The likeliest train between two places, for anyone who didn't pay for one. */
+  guess?: (a: LatLng, b: LatLng) => RailLeg[];
+  /** Photos from shared challenges: which one, and who took it. */
+  snaps?: readonly { n: number; from: string; jpeg: string; caption: string }[];
   now: number;
 }
 
 export const shortName = (name: string) => name.replace(/ \(bot\)$/, '');
 
-export function makeReplay({ game: g, messages, routes, flags, photos, thing, near, rail, now }: Parts): Replay {
+export function makeReplay({ game: g, messages, routes, flags, photos, thing, near, rail, guess, snaps = [], now }: Parts): Replay {
   const began = clockStart(g), end = endOf(g, now) ?? { how: 'cancelled' as const, at: now };
   const t = (at: number) => Math.round(at - began);
   const names = new Map<string, string>(), hats = new Map<string, Wearing>();
@@ -120,13 +124,15 @@ export function makeReplay({ game: g, messages, routes, flags, photos, thing, ne
       add(e.at, kind, e.who, title, words, e.place);
       const ended = (from: string, what: string) => messages.find((m) => m.from === from && m.body.type === 'zombie' && m.body.game === g.id && m.body.do === what && m.body.n === e.n)?.body as { at: number } | undefined;
       const when = (from: string, what: string) => { const m = ended(from, what); return m ? real(m.at) : over; };
-      if (e.kind === 'race' && e.winner) add(when(e.winner, 'reach'), 'race', e.who, `${nameOf(e.winner)} wins the race`, `Against ${and(e.who.filter((id) => id !== e.winner).map(nameOf))}`, e.place);
-      if (e.kind === 'rendezvous' && e.reached.length) add(Math.min(...e.who.map((id) => when(id, 'reach'))), 'meet', e.who, `${and(e.who.map(nameOf))} met up`, 'They both get the coins', e.place);
+      const of = (from?: string) => { const list = snaps.filter((s) => s.n === e.n && n(s.from) >= 0 && (!from || s.from === from)).map((s) => ({ by: n(s.from), jpeg: s.jpeg, caption: s.caption })); return list.length ? { snaps: list } : {}; }, set = { began: t(e.at) };
+      if (e.kind === 'race' && e.winner) add(when(e.winner, 'reach'), 'race', [e.winner, ...e.who.filter((id) => id !== e.winner)], `${nameOf(e.winner)} wins the race`, `Against ${and(e.who.filter((id) => id !== e.winner).map(nameOf))}`, e.place, { ...set, ...of() });
+      if (e.kind === 'rendezvous' && e.reached.length) add(Math.min(...e.who.map((id) => when(id, 'reach'))), 'meet', e.who, `${and(e.who.map(nameOf))} met up`, 'They both get the coins', e.place, { ...set, ...of() });
       if (e.kind === 'potato' && e.losers[0]) add(over, 'potato', [e.losers[0]], `${nameOf(e.losers[0])} is left with the hot potato`, 'And pays for it');
       if (e.kind === 'showdown' && e.losers.length) add(over, 'lost', e.losers, `${and(e.losers.map(nameOf))} lost the showdown`, 'Now the chasers can see them');
-      if (e.kind === 'showdown') for (const id of e.reached) add(when(id, 'reach'), 'found', [id], `${nameOf(id)} found one`, 'Safe for now');
+      if (e.kind === 'showdown') for (const id of e.reached) add(when(id, 'reach'), 'found', [id], `${nameOf(id)} found one`, 'Safe for now', null, of(id));
     }
-    for (const m of messages) if (m.body.type === 'zombie' && m.body.game === g.id && m.body.do === 'pass') add(real(m.body.at), 'pass', [m.from, m.body.to], `${nameOf(m.from)} passes it to ${nameOf(m.body.to)}`, 'Now it’s their problem');
+    const passed = (event: number, from: string) => { const s = snaps.filter((x) => x.n === event && x.from === from).slice(-1).map((x) => ({ by: n(x.from), jpeg: x.jpeg, caption: x.caption })); return s.length ? { snaps: s } : {}; };
+    for (const m of messages) if (m.body.type === 'zombie' && m.body.game === g.id && m.body.do === 'pass') add(real(m.body.at), 'pass', [m.from, m.body.to], `${nameOf(m.from)} passes it to ${nameOf(m.body.to)}`, 'Now it’s their problem', null, passed(m.body.n, m.from));
   } else if (end.how === 'touch' || end.how === 'meter') {
     const by = catcher(g.runners[0], end.at, g.teams.flat());
     add(end.at, 'caught', by ? [...g.runners, by] : g.runners, `${and(runners)} ${runners.length > 1 ? 'are' : 'is'} caught`, end.how === 'meter' ? 'The capture meter filled up' : by ? `By ${nameOf(by)}` : '');
@@ -138,7 +144,7 @@ export function makeReplay({ game: g, messages, routes, flags, photos, thing, ne
   /** Underground trips show as a gap in the route. Buses are only known from the trips runners paid for. */
   const trips: Trip[] = [], drawn: Step[][] = [];
   const ridesOf = (id: string, i: number): { buses: number; trains: number; hiddenMs: number; ride?: Ride } => {
-    const paid = g.money.filter((e) => e.kind === 'trip' && !e.undone && (e.by ?? g.runners[0]) === id) as { mode: 'train' | 'bus'; label: string; at: number; cost: number }[];
+    const paid = g.money.filter((e) => e.kind === 'trip' && !e.undone && (e.by ?? g.runners[0]) === id) as { mode: 'train' | 'bus'; label: string; at: number; cost: number; off?: number }[];
     const made: Step[] = [];
     let hiddenMs = 0, ride: Ride | undefined;
     const longest = (r: Ride) => { if (!ride || r.to - r.from > ride.to - ride.from) ride = r; };
@@ -147,20 +153,20 @@ export function makeReplay({ game: g, messages, routes, flags, photos, thing, ne
       if (!s.gap || !was || distanceM(was, s) < 350) return void made.push(s);
       hiddenMs += s.at - was.at;
       const trip = paid.find((p) => p.mode === 'train' && Math.abs(t(p.at) - s.at) < 3 * 60_000), ends = [near?.(was), near?.(s)];
-      const legs = (trip && rail?.(trip.label, trip.cost)) ?? [];
-      if (trip && legs.length) {
+      const long = distanceM(was, s) > 700 && distanceM(was, s) < ((s.at - was.at) / 1_000) * 22 && s.at - was.at < 40 * 60_000, known = (trip && rail?.(trip.label, trip.cost)) ?? [], legs = known.length ? known : long ? guess?.(was, s) ?? [] : [];
+      if (legs.length) {
         // The phone lost touch underground, but it's known which stations they went through.
         const stops = legs.flatMap((l, n) => l.stations.slice(n ? 1 : 0)), far = [was, ...stops, s].map((p, n, all) => (n ? distanceM(all[n - 1], p) + 200 : 0)), total = far.reduce((a, b) => a + b, 0);
         let gone = 0, at = 0;
         const when = stops.map((_, n) => { gone += far[n + 1]; return Math.round(was.at + ((s.at - was.at) * gone) / total); });
         made.push(...stops.map((p, n) => ({ lat: p.lat, lng: p.lng, at: when[n], gap: true })));
-        trips.push({ who: i, mode: 'train', from: was.at, to: s.at, parts: legs.map((l) => { const from = when[at]; at += l.stations.length - 1; return { name: lineName(l.name), colour: lineColour(l.line), words: `${l.stations[0].name} to ${l.stations.at(-1)!.name}`, from, to: when[at], stations: l.stations.map(({ lat, lng, name }) => ({ lat, lng, name })) }; }) });
+        trips.push({ who: i, mode: 'train', from: was.at, to: s.at, ...(known.length ? { cost: trip!.cost - (trip!.off ?? 0) } : {}), parts: legs.map((l) => { const from = when[at]; at += l.stations.length - 1; return { name: lineName(l.name), colour: lineColour(l.line), words: `${known.length ? '' : 'Probably '}${l.stations[0].name} to ${l.stations.at(-1)!.name}`, from, to: when[at], stations: l.stations.map(({ lat, lng, name }) => ({ lat, lng, name })) }; }) });
       }
       made.push(s);
       // Long enough to be a train, and not a phone that was off for half an hour.
       if (s.at - was.at < 40 * 60_000 && distanceM(was, s) > 900) longest({ mode: 'train', from: was.at, to: s.at, words: trip?.label ?? (ends[0] && ends[1] && ends[0] !== ends[1] ? `${ends[0]} to ${ends[1]}` : `${(distanceM(was, s) / 1000).toFixed(1)} km underground`) });
     });
-    for (const b of paid) if (b.mode === 'bus') { const stops = Number(/(\d+) stop/.exec(b.label)?.[1] ?? 1), from = t(b.at), to = Math.min(length0, from + stops * 90_000); if (to <= from) continue; longest({ mode: 'bus', from, to, words: b.label }); const [name, words = ''] = b.label.split(', '); trips.push({ who: i, mode: 'bus', from, to, parts: [{ name, colour: BUS_RED, words, from, to }] }); }
+    for (const b of paid) if (b.mode === 'bus') { const stops = Number(/(\d+) stop/.exec(b.label)?.[1] ?? 1), from = t(b.at), to = Math.min(length0, from + stops * 90_000); if (to <= from) continue; longest({ mode: 'bus', from, to, words: b.label }); const [name, words = ''] = b.label.split(', '); trips.push({ who: i, mode: 'bus', from, to, cost: b.cost - (b.off ?? 0), parts: [{ name, colour: BUS_RED, words, from, to }] }); }
     drawn[i] = made;
     return { buses: paid.filter((p) => p.mode === 'bus').length, trains: paid.filter((p) => p.mode === 'train').length, hiddenMs, ...(ride ? { ride } : {}) };
   };

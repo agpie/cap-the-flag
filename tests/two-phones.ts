@@ -178,6 +178,10 @@ for (const [i, spot] of plan.entries()) {
     await f.run.page.waitForSelector('#camera:not([hidden])');
     await f.run.page.waitForTimeout(500);
   }
+  await f.run.page.click('[data-turn]');
+  await f.run.page.waitForFunction(() => document.querySelector('.camera video')!.classList.contains('selfie') && (document.querySelector('.camera video') as HTMLVideoElement).videoWidth > 0);
+  await f.run.page.click('[data-turn]');
+  await f.run.page.waitForTimeout(600);
   await f.run.page.click('[data-snap]');
   if (i < 2) {
     await has(f.run.page, 'got-title', i ? 'Two down' : 'One down');

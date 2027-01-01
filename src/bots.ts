@@ -43,12 +43,14 @@ export interface BotView {
 }
 
 /** Bots dress themselves. */
-const aHat = () => { const all = Object.keys(HATS) as Hat[], hat = all[Math.floor(Math.random() * all.length)]; return { hat, ink: HATS[hat].ink }; };
+const aHat = (worn: Set<Hat>) => { const all = (Object.keys(HATS) as Hat[]).filter((h) => !worn.has(h)), hat = all[Math.floor(Math.random() * all.length)] ?? 'bobble'; worn.add(hat); return { hat, ink: HATS[hat].ink }; };
 
 export class Bots {
   private all: Bot[];
   /** Set to make a pair of bots stand still. Partners of people still keep up. */
   still = false;
+  /** Hats the other bots are wearing. */
+  private worn = new Set<Hat>();
   constructor(private room: Room, private store: RoomStorage, private phone: string) {
     this.all = store.get<{ party: string; bots: Bot[] }>('bots')?.party === room.me ? store.get<{ bots: Bot[] }>('bots')!.bots : [];
   }
@@ -64,7 +66,7 @@ export class Bots {
     const bot: Bot = { id, secret, name, role, at: null, sentAt: 0, toldAt: 0, joinedAt: Date.now() };
     this.all.push(bot);
     this.save();
-    void this.room.send({ type: 'join', name: `${name} (bot)`, role, phone: this.phone, hat: aHat() }, secret);
+    void this.room.send({ type: 'join', name: `${name} (bot)`, role, phone: this.phone, hat: aHat(this.worn) }, secret);
   }
   remove(id: string) {
     const bot = this.all.find((b) => b.id === id);

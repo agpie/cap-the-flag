@@ -151,7 +151,7 @@ describe('a replay', () => {
     expect(made.result).toBe('Rae was caught');
     expect(made.players.map((p) => p.ms)).toEqual([40 * MIN, undefined, undefined]);
     const shots = cut(made);
-    expect(shots.find((s) => s.kind === 'flag')).toMatchObject({ photo: 1, title: 'Flag 1 of 3' });
+    expect(shots.find((s) => s.kind === 'flag')).toMatchObject({ photos: [{ caption: expect.any(String) }], title: 'Flag 1 of 3' });
     expect(new Timeline(made, shots, { w: 390, h: 800 }).ms).toBeGreaterThan(8_000);
   });
 });

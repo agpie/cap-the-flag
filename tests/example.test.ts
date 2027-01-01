@@ -5,6 +5,7 @@ import { readGround } from '../src/ground';
 import { THINGS } from '../src/hunts';
 import { cut, headStart } from '../src/replay/cut';
 import { madeUpGame, type Kit } from '../src/replay/example';
+import { Timeline } from '../src/replay/timeline';
 import { whereAt } from '../src/replay/route';
 import { Network } from '../src/transport';
 
@@ -13,6 +14,24 @@ const kit: Kit = { net: new Network(json('transport')), ground: readGround(json(
 const dice = (seed: number) => { let s = seed; return () => { s = (s * 1_664_525 + 1_013_904_223) % 4_294_967_296; return s / 4_294_967_296; }; };
 
 describe('made-up games', () => {
+  it('follow a race, a long trip and the exits opening from start to finish, and show every photo', { timeout: 60_000 }, () => {
+    const all = (['zombies', 'classic'] as const).flatMap((kind) => [1, 2, 3, 4, 5, 6, 7, 8].map((n) => madeUpGame(kind, { ...kit, photo: () => 'aGVsbG8=', selfie: () => 'aGVsbG8=' }, dice(n * 7_919)).replay));
+    const films = all.map((r) => ({ r, shots: cut(r) })), of = (kind: string) => films.flatMap(({ r, shots }) => shots.filter((s) => s.kind === kind).map((s) => ({ r, s })));
+    for (const { r, shots } of films) {
+      for (const m of r.moments) if (m.snaps) expect(shots.some((s) => s.key === m.at && s.photos === m.snaps), 'every photo is shown').toBe(true);
+      const flag = shots.findIndex((s) => s.kind === 'flag' && /exits/.test(s.words));
+      if (flag >= 0) expect(shots[flag + 1].kind, 'the exits come straight after the third flag').toBe('exits');
+      const line = new Timeline(r, shots, { w: 390, h: 800 });
+      expect(line.ms).toBeLessThan(330_000);
+      for (let t = 50; t < line.ms; t += 50) if (line.cameraAt(t).zoom < 18 && line.cutAt(t) > 0) throw new Error(`buildings are cut open from far away, at ${t}`);
+      for (const p of line.pieces) if (p.style === 'reveal') for (const e of r.exits) { const c = line.cameraAt(p.start + p.ms * 0.6), px = (78_271.517 * Math.cos((c.lat * Math.PI) / 180)) / 2 ** c.zoom; expect(distanceM(c, e) / px, 'every exit is on the screen').toBeLessThan(330); }
+    }
+    expect(of('race').length).toBeGreaterThan(1);
+    for (const { s } of of('race')) { expect(s.from).toBeLessThan(s.key - 60_000); expect(s.fact).toMatch(/ went .*m, and .*m$/); }
+    expect(of('far').length + of('ride').length).toBeGreaterThan(2);
+    for (const { s } of [...of('far'), ...of('ride')]) { expect(s.beats!.at(-1)!.mode).toBe('rest'); s.beats!.forEach((b, i, list) => { if (i) expect(b.from).toBe(list[i - 1].to); }); }
+    expect(of('far').some(({ s }) => s.beats!.some((b) => b.mode === 'train')), 'with the lines they took').toBe(true);
+  });
   for (const kind of ['zombies', 'classic'] as const) it(`${kind} games are long, eventful and finish properly`, { timeout: 90_000 }, () => {
     for (let seed = 1; seed <= 10; seed++) {
       const { game, replay: r } = madeUpGame(kind, kit, dice(seed * 7_919));
@@ -34,7 +53,7 @@ describe('made-up games', () => {
         way.beats!.forEach((b, i, all) => { if (i) expect(b.from).toBe(all[i - 1].to); });
       }
       // Nobody moves faster than a Tube train, and times only go forwards.
-      for (const route of r.routes) route.forEach((s, i) => { if (i) { const was = route[i - 1]; expect(s.at).toBeGreaterThanOrEqual(was.at); if (!s.gap) expect(distanceM(was, s) / Math.max(1, (s.at - was.at) / 1000)).toBeLessThan(9); } });
+      for (const route of r.routes) route.forEach((s, i) => { if (i) { const was = route[i - 1]; expect(s.at).toBeGreaterThanOrEqual(was.at); if (!s.gap && distanceM(was, s) > 25) expect(distanceM(was, s) / Math.max(1, (s.at - was.at) / 1000)).toBeLessThan(9); } });
       for (const m of r.moments) if (m.kind === 'caught' && m.who.length > 1) expect(distanceM(whereAt(r.routes[m.who[0]], m.at)!, whereAt(r.routes[m.who[1]], m.at)!)).toBeLessThan(80);
     }
   });

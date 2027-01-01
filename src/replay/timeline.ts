@@ -25,23 +25,27 @@ export interface Piece { start: number; ms: number; shot: Shot | null; from: num
  * - closing: watches the last circle from above, then dives into it
  * - map: the flat map, from straight above
  * - trek: stays with the runner through their head start, going up to the flat map for trains
+ * - reveal: backs straight up from wherever the last clip ended, until every exit is in view
+ * - duel: follows everyone in a race or a meeting from above, then comes down for the finish
  * - snap: right beside someone taking a photo, then up and away to see the flag
  */
-export type Style = 'orbit' | 'chase' | 'hunter' | 'side' | 'drop' | 'pull' | 'tripod' | 'sweep' | 'finale' | 'opening' | 'closing' | 'map' | 'trek' | 'snap';
+export type Style = 'orbit' | 'chase' | 'hunter' | 'side' | 'drop' | 'pull' | 'tripod' | 'sweep' | 'finale' | 'opening' | 'closing' | 'map' | 'trek' | 'snap' | 'reveal' | 'duel';
 const PEOPLE: readonly Style[] = ['chase', 'hunter', 'side'];
 const STYLES: Partial<Record<Shot['kind'], readonly Style[]>> = {
-  start: ['opening'], zone: ['map'], endgame: ['closing'], ride: ['map'], far: ['map'], exits: ['map'],
+  start: ['opening'], zone: ['map'], endgame: ['closing'], ride: ['trek'], far: ['trek'], exits: ['reveal'],
   caught: ['hunter', 'chase', 'tripod', 'side', 'drop', 'orbit'], flag: ['snap'], trek: ['trek'],
-  trap: ['drop', 'tripod', 'chase', 'sweep'], meet: ['drop', 'tripod', 'side', 'orbit'],
-  race: ['side', 'chase', 'tripod'], potato: ['chase', 'orbit', 'drop'], pass: ['tripod', 'side', 'drop', 'orbit'], showdown: ['sweep', 'pull', 'orbit'], found: ['side', 'drop', 'chase'], lost: ['drop', 'side', 'orbit'],
+  trap: ['drop', 'tripod', 'chase', 'sweep'], meet: ['duel'],
+  race: ['duel'], potato: ['chase', 'orbit', 'drop'], pass: ['tripod', 'side', 'drop', 'orbit'], showdown: ['sweep', 'pull', 'orbit'], found: ['side', 'drop', 'chase'], lost: ['drop', 'side', 'orbit'],
   racing: ['pull', 'drop', 'orbit'], together: ['pull', 'drop'], holding: ['chase', 'orbit'],
   stray: ['drop', 'chase'], close: ['hunter', 'chase', 'side', 'tripod', 'drop'], journey: ['side', 'chase', 'sweep'],
 };
 /** How far through a shot its moment comes, if it isn't at the very start. Traps leave time to see what they do. */
-const keyAt = (shot: Shot) => (['trap', 'potato', 'lost'].includes(shot.kind) ? 0.44 : shot.kind === 'ride' ? 0.8 : 0.62);
+const keyAt = (shot: Shot) => ((['trap', 'potato', 'lost'].includes(shot.kind) ? 0.44 : shot.kind === 'race' || shot.kind === 'meet' ? 0.74 : shot.kind === 'flag' ? 0.68 : 0.62) * (shot.ms - (shot.photoMs ?? 0))) / shot.ms;
 /** These come right down to the street. Flags begin there, then go up to where they look best. */
 const TIGHT: ReadonlySet<Shot['kind']> = new Set(['caught', 'escaped', 'survived', 'trap', 'meet', 'race', 'pass', 'potato', 'found', 'lost', 'close', 'stray']);
 /** As close as it comes, on an ordinary phone, and how long the opening spends with everyone at the start. */
+/** How close the camera has to be before it can see through buildings. */
+const CUT_FROM = 18.5;
 const STREET = 20.3, TOGETHER = 0.44;
 /** How often the camera's path is worked out, and how far either side it's smoothed. */
 const EVERY_MS = 100, SMOOTH = 10;
@@ -54,7 +58,14 @@ const ease = (p: number) => p * p * (3 - 2 * p);
 const turnTo = (from: number, to: number) => ((to - from + 540) % 360 + 360) % 360 - 180;
 
 /** How far through a flag's clip the camera leaves the person who took its photo, and when they took it. */
-export const SNAP = 0.33, SHUTTER = 0.2;
+export const SNAP = 0.48, SHUTTER = 0.15;
+/** How far through a race the camera starts to come down. */
+const downAt = (shot: Shot) => (0.5 * (shot.ms - (shot.photoMs ?? 0))) / shot.ms;
+/** Between two views, `q` of the way from the high one to the low one. Whatever the low one shows crosses the screen steadily, instead of rushing in at the end. */
+function dive(high: { lat: number; lng: number; zoom: number }, low: { lat: number; lng: number; zoom: number }, q: number): { lat: number; lng: number; zoom: number } {
+  const zoom = mix(high.zoom, low.zoom, q), off = (1 - q) * 2 ** (high.zoom - zoom);
+  return { lat: low.lat + (high.lat - low.lat) * off, lng: low.lng + (high.lng - low.lng) * off, zoom };
+}
 /** Which stretch of the head start is on screen, and how far through it is. */
 export function beatAt(x: Piece, film: number): { beat: Beat; p: number; i: number } {
   const beats = x.shot!.beats!;
@@ -82,7 +93,7 @@ export class Timeline {
       const last = shots[i - 1];
       if (last) {
         const skip = Math.abs(shot.from - last.to);
-        const ms = Math.round(Math.min(2_800, 1_500 + (skip / 60_000) * 90));
+        const ms = shot.kind === 'exits' ? 300 : Math.round(Math.min(2_800, 1_500 + (skip / 60_000) * 90));
         this.pieces.push({ start, ms, shot: null, from: last.to, to: shot.meanwhile || last.kind === 'zone' || last.kind === 'endgame' ? shot.from : Math.max(last.to, shot.from), style: 'orbit', way: roll() < 0.5 ? -1 : 1, turn: roll() * 360, swing: 0, closer: 0, tilt: 0 });
         start += ms;
       }
@@ -133,9 +144,10 @@ export class Timeline {
       return sum;
     });
     if (!this.hidden) return;
-    const shut = this.path.map((c, i) => (this.pieceAt(i * EVERY_MS).shot && c.zoom > 14.6 && this.walls(c, i * EVERY_MS) > 0 ? 1 : 0));
+    // Only for close-ups. From any further away it would leave a hole in the city.
+    const shut = this.path.map((c, i) => (this.pieceAt(i * EVERY_MS).shot && c.zoom > CUT_FROM && this.walls(c, i * EVERY_MS) > 0 ? 1 : 0));
     // Walls sink a moment before they'd be in the way.
-    this.open = shut.map((_, i) => { let n = 0, all = 0; for (let k = -6; k <= 9; k++) { const w = 1 - Math.abs(k - 1.5) / 9; n += w * (shut[i + k] ?? 0); all += w; } return ease(Math.min(1, (n / all) * 2.4)); });
+    this.open = shut.map((_, i) => { let n = 0, all = 0; for (let k = -6; k <= 9; k++) { const w = 1 - Math.abs(k - 1.5) / 9; n += w * (shut[i + k] ?? 0); all += w; } return ease(Math.min(1, (n / all) * 2.4)) * ease(clamp((this.path[i].zoom - CUT_FROM) / 0.7)); });
   }
 
   pieceAt(film: number): Piece {
@@ -153,6 +165,7 @@ export class Timeline {
     if (x.shot.beats) { const b = beatAt(x, film); return mix(b.beat.from, b.beat.to, b.p); }
     // Nothing much moves while the photo is taken.
     if (x.style === 'snap') return p < SNAP ? key - 1_500 : p < k ? mix(key - 1_500, key - 1, (p - SNAP) / (k - SNAP)) : mix(key, to, ((p - k) / (1 - k)) ** 1.5);
+    if (x.style === 'duel') { const DOWN = downAt(x.shot), near = Math.max(from, key - 12_000); return p < DOWN * 1.1 ? mix(from, near, p / (DOWN * 1.1)) : p < k ? mix(near, key, 1 - (1 - (p - DOWN * 1.1) / (k - DOWN * 1.1)) ** 1.6) : mix(key, to, ((p - k) / (1 - k)) ** 1.5); }
     if (key <= from) return mix(from, to, p);
     return p < k ? mix(from, key, 1 - (1 - p / k) ** 2) : mix(key, to, ((p - k) / (1 - k)) ** 1.5);
   }
@@ -169,6 +182,8 @@ export class Timeline {
     const x = this.pieceAt(film), p = clamp((film - x.start) / x.ms);
     if (x.shot) return this.point(x, p);
     const i = this.pieces.indexOf(x), a = this.point(this.pieces[i - 1], 1), b = this.point(this.pieces[i + 1], 0);
+    // The exits follow straight on from the last flag.
+    if (this.pieces[i + 1].style === 'reveal') return b;
     // Far enough up to see where it's going, but never so high that the city is only a map.
     const far = this.fit([a, b], 15.2), both = { zoom: Math.max(far.zoom, 13.2) }, q = ease(p), up = Math.sin(Math.PI * p);
     return {
@@ -197,7 +212,7 @@ export class Timeline {
   look(hidden: NonNullable<Timeline['hidden']>) {
     this.hidden = hidden;
     for (const x of this.pieces) {
-      if (!x.shot || this.calm || ['map', 'trek', 'closing'].includes(x.style)) continue;
+      if (!x.shot || this.calm || ['map', 'trek', 'closing', 'reveal'].includes(x.style)) continue;
       const k = keyAt(x.shot), when = x.style === 'opening' ? [0.2, 0.28, 0.36, 0.44] : x.style === 'snap' ? [0.02, 0.12, 0.22, 0.32, k, 0.85] : TIGHT.has(x.shot.kind) ? [k - 0.14, k - 0.07, k, k + 0.1, k + 0.2, k + 0.35] : [0.25, 0.45, k, 0.8];
       const turned = x.style === 'opening' || x.style === 'snap', follows = PEOPLE.includes(x.style);
       const score = () => when.reduce((n, p) => n + Math.min(1, this.walls(this.point(x, p), x.start + p * x.ms) / 10), 0) / when.length;
@@ -217,7 +232,7 @@ export class Timeline {
     this.frame(this.size);
   }
   /** How far to open up the buildings in the way, from 0 to 1. Usually there aren't any. */
-  cutAt(film: number): number { return this.open.length ? this.open[Math.min(this.open.length - 1, Math.round(film / EVERY_MS))] : this.pieceAt(film).shot ? 1 : 0; }
+  cutAt(film: number): number { return this.open.length ? this.open[Math.min(this.open.length - 1, Math.round(film / EVERY_MS))] : this.pieceAt(film).shot ? ease(clamp((this.cameraAt(film).zoom - CUT_FROM) / 0.7)) : 0; }
   private open: number[] = [];
 
   private plain(x: Piece, p: number): Camera {
@@ -238,11 +253,22 @@ export class Timeline {
     }
     if (x.style === 'trek') {
       const look = (f: number) => { const g = this.gameAt(f), q = whereAt(this.r.routes[shot.who[0]], g); return q ? { lat: q.lat, lng: q.lng } : this.r.start; };
-      const { beat, p: q } = beatAt(x, film), on = look(Math.min(x.start + x.ms - 1, film + 250)), train = beat.mode === 'train', across = Math.min(this.size.w, this.size.h * 0.75);
+      const { beat, p: q } = beatAt(x, film);
+      if (beat.mode === 'rest') { const all = Array.from({ length: 24 }, (_, i) => whereAt(this.r.routes[shot.who[0]], mix(shot.from, shot.to, i / 23))).filter((v) => v !== null), c = this.fit(shot.kind === 'far' ? [...all, this.r.start] : all, 15.4, 260), flat = c.zoom < 14.3; return { ...c, zoom: c.zoom + 0.1 * q, pitch: flat ? 0 : 46, bearing: flat ? 0 : way * 12 }; }
+      const on = look(Math.min(x.start + x.ms - 1, film + 250)), train = beat.mode === 'train', across = Math.min(this.size.w, this.size.h * 0.75);
       // Slow enough to follow, however fast they were going.
       const speed = distanceM(look(film - 400), look(Math.min(x.start + x.ms - 1, film + 400))) / 0.8, zoom = Math.log2((78_271.517 * Math.cos(on.lat * RAD) * across * 0.5) / Math.max(1, speed));
       if (train) { const line = this.fit(beat.stations ?? [on], 13.6, 500); return { lat: mix(line.lat, on.lat, 0.35), lng: mix(line.lng, on.lng, 0.35), zoom: Math.min(13.7, line.zoom + 0.15), pitch: 0, bearing: 0 }; }
-      return { ...on, zoom: Math.min(beat.mode === 'bus' ? 16 : 16.7, Math.max(14.9, zoom)) + 0.15 * q, pitch: 56, bearing: way * (14 + 10 * Math.sin(secs * 0.35)) };
+      return { ...on, zoom: Math.min(beat.mode === 'bus' ? 16 : 16.7, Math.max(shot.kind === 'trek' ? 14.9 : 14.6, zoom)) + 0.15 * q, pitch: 56, bearing: way * (14 + 10 * Math.sin(secs * 0.35)) };
+    }
+    if (x.style === 'reveal') {
+      const before = this.pieces[this.pieces.indexOf(x) - 2], from = before?.shot ? this.point(before, 1) : { ...this.fit([this.r.start], 16), pitch: 60, bearing: 0 }, c = this.fit(this.subjects(shot, shot.key).concat(shot.who.flatMap((i) => whereAt(this.r.routes[i], shot.key) ?? [])), 15, 200), q = ease(clamp(p / 0.34)), to = dive(c, from, 1 - q);
+      return { ...to, zoom: to.zoom + 0.06 * p, pitch: mix(from.pitch, c.zoom < 14.3 ? 0 : 40, q), bearing: from.bearing + turnTo(from.bearing, 0) * q };
+    }
+    if (x.style === 'duel') {
+      const DOWN = downAt(shot), seen = [0, 0.33, 0.66, 1].flatMap((t) => shot.who.flatMap((i) => whereAt(this.r.routes[i], mix(shot.from, shot.key, t)) ?? [])), q = ease(clamp((p - DOWN) / (k - DOWN)));
+      const high = this.fit([...seen, ...(shot.place ? [shot.place] : [])], 16.3), at_ = whereAt(this.r.routes[shot.who[0]], shot.key) ?? this.r.start, low = this.fit(shot.who.slice(0, shot.kind === 'race' ? 1 : 2).map((i) => whereAt(this.r.routes[i], shot.key) ?? at_).filter((v) => distanceM(v, at_) < 60), close(STREET), 11), to = dive({ ...high, zoom: high.zoom + 0.1 * p }, low, q);
+      return { ...to, zoom: to.zoom - 0.5 * ease(after), pitch: mix(high.zoom < 14.2 ? 0 : 44, 73, q), bearing: turn - way * 50 * (1 - q) + way * 14 * after };
     }
     if (x.style === 'snap' && shot.place) {
       const q = ease(clamp((p - SNAP) / (k - SNAP + 0.02))), c = shot.place, low = travel(c, snapAt(x) - 90, 1.3);

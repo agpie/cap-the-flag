@@ -5,7 +5,7 @@
  */
 import { distanceM, type LatLng } from '../geo';
 import type { Scene } from '../kit/card';
-import type { Moment, MomentKind, Replay, Trip } from './types';
+import type { Moment, MomentKind, Replay, Snap, Trip } from './types';
 import { whereAt } from './route';
 import { aboutCatch, diceOf } from './words';
 
@@ -25,12 +25,15 @@ export interface Shot {
   scene?: Scene;
   /** It goes back in time a little, to what someone else was doing. */
   meanwhile?: boolean;
-  photo?: number;
-  /** Each stretch of the runner's head start, and how long it's on screen. */
+  /** Photos to hold up, and how much longer the clip is for them. */
+  photos?: Snap[]; photoMs?: number;
+  /** When a race or a meeting began. */
+  began?: number;
+  /** Each stretch of someone's journey, and how long it's on screen. */
   beats?: Beat[];
 }
-/** Walking, or one ride. */
-export interface Beat { from: number; to: number; ms: number; name: string; colour: string; words: string; mode: 'walk' | Trip['mode']; stations?: NonNullable<Trip['parts'][number]['stations']> }
+/** Walking, one ride, or the whole journey from above at the end of it. */
+export interface Beat { from: number; to: number; ms: number; name: string; colour: string; words: string; mode: 'walk' | 'rest' | Trip['mode']; stations?: NonNullable<Trip['parts'][number]['stations']> }
 interface Pick extends Omit<Shot, 'from' | 'to' | 'ms'> { moment: Moment; score: number; before: number; after: number; ms: number }
 
 const SEC = 1000, MIN = 60 * SEC;
@@ -38,9 +41,9 @@ const SEC = 1000, MIN = 60 * SEC;
 const WORTH: Record<Shot['kind'], [score: number, before: number, after: number, ms: number]> = {
   start: [100, 0, 90, 13_000],
   caught: [90, 65, 12, 9_500], escaped: [200, 90, 3, 14_500], survived: [200, 90, 3, 14_500],
-  flag: [80, 9, 14, 10_500], exits: [45, 15, 30, 6_000], trap: [70, 45, 25, 10_500], close: [62, 60, 30, 9_500],
+  flag: [80, 9, 14, 13_000], exits: [300, 0, 40, 7_000], trap: [70, 45, 25, 10_500], close: [62, 60, 30, 9_500],
   endgame: [95, 10, 240, 12_000], zone: [26, 10, 240, 6_500], lost: [64, 60, 20, 9_000], found: [50, 60, 12, 8_500],
-  race: [68, 85, 10, 10_500], pass: [50, 55, 12, 8_000], potato: [46, 50, 12, 7_500], meet: [50, 80, 12, 8_500], showdown: [60, 15, 60, 8_500],
+  race: [68, 85, 10, 13_000], pass: [50, 55, 12, 8_000], potato: [46, 50, 12, 7_500], meet: [50, 80, 12, 11_500], showdown: [60, 15, 60, 8_500],
   together: [12, 15, 60, 5_500], racing: [30, 10, 60, 7_000], holding: [12, 20, 50, 5_500],
   curse: [30, 12, 60, 8_000], handicap: [4, 10, 35, 4_500], power: [4, 10, 35, 4_500], challenge: [24, 50, 15, 6_000], stray: [30, 30, 15, 6_000], journey: [10, 100, 100, 6_500], trek: [100, 0, 0, 0],
   ride: [44, 20, 20, 7_500], far: [32, 90, 20, 7_000],
@@ -49,6 +52,8 @@ const WORTH: Record<Shot['kind'], [score: number, before: number, after: number,
 const DULL: ReadonlySet<Shot['kind']> = new Set(['power', 'handicap', 'curse', 'challenge']);
 /** The very last moment gets the longest clip. */
 const LAST_MS = 14_500;
+/** How much longer a clip is when there's a photo in it. */
+const PHOTO_MS = 4_500;
 /** How far back in time a clip can go, to follow someone else. There's more going on early in a game. */
 const BACK_MS = 3.5 * MIN, EARLY_BACK_MS = 6 * MIN;
 /** Two moments closer together than this are one, if they're about the same people. */
@@ -109,26 +114,9 @@ function journey(r: Replay, i: number): Pick | null {
 
 function pick(r: Replay, m: Moment, kind: Shot['kind'] = m.kind, extra = 0): Pick {
   const [score, before, after, ms] = WORTH[kind] ?? WORTH.power;
-  const photo = kind === 'flag' ? r.flags.findIndex((f) => f.at === m.at) : -1;
-  return { key: m.at, kind, who: m.who, place: m.place, title: m.title, words: m.words ?? '', fact: '', ...(m.scene ? { scene: m.scene } : {}), moment: m, score: score + extra, before: before * SEC, after: after * SEC, ms, ...(photo >= 0 && r.photos.some((p) => p.flag === photo) ? { photo } : {}) };
-}
-
-/** In the classic game, everywhere the runner went before the chasers could move, and exactly how they got there. */
-export function headStart(r: Replay): Shot | null {
-  const who = r.players.findIndex((p, i) => p.side === 'runner' && r.routes[i].length > 1), begin = -Math.min(r.headMs, 40 * MIN);
-  if (r.game !== 'classic' || who < 0 || begin > -MIN) return null;
-  const trips = r.trips.filter((t) => t.who === who && t.from < 0 && t.to > begin), to = Math.min(r.ms, Math.max(0, ...trips.map((t) => t.to))), route = r.routes[who];
-  // The first clip shows them leaving.
-  const from = Math.min(begin + 30 * SEC, trips[0]?.from ?? 0), beats: Beat[] = [];
-  const metres = (a: number, b: number) => { let m = 0, was = whereAt(route, a)!; for (let k = 1; k <= 20; k++) { const p = whereAt(route, a + ((b - a) * k) / 20)!; m += distanceM(was, p); was = p; } return m; };
-  const walk = (a: number, b: number) => { const m = b - a > 5 * SEC ? metres(a, b) : 0; if (m > 30) beats.push({ from: a, to: b, ms: Math.min(5_000, 1_300 + m * 4), name: 'On foot', colour: '#c2410c', words: `${m < 950 ? `${Math.round(m / 50) * 50 || 50} m` : `${(m / 1000).toFixed(1)} km`}`, mode: 'walk' }); else if (b > a) beats.push({ from: a, to: b, ms: 500, name: 'On foot', colour: '#c2410c', words: '', mode: 'walk' }); };
-  let at = from;
-  for (const t of trips) for (const p of t.parts) { if (p.to <= at) continue; walk(at, Math.max(at, p.from)); const a = Math.max(at, p.from); beats.push({ from: a, to: p.to, ms: Math.min(5_500, 2_700 + metres(a, p.to) * (t.mode === 'bus' ? 1.4 : 0.8)), name: p.name, colour: p.colour, words: p.words, mode: t.mode, ...(p.stations ? { stations: p.stations } : {}) }); at = p.to; }
-  walk(at, to);
-  if (beats.reduce((m, b) => m + metres(b.from, b.to), 0) < 250) return null;
-  const long = beats.reduce((n, b) => n + b.ms, 0), fit = Math.min(1, 30_000 / long);
-  for (const b of beats) b.ms = Math.round(b.ms * fit);
-  return { from, key: from, to, ms: beats.reduce((n, b) => n + b.ms, 0), who: [who], kind: 'trek', title: `${r.players[who].name}’s journey`, words: '', fact: '', beats };
+  const flag = kind === 'flag' ? r.flags.findIndex((f) => f.at === m.at) : -1, shown = r.photos.find((p) => p.flag === flag);
+  const photos = m.snaps ?? (shown && flag >= 0 ? [{ by: m.who[0] ?? 0, jpeg: shown.jpeg, caption: r.flags[flag].name }] : undefined), extra_ = m.snaps?.length ? PHOTO_MS : 0;
+  return { key: m.at, kind, who: m.who, place: m.place, title: m.title, words: m.words ?? '', fact: '', ...(m.scene ? { scene: m.scene } : {}), ...(m.began !== undefined ? { began: m.began } : {}), moment: m, score: score + extra, before: before * SEC, after: after * SEC, ms: ms + extra_, ...(extra_ ? { photoMs: extra_ } : {}), ...(photos?.length ? { photos } : {}) };
 }
 
 /** Gives each clip its own words, so that two catches never read the same. */
@@ -147,20 +135,77 @@ function tell(r: Replay, chosen: Pick[]) {
       p.words = [p.title.includes(b) ? '' : `By ${b}`, here, left].filter(Boolean).join('. ');
     } else if (here && ['flag', 'close', 'challenge', 'found', 'stray', 'caught'].includes(p.kind)) p.words = p.words.includes(m.near!) ? p.words : [p.words, here].filter(Boolean).join('. ');
     if (p.kind === 'caught' && m.who.length) p.fact = aboutCatch(r, m, roll);
+    if (p.kind === 'race' && p.began !== undefined && p.who.length > 1) {
+      const [a, b] = p.who.map((i) => metres(r, i, p.began!, p.key)), far = (m: number) => (m < 950 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toFixed(1)} km`);
+      if (a > 20 && b > 20) p.fact = `${name(p.who[0])} went ${far(a)}, and ${name(p.who[1])} ${far(b)}`;
+    }
     if (p === last && ['caught', 'escaped', 'survived'].includes(p.kind)) p.ms = LAST_MS;
   }
+}
+
+/** How far someone went between two moments. */
+function metres(r: Replay, i: number, a: number, b: number): number {
+  const steps = r.routes[i], ends = [a, b].flatMap((t) => whereAt(steps, t) ?? []);
+  // Their route never came.
+  if (ends.length < 2) return 0;
+  const all = [ends[0], ...steps.filter((s) => s.at > a && s.at < b), ends[1]];
+  return all.reduce((m, p, k) => m + (k ? distanceM(all[k - 1], p) : 0), 0);
+}
+/** What it came to, for a runner who paid for any of it. */
+function cost(r: Replay, i: number, a: number, b: number, first: string): string {
+  const paid = r.trips.filter((t) => t.who === i && t.to > a && t.from < b).reduce((n, t) => n + (t.cost ?? 0), 0);
+  return paid ? `${first}, ${paid.toLocaleString('en-GB')} coins` : first;
+}
+/** Everywhere someone went between two moments, ride by ride, and then all of it from above. Null if they hardly moved. */
+function stretch(r: Replay, who: number, from: number, to: number, most: number, end: { name: string; words: string }): Beat[] | null {
+  const trips = r.trips.filter((t) => t.who === who && t.from < to && t.to > from), beats: Beat[] = [], ink = sideAt(r, who, from) === 'runner' ? '#c2410c' : '#1b3fa0';
+  const walk = (a: number, b: number) => {
+    if (b <= a) return;
+    const m = b - a > 5 * SEC ? metres(r, who, a, b) : 0;
+    beats.push({ from: a, to: b, ms: m > 30 ? Math.min(5_000, 1_300 + m * 4) : 500, name: 'On foot', colour: ink, words: m <= 30 ? '' : m < 950 ? `${Math.round(m / 50) * 50 || 50} m` : `${(m / 1000).toFixed(1)} km`, mode: 'walk' });
+  };
+  let at = from;
+  for (const t of trips) for (const p of t.parts) {
+    if (p.to <= at || p.from >= to) continue;
+    const a = Math.max(at, p.from), b = Math.min(to, p.to);
+    walk(at, a);
+    beats.push({ from: a, to: b, ms: Math.min(5_500, 2_700 + metres(r, who, a, b) * (t.mode === 'bus' ? 1.4 : 0.8)), name: p.name, colour: p.colour, words: p.words, mode: t.mode, ...(p.stations ? { stations: p.stations } : {}) });
+    at = b;
+  }
+  walk(at, to);
+  if (!beats.length || metres(r, who, from, to) < 250) return null;
+  const fit = Math.min(1, most / beats.reduce((n, b) => n + b.ms, 0));
+  for (const b of beats) b.ms = Math.round(b.ms * fit);
+  return [...beats, { from: to, to, ms: 3_200, colour: ink, mode: 'rest', ...end }];
+}
+/** In the classic game, everywhere the runner went before the chasers could move, and exactly how they got there. */
+export function headStart(r: Replay): Shot | null {
+  const who = r.players.findIndex((p, i) => p.side === 'runner' && r.routes[i].length > 1), begin = -Math.min(r.headMs, 40 * MIN);
+  if (r.game !== 'classic' || who < 0 || begin > -MIN) return null;
+  const trips = r.trips.filter((t) => t.who === who && t.from < 0 && t.to > begin), to = Math.min(r.ms, Math.max(0, ...trips.map((t) => t.to)));
+  // The first clip shows them leaving.
+  const from = Math.min(begin + 30 * SEC, trips[0]?.from ?? 0), title = `${r.players[who].name}’s journey`;
+  const beats = stretch(r, who, from, to, 27_000, { name: title, words: cost(r, who, from, to, `${(metres(r, who, from, to) / 1000).toFixed(1)} km`) });
+  return beats && { from, key: from, to, ms: beats.reduce((n, b) => n + b.ms, 0), who: [who], kind: 'trek', title, words: '', fact: '', beats };
 }
 
 /** Clips that only exist because of what kind of player someone was. */
 function portraits(r: Replay): Pick[] {
   const out: Pick[] = [], best = <T,>(list: T[], value: (v: T, i: number) => number) => list.map((v, i) => ({ i, n: value(v, i) })).sort((a, b) => b.n - a.n || a.i - b.i)[0];
   const ride = best(r.players, (p) => (p.ride ? p.ride.to - p.ride.from : 0)), { players: ps } = r;
+  const add = (kind: 'ride' | 'far', i: number, at: number, title: string, words: string, trek: Beat[] | null) => { if (trek) out.push({ ...pick(r, { at, kind: 'power', who: [i], title, words }, kind), ms: trek.reduce((n, b) => n + b.ms, 0), beats: trek }); };
   if (ride && ride.n > 4 * MIN) {
-    const x = ps[ride.i].ride!, p = pick(r, { at: x.to, kind: 'power', who: [ride.i], title: `${ps[ride.i].name} takes the ${x.mode === 'bus' ? 'bus' : 'Tube'}`, words: x.words }, 'ride');
-    out.push({ ...p, before: x.to - x.from + 20 * SEC, fact: `The longest journey of the game, ${Math.round(ride.n / MIN)} minutes` });
+    const x = ps[ride.i].ride!, title = `${ps[ride.i].name} takes the ${x.mode === 'bus' ? 'bus' : 'Tube'}`, from = Math.max(0, x.from - 2 * MIN), to = Math.min(r.ms, x.to + MIN);
+    add('ride', ride.i, x.to, title, x.words, stretch(r, ride.i, from, to, 15_000, { name: 'The longest trip of the game', words: cost(r, ride.i, x.from, x.to, `${Math.round(ride.n / MIN)} minutes`) }));
   }
   const far = best(ps, (p) => p.far.m);
-  if (far && far.n > 1_500 && ps[far.i].far.at > 5 * MIN) out.push({ ...pick(r, { at: ps[far.i].far.at, kind: 'power', who: [far.i], title: `${ps[far.i].name} is ${(far.n / 1000).toFixed(1)} km from the start`, words: 'Nobody got further away' }, 'far') });
+  if (far && far.n > 1_500 && ps[far.i].far.at > 5 * MIN) {
+    const { at, m } = ps[far.i].far, route = r.routes[far.i], title = `${ps[far.i].name} is ${(m / 1000).toFixed(1)} km from the start`;
+    // From the last time they were anywhere near the start.
+    let from = route[0].at;
+    for (const s of route) if (s.at < at && distanceM(s, r.start) < 250) from = Math.max(from, s.at);
+    add('far', far.i, at, title, 'Nobody got further away', stretch(r, far.i, from, at, 15_000, { name: title, words: `Nobody got further away. ${cost(r, far.i, from, at, `${(metres(r, far.i, from, at) / 1000).toFixed(1)} km to get there`)}` }));
+  }
   return out;
 }
 /** Tells what one person was up to before going back for the next, where things happened at nearly the same time. */
@@ -196,17 +241,19 @@ export function cut(r: Replay): Shot[] {
   const chosen: Pick[] = [], used = new Map<string, number>();
   let length = WORTH.start[3];
   /** A catch hides anything smaller right beside it about the same people. Two people can each have their own moment. */
-  const clash = (p: Pick) => chosen.find((c) => Math.abs(c.key - p.key) < APART && (!c.who.length || !p.who.length || c.who.some((i) => p.who.includes(i)) || Math.abs(c.key - p.key) < 5 * SEC));
+  const clash = (p: Pick) => chosen.find((c) => c.kind !== 'exits' && p.kind !== 'exits' && Math.abs(c.key - p.key) < APART && (!c.who.length || !p.who.length || c.who.some((i) => p.who.includes(i)) || Math.abs(c.key - p.key) < 5 * SEC));
   const take = (p: Pick) => { chosen.push(p); used.set(p.kind, (used.get(p.kind) ?? 0) + 1); length += p.ms + 1_600; };
-  const worth = (p: Pick) => p.score * (p.kind === 'caught' || p.kind === 'flag' ? 0.95 : p.kind === 'close' ? 0.7 : p.kind === 'trap' ? 0.85 : 0.74) ** (used.get(p.kind) ?? 0);
+  /** Anyone who took a photo gets to show it, and everyone has to see where the exits are. */
+  const must = (p: Pick) => p.kind === 'exits' || !!p.moment.snaps?.length;
+  const worth = (p: Pick) => Number(must(p)) * 1_000 + p.score * (p.kind === 'caught' || p.kind === 'flag' ? 0.95 : p.kind === 'close' ? 0.7 : p.kind === 'trap' ? 0.85 : 0.74) ** (used.get(p.kind) ?? 0);
   const left = all.filter((p) => !DULL.has(p.kind));
   // Leave room for anyone who hasn't been in it yet. In the classic game, someone who did nothing isn't missed.
   const missing = () => (r.game === 'classic' ? [] : r.players.map((_, i) => i).filter((i) => seen(i) && !chosen.some((c) => c.who.includes(i))));
   while (left.length) {
     left.sort((a, b) => worth(b) - worth(a) || a.key - b.key);
     const next = left.shift()!;
-    if (next.score < 200 && length + next.ms + missing().filter((i) => !next.who.includes(i)).length * 6_500 > room) continue;
-    if (!clash(next)) take(next);
+    if (next.score < 200 && !must(next) && length + next.ms + missing().filter((i) => !next.who.includes(i)).length * 6_500 > room) continue;
+    if (must(next) || !clash(next)) take(next);
   }
   for (const i of missing()) {
     const mine = left.concat(all).filter((p) => p.who.includes(i) && !DULL.has(p.kind) && !clash(p)).sort((a, b) => b.score - a.score)[0] ?? journey(r, i);
@@ -225,6 +272,8 @@ export function cut(r: Replay): Shot[] {
     shots.push(trek);
   }
   for (const { score: _, moment: __, before, after, ...p } of told) {
+    if (p.beats) { shots.push({ ...p, from: p.beats[0].from, to: p.beats.at(-1)!.to }); continue; }
+    if (p.began !== undefined) { shots.push({ ...p, from: Math.max(p.began, p.key - 20 * MIN), to: Math.min(r.ms, p.key + after) }); continue; }
     // Don't show the same minute of the same person twice.
     const mine = shots.filter((s) => (!s.meanwhile || p.who.length) && (s.kind === 'start' || (s.who.length > 0 && s.who.some((i) => p.who.includes(i)) && s.key <= p.key))).sort((a, b) => b.to - a.to)[0] ?? shots[0];
     if (!mine.beats && Math.max(p.key - before, mine.to) > p.key - 15 * SEC) mine.to = Math.max(mine.key, Math.min(mine.to, p.key - Math.min(before, 25 * SEC)));

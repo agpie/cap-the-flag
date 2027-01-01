@@ -48,6 +48,8 @@ const GOLD: [number, number, number] = [1, 0.72, 0.08], RED: [number, number, nu
 /** How long any of these last, in seconds. */
 export const ACT_S = 5;
 /** `t` is seconds since it happened. */
+/** Only for the very end of a game: reaching an exit, or the last runner being caught. */
+export const CONFETTI: Bits = { mode: 6, ink: GOLD };
 export function act(scene: Scene | 'caught' | 'won' | 'surprise' | 'photo', t: number): Act {
   const shake = (fast: number, far: number) => Math.sin(t * fast) * far, startled = Math.max(0, 1 - t / 4.5);
   switch (scene) {
@@ -69,7 +71,7 @@ export function act(scene: Scene | 'caught' | 'won' | 'surprise' | 'photo', t: n
     case 'caught': { const k = ease(clamp((t - 0.35) / 0.9)), foot = during(t, 2.9, 3.5, 0.28); return { pose: { lift: hop(t, 0.35, 0.3), tip: -0.1 * k, squash: 1 - 0.045 * k, droop: 1.15 * k + 0.1 * Math.sin(t * 1.7) * k, spin: 0.16 * Math.sin((t - 1.3) * 6.5) * during(t, 1.3, 2.7, 0.3), arms: 0.3 * during(t, 0, 0.5, 0.12), kick: foot * 0.95 - 0.5 * during(t, 2.5, 3.05, 0.22) }, bits: t > 3.05 ? [{ mode: 7, ink: [0.6, 0.55, 0.5], since: 3.05 }] : [] }; }
     // Phone up, and held still.
     case 'photo': return { pose: { hold: ease(clamp((t + 2.2) / 0.7)) * ease(clamp((1.5 - t) / 0.6)), tip: 0.03 }, bits: [], phone: true };
-    case 'won': return { pose: { lift: Math.abs(Math.sin(t * 4.2)) * 1.1, spin: 6.283 * ease(clamp((t % 1.5) / 0.75)), arms: 0.92 }, bits: [{ mode: 6, ink: GOLD }] };
+    case 'won': return { pose: { lift: Math.abs(Math.sin(t * 4.2)) * 1.1, spin: 6.283 * ease(clamp((t % 1.5) / 0.75)), arms: 0.92 }, bits: [] };
     case 'surprise': return { pose: { lift: hop(t, 0.8, 0.42), arms: 0.8 * during(t, 0, 0.9, 0.15) }, bits: [] };
     default: { const k = during(t, 0, 4.4, 0.5); return { pose: { spin: t < 4.4 ? 26 * (1 - Math.exp(-t * 0.9)) : 0, roll: 0.18 * k * Math.sin(t * 6), arms: 0.5 * k }, bits: [{ mode: 9, ink: [1, 0.78, 0.12] }] }; }
   }

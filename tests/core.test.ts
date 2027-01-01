@@ -38,6 +38,10 @@ describe('party codes', () => {
 describe('message checks', () => {
   it('refuses broken messages', () => {
     expect(parseBody(null)).toBeNull();
+    const snap = { type: 'snap', game: 'a'.repeat(64), n: 1, caption: 'Too slow!', jpeg: 'aGVsbG8=' };
+    expect(parseBody(snap)).toEqual(snap);
+    expect(parseBody({ ...snap, caption: 'x'.repeat(61) })).toBeNull();
+    expect(parseBody({ ...snap, jpeg: '<b>' })).toBeNull();
     expect(parseBody({ type: 'location', fix: { lat: 'x', lng: 0, acc: 1, at: 1 } })).toBeNull();
     expect(parseBody({ type: 'location', fix: { lat: 200, lng: 0, acc: 1, at: 1 } })).toBeNull();
     expect(parseBody({ type: 'join', name: 'a'.repeat(99), role: 'runner', phone: 'x' })).toBeNull();

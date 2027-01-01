@@ -27,7 +27,7 @@ import { FOUND_M, nearest, readHunts, THINGS, type Hunts } from './hunts';
 import { bonusNow, eventAllowed, fairSpot, groupsOf, inZone, isEndgame, isHunted, mayPass, paced, pickTarget, radiiFor, rangeOf, reachOf, ringOf, skipTo, sweepIn, sweepNow, viewAs, zoneNext, zoneNow, type EventKind, type Spotted, type ZEvent, type ZombieBody } from './zombies';
 import { BOT, Bots, type BotView } from './bots';
 import { CHAT, ChatPage, dial, inShort, parseChat, type Chat, type Said } from './kit/chat';
-import { pretendPhoto, takePhoto } from './camera';
+import { pretendPhoto, pretendSelfie, takePhoto } from './camera';
 import { BLOCKED, CHIMES, KeepAwake, phoneName, pretendLocation, Sounds, startCompass, watchLocation } from './device';
 import {
   clockEnd, clockStart, closeness, debtPenaltyMs, endOf, everyone, headStart, pairUp, phaseOf, purse, replay, scoreOf, steadyPosition, stepMeter, touchOnly,
@@ -46,7 +46,7 @@ import { CODE_LENGTH, isPartyCode, newPartyCode, showCode, tidyCode } from './ne
 import { parsePlaces, Room, type Fix, type Message, type Role } from './net/room';
 import { placesFor, STARTS, upTo, type Place } from './places';
 import { countFix, duration, newStats, reportText, type Stats } from './report';
-import { APP, balance, LENGTHS, NETWORK, RULES, SPREAD, TRACKING, TRANSPORT, TRAPS, ZOMBIES, ZONE_EDGE_M, type Mode } from './settings';
+import { APP, balance, LENGTHS, NETWORK, PHOTO, RULES, SPREAD, TRACKING, TRANSPORT, TRAPS, ZOMBIES, ZONE_EDGE_M, type Mode } from './settings';
 import { pickExits, pickFlags } from './spawn';
 import { phoneStorage, tidyUp } from './storage';
 import { loadNetwork, type Network } from './transport';
@@ -256,7 +256,8 @@ const keeper = new Keeper($('keep'), {
   thing: (id) => THINGS[id]?.name ?? 'something nearby',
   near: (p) => nearTo(p, network?.stations),
   rail: (label, cost) => network?.rail(label, cost) ?? [],
-  watch: (r) => void new Film(r, { sounds, closed: () => {} }).open(),
+  guess: (a, b) => network?.guess(a, b) ?? [],
+  watch: (r) => { const film = new Film(r, { sounds, closed: () => {} }); void film.open(); if (import.meta.env.DEV) Object.assign(window, { film }); },
 });
 
 function onMyFix(fix: Fix) {
@@ -323,6 +324,7 @@ function onMessage(m: Message, replayed: boolean) {
     case 'start':
     case 'plan':
     case 'photo':
+    case 'snap':
     case 'flag':
     case 'exits':
     case 'escaped':
@@ -2172,6 +2174,7 @@ function drawLobby() {
   $('zones').parentElement!.hidden = chosenMode() === 'quick';
   for (const id of ['length', 'start-at', 'zones', 'distance']) setText($(id).parentElement!.querySelector('strong')!, chosen(id));
   drawHatNow();
+  settleHat();
   const busy = playing();
   const uneven = pairs && teams.some((t) => t.length !== 2) ? 'Each pair needs two chasers. Tap Pair A or B to move someone.' : null;
   setText($('advice'), busy ? 'A game is on. You can join the next one.' : startProblem() ?? (zom ? zombieAdvice : teamAdvice)(runners.length, chasers.length) ?? uneven ?? '');
@@ -3024,13 +3027,46 @@ function announceZombies(m: Message, before: Game | null) {
     sounds.play(CHIMES.hiding, [250, 80, 250]);
   } else if (b.do === 'pass' && was?.holder !== e.holder) {
     if (e.holder === me()) { banner(`${nameOf(m.from)} gave you the hot potato!`, 8_000, 'trouble'); sounds.play(CHIMES.near, [200, 80, 200, 80, 200]); }
-    else banner(m.from === me() ? `You gave it to ${nameOf(e.holder!)}` : `${nameOf(e.holder!)} has the hot potato now`, 6_000, m.from === me() ? 'good' : 'news');
+    if (m.from === me()) askForPhoto(e);
+    if (e.holder !== me()) banner(m.from === me() ? `You gave it to ${nameOf(e.holder!)}` : `${nameOf(e.holder!)} has the hot potato now`, 6_000, m.from === me() ? 'good' : 'news');
   } else if (e.over && was && !was.over) {
+    if (e.kind === 'race' ? e.winner === me() : e.kind === 'rendezvous' && e.reached.includes(me())) askForPhoto(e);
     if (e.kind === 'race') banner(e.winner === me() ? `You won the race: +${ZOMBIES.race.coins}` : e.winner ? `${nameOf(e.winner)} won the race` : 'Nobody won the race', 8_000, e.winner === me() ? 'good' : 'news');
     if (e.kind === 'rendezvous') banner(e.reached.length ? `You met up: +${ZOMBIES.rendezvous.coins} each` : 'The rendezvous is over', 8_000, e.reached.length ? 'good' : 'news');
     if (e.kind === 'potato') banner(e.losers[0] === me() ? `The hot potato cost you ${ZOMBIES.potato.coins} coins` : e.losers[0] ? `${nameOf(e.losers[0])} was left with the hot potato` : 'The hot potato is over', 8_000, e.losers[0] === me() ? 'trouble' : 'good');
-if (e.kind === 'showdown') banner(e.losers.includes(me()) ? "You didn't find one in time. The chasers can see you!" : e.losers.length ? `${list(e.losers.map(nameOf))} lost the showdown` : 'The showdown is over', 8_000, e.losers.includes(me()) ? 'trouble' : 'good');
+    if (e.kind === 'showdown') banner(e.losers.includes(me()) ? "You didn't find one in time. The chasers can see you!" : e.losers.length ? `${list(e.losers.map(nameOf))} lost the showdown` : 'The showdown is over', 8_000, e.losers.includes(me()) ? 'trouble' : 'good');
   }
+}
+/** What to say when asking for a photo, for each shared challenge. */
+const ASK: Record<EventKind, [title: string, words: (e: ZEvent) => string]> = {
+  rendezvous: ['You met up!', (e) => `Take a selfie with ${list(e.who.filter((id) => id !== me()).map(nameOf))}.`],
+  race: ['You won the race!', (e) => `Take a photo, and say something nice about ${list(e.who.filter((id) => id !== me()).map(nameOf))}.`],
+  potato: ['You got rid of it!', (e) => `Take a photo for ${nameOf(e.holder ?? '')}.`],
+  showdown: ['You found one!', (e) => `Take a photo with ${(THINGS[e.thing ?? '']?.name ?? 'it').replace(/^an? /, 'the ')}.`],
+};
+/** Offers to take a photo after a shared challenge. It's never needed, and nobody sees it until the replay. */
+let askedIn = '';
+function askForPhoto(e: ZEvent) {
+  // The endgame can have a showdown every few minutes, and that's no time to be asked again and again.
+  if (e.kind === 'showdown') { if (askedIn === game!.id) return; askedIn = game!.id; }
+  const until = Date.now() + PHOTO.askMs, id = game!.id, [title, words] = ASK[e.kind];
+  board.add({
+    key: `${id}snap${e.n}`, kicker: 'For the replay', title, deck: 'exit', icon: ICONS.camera, rows: () => [],
+    words: () => `${words(e)} Nobody sees it until the game is over.`, live: () => playing() && game?.id === id && Date.now() < until,
+    button: 'Take a photo', press: () => void takeSnap(id, e), skip: 'Not now',
+  });
+}
+async function takeSnap(id: string, e: ZEvent) {
+  let jpeg: string | null;
+  try { jpeg = practice ? pretendSelfie(e.kind === 'rendezvous' ? 2 : 1) : await takePhoto($('camera'), EVENTS[e.kind].title, 'For the replay', PHOTO.maxChars, e.kind !== 'showdown'); }
+  catch (err) { console.error(err); return banner("That photo didn't work."); }
+  if (!jpeg) return;
+  $<HTMLImageElement>('snap-img').src = `data:image/jpeg;base64,${jpeg}`;
+  const box = $<HTMLTextAreaElement>('snap-words');
+  openPage('snap-page');
+  $('snap-keep').onclick = () => { keeper.snap({ game: id, n: e.n, caption: box.value.replace(/\s+/g, ' ').trim().slice(0, PHOTO.maxCaption), jpeg }); box.value = ''; closePages(); banner('Saved for the replay', 4_000, 'good', 'camera'); };
+  $('snap-again').onclick = () => { closePages(); void takeSnap(id, e); };
+  $('snap-drop').onclick = () => { box.value = ''; closePages(); };
 }
 /** Cards that were waiting for a sweep are used up by it. */
 function swept(id: string) {
@@ -3260,6 +3296,7 @@ $('found').addEventListener('click', () => {
   }
   void room?.send({ type: 'zombie', game: game.id, do: 'reach', n: e.n, at: Date.now() });
   banner("Found it! You're safe.", 6_000, 'good', 'tick');
+  askForPhoto(e);
   sounds.play(CHIMES.coins, [150, 80, 250]);
 });
 /** The list behind the number of runners left. */
@@ -3420,7 +3457,7 @@ function drawButtons() {
   put('pop-close', 'cross', 18); put('menu-close', 'cross', 24); put('grace', 'dove', 36);
   put('ask', 'deck', 38, 'Get a challenge', 'Tap again');
   put('caught', 'white', 34, "I've been caught", 'Tap again');
-  put('join-how', 'help', 34); put('share', 'share', 34); put('flags-close', 'cross', 18); put('cover-ring', 'lock', 60); put('tool-move', 'pin', 24); put('tool-ask', 'deck', 24); put('tool-give', 'card', 24); put('tool-top', 'runner', 22);
+  put('join-how', 'help', 34); put('share', 'share', 34); put('flags-close', 'cross', 18); put('cover-ring', 'lock', 60); put('tool-move', 'pin', 24); put('tool-ask', 'deck', 24); put('tool-give', 'card', 24); put('tool-top', 'runner', 22); put('snap-drop', 'cross', 24);
   const before = (el: Element, name: Icon, size: number) => el.prepend(icon(name, size));
   before($('switch'), 'swap', 28); before($('collect'), 'camera', 28);
   (['clock', 'pin', 'map', 'capture'] as const).forEach((name, i) => document.querySelectorAll('.options label > b')[i].append(icon(name, 30)));
@@ -3431,6 +3468,7 @@ function drawButtons() {
   document.querySelector('.undo-note b')!.append(icon('undo', 26));
   document.querySelector('#camera .top b')!.append(icon('flag', 34));
   document.querySelector('[data-back]')!.append(icon('back', 32));
+  document.querySelector('[data-turn]')!.append(icon('swap', 32));
 }
 drawButtons();
 function openMenu(on: boolean) {
@@ -3447,7 +3485,7 @@ for (const id of ['zbar', 'z-left']) $(id).addEventListener('click', () => { con
 $('flags-close').addEventListener('click', () => { flagsOpen = false; render(); });
 
 /** Pages that cover the whole screen, opened from the menu. */
-const PAGES = ['chat-page', 'coins-page', 'how-page', 'hat-page', 'rules-page', 'phone-page'];
+const PAGES = ['chat-page', 'coins-page', 'how-page', 'hat-page', 'snap-page', 'rules-page', 'phone-page'];
 function closePages() { if (!$('hat-page').hidden) turntable?.stop(); for (const id of PAGES) $(id).hidden = true; }
 function openPage(id: string) { closePages(); openMenu(false); $(id).hidden = false; $(id).scrollTo({ top: 0 }); render(); }
 for (const b of document.querySelectorAll('[data-close]')) b.addEventListener('click', closePages);
@@ -3523,13 +3561,29 @@ function hatOn(id: string): Wearing | null {
   if (!playing() || id === me() || !game!.z) return hat;
   return amChaser() && !game!.runners.includes(id) ? hat : null;
 }
+/** Whether someone else already has this hat in this colour, or one so close that nobody could tell. Whoever had it first keeps it. */
+const close_ = (a: string, b: string) => [1, 3, 5].reduce((n, i) => n + Math.abs(parseInt(a.slice(i, i + 2), 16) - parseInt(b.slice(i, i + 2), 16)), 0) < 60;
+const wornBy = (w: Wearing): string | null => [...people].find(([id, p]) => id !== me() && p.hat?.hat === w.hat && close_(p.hat.ink, w.ink))?.[0] ?? null;
+/** The same hat in the first colour that's free, starting with its usual one. */
+const freeInk = (hat: Hat): string => [HATS[hat].ink, ...INKS].find((ink) => !wornBy({ hat, ink })) ?? HATS[hat].ink;
+/** Two people can choose at the same moment, or arrive already wearing the same thing. Then the later one changes colour. */
+function settleHat() {
+  const mine = people.get(me())?.hat, other = mine && wornBy(mine);
+  if (!mine || !other || playing() || !$('hat-page').hidden) return;
+  const [a, b] = [people.get(me())!.hatAt ?? 0, people.get(other)!.hatAt ?? 0];
+  if (a < b || (a === b && me() < other)) return;
+  wearing = { hat: mine.hat, ink: freeInk(mine.hat) };
+  try { localStorage.setItem('ctf-hat', JSON.stringify(wearing)); } catch { /* storage blocked */ }
+  sendHat();
+  banner(`${nameOf(other)} already has that hat, so yours has changed colour`, 7_000, 'news', 'swap');
+}
 let turntable: import('./replay/turntable').Turntable | null = null;
 function drawHats() {
   const cell = (label: string, on: boolean, press: () => void) => { const b = Object.assign(document.createElement('button'), { type: 'button' }); b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', String(on)); b.setAttribute('aria-label', label); b.addEventListener('click', press); return b; };
   const wear = (next: Wearing | null) => { wearing = next; try { localStorage.setItem('ctf-hat', JSON.stringify(next)); } catch { /* storage blocked */ } drawHats(); };
   const keep = document.activeElement?.getAttribute('aria-label'), ink = wearing?.ink ?? null;
   $('hat-list').replaceChildren(...[null, ...(Object.keys(HATS) as Hat[])].map((hat) => {
-    const b = cell(hat ? HATS[hat].name : 'No hat', (wearing?.hat ?? null) === hat, () => wear(hat && { hat, ink: HATS[hat].ink }));
+    const b = cell(hat ? HATS[hat].name : 'No hat', (wearing?.hat ?? null) === hat, () => wear(hat && { hat, ink: freeInk(hat) }));
     b.append(hat ? hatEl({ hat, ink: wearing?.hat === hat ? ink! : HATS[hat].ink }) : icon('cross', 26), Object.assign(document.createElement('span'), { textContent: hat ? HATS[hat].name : 'No hat' }));
     return b;
   }));
@@ -3537,9 +3591,9 @@ function drawHats() {
   const own = Object.assign(document.createElement('input'), { type: 'color', value: ink ?? '#ffffff' }), other = Object.assign(document.createElement('label'), { className: ink && !INKS.includes(ink) ? 'on' : '' });
   own.setAttribute('aria-label', 'Any other colour');
   own.addEventListener('input', () => { if (wearing) { wearing = { ...wearing, ink: own.value.toLowerCase() }; if (turntable) turntable.wearing = wearing; } });
-  own.addEventListener('change', () => wear(wearing && { ...wearing, ink: own.value.toLowerCase() }));
+  own.addEventListener('change', () => { const next = wearing && { ...wearing, ink: own.value.toLowerCase() }, owner = next && wornBy(next); if (owner) banner(`${nameOf(owner)} already has that hat in that colour`, 5_000, 'careful', 'swap'); wear(owner ? { hat: next!.hat, ink: freeInk(next!.hat) } : next); });
   other.append(own, '+');
-  $('hat-inks').replaceChildren(...INKS.map((c) => { const b = cell(c, ink === c, () => wear(wearing && { ...wearing, ink: c })); b.style.background = c; return b; }), other);
+  $('hat-inks').replaceChildren(...INKS.map((c) => { const owner = wearing && wornBy({ ...wearing, ink: c }), b = cell(owner ? `${c}, taken by ${nameOf(owner)}` : c, ink === c, () => wear(wearing && { ...wearing, ink: c })); b.style.background = c; b.disabled = !!owner; return b; }), other);
   if (keep) document.querySelector<HTMLElement>(`#hat-page [aria-label="${CSS.escape(keep)}"]`)?.focus({ preventScroll: true });
   if (turntable) { turntable.wearing = wearing; turntable.chaser = people.get(me())?.role !== 'runner'; }
   drawHatNow();
@@ -3733,7 +3787,7 @@ for (const kind of ['zombies', 'classic'] as const) $(`made-up-${kind}`).addEven
     const [{ madeUpGame }, net, walks, streets] = await Promise.all([import('./replay/example'), loadNetwork(), get('streets'), get('ground').catch(() => null)]);
     const seed = import.meta.env.DEV ? Number(params.get('seed')) : 0;
     let s = seed;
-    const { replay: r } = madeUpGame(kind, { net, ground: streets && readGround(streets), walks, things: Object.keys(THINGS), thing: (id) => THINGS[id]?.name ?? 'something nearby', near: (p) => nearTo(p, net.stations), photo: pretendPhoto }, seed ? () => { s = (s * 1_664_525 + 1_013_904_223) % 4_294_967_296; return s / 4_294_967_296; } : Math.random);
+    const { replay: r } = madeUpGame(kind, { net, ground: streets && readGround(streets), walks, things: Object.keys(THINGS), thing: (id) => THINGS[id]?.name ?? 'something nearby', near: (p) => nearTo(p, net.stations), photo: pretendPhoto, selfie: pretendSelfie }, seed ? () => { s = (s * 1_664_525 + 1_013_904_223) % 4_294_967_296; return s / 4_294_967_296; } : Math.random);
     const film = new Film(r, { sounds, closed: () => {} });
     if (import.meta.env.DEV) Object.assign(window, { film });
     void film.open();
