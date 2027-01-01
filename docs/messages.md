@@ -690,44 +690,56 @@ Real players write their own, or leave them out. Then the photo has their name u
 | Too slow! / Was that your top speed? / See you at the finish. Oh wait / I even stopped for a coffee |  | Under a race winner’s photo |
 | We made it! / Nobody saw us. Probably / Best friends, worst hiding place |  | Under a rendezvous photo |
 
-#### The last screen: results and titles
+#### The last screen: names and titles
 
-Everyone gets one title. Nobody gets two, and nobody shares one.
+Each player’s name has one title under it. Nobody gets two, and nobody shares one. The departure board over a runner’s head shows how long they lasted, such as *1:53:59*. Chasers don’t have one, unless they started as a runner.
 
-| First line | Second line | When it shows |
-| --- | --- | --- |
-| *Alex* wins / The runners got away / Everyone was caught / Game cancelled | *17 October 2026*, *1:53:59* | The top, in Zombies |
-| *Rae* escaped / *Rae* survived / *Rae* was caught / Game cancelled | *17 October 2026*, *1:53:59* | The top, in the classic game |
-| Winner / Winning runner / Winning chaser / Runner / Chaser |  | Above each player’s name |
-| The survivor | Lasted *2 hours 3 min* | The winner of Zombies |
-| The hunter | Caught *3* runners | Most catches |
-| The escape artist | *3* close calls | Most close calls |
-| The hexer | Cursed the chasers *twice* | Most curses |
-| The trapper | Caught someone in a trap *3 times* | Most traps that worked |
-| The commuter | Longest journey: *Bank to Angel* | Longest single trip |
-| The mole | Underground for *18 minutes* | Longest time underground |
-| The bus regular | Took *3* buses | Most buses |
-| The earner | Won *1,900* coins in challenges | Most coins won |
-| The explorer | Got *3.1 km* from the start | Furthest from the start |
-| The marathon walker | Covered *8.2 km* | Furthest covered |
-| The wanderer / The rambler / The stroller | Covered *8.2 km* | Anyone left over |
+| Title | Who gets it |
+| --- | --- |
+| The survivor | The winner of Zombies |
+| The hunter | Most catches |
+| The escape artist | Most close calls |
+| The hexer | Most curses |
+| The trapper | Most traps that worked |
+| The commuter | Longest single trip |
+| The mole | Longest time underground |
+| The bus regular | Most buses |
+| The earner | Most coins won in challenges |
+| The explorer | Furthest from the start |
+| The marathon walker | Furthest covered |
+| The wanderer / The rambler / The stroller | Anyone left over |
 
-#### The last screen: boxes
+#### The last screen: badges
 
-Anything a player never did is left out.
+Tapping a badge shows the words in the second and third columns in place of the name. White badges are for everyone.
 
-| First line | Second line | When it shows |
-| --- | --- | --- |
-| Survived / Lasted | *2 hours 3 min* | Runners. “Survived” is only for the winner of Zombies |
-| Score | *2 hours 3 min* | Runners, if it’s different |
-| Flags | *2* of 3 | The runner in the classic game |
-| Catches / Caught by | *3* / *Theo* |  |
-| Distance / Furthest from the start | *8.2 km* |  |
-| Close calls / Nearest miss | *3* / *15 m* |  |
-| Train rides / Bus rides / Underground | *4* / *2* / *18 minutes* |  |
-| Coins from challenges / Curses played / Traps that worked | *1,900* / *2* / *1* |  |
-| Longest journey | *Bank to Angel* |  |
-| Map of the whole game / Watch again / Close |  | Its buttons |
+| Under the badge | First line | Second line | Who gets it |
+| --- | --- | --- | --- |
+| *8.2 km* | Distance covered | On foot, and on trains and buses. / Over the whole game. | Everyone |
+| *1,900* | Coins earned | *1,400* from challenges, and *500* from everything else. / None this time. | Runners |
+| *3* | Runners caught | *Ruby* at *1:21:05* and *Dev* at *1:34:10*. / None this time. | Chasers in Zombies, and runners who caught someone after being caught |
+
+#### The last screen: awards
+
+Each goes to one person at most, and to nobody if nobody did enough.
+
+| Name | First line | Second line | Who gets it |
+| --- | --- | --- | --- |
+| Ghost (purple) | Never had a chaser close | No chaser got within *260 m* before the endgame. | No chaser within 200 m, over at least 45 minutes. In Zombies it only counts until the endgame |
+| Venomous (purple) | Three catches in half an hour | *Ruby*, *Omar* and *Isla*, in *28 minutes*. | The quickest three |
+| Chameleon (purple) | Closest miss of the game | *Zara* was *10 m* away, and didn’t notice. | Under 25 m |
+| Natural (purple) | Went everywhere on foot | *6.2 km*, with no trains or buses. | Over 5 km. The furthest, if there are several |
+| Homebody (purple) | Never went far | Stayed within *850 m* of the start, and still covered *4.1 km*. | Never over 1 km from the start |
+| Hexer (gold) | Most curses | Played *4*: *Static, Blur and Dead zone*. | At least 2 |
+| Trapper (gold) | Most traps that worked | Caught the chasers out *3* times: *Slippery and Vampire*. | At least 2 |
+| Commuter (gold) | Longest journey | *Bank to Angel*, in *14 minutes*. | Over 10 minutes |
+| Explorer (gold) | Furthest from the start | *3.1 km* away, near *Old Street*. | Over 2.5 km |
+| Purist (gold) | Buses only, and not one train | Took *3* buses. | At least 2 buses |
+| Rat (gold) | Most close calls | A chaser got close *5* times, and missed. | More than 3 |
+| Mole (gold) | Longest underground | *27 minutes* in all. | Over 15 minutes |
+| Collector (gold) | Most Tube lines | *Central, Jubilee, Northern and Victoria*. | At least 4. Runners only, because a chaser’s lines are guessed |
+| Golden (gold) | Biggest spender | Spent *2,600* coins on travel and cards. | Over 2,000 |
+| Turncoat (gold) | Quickest to change sides | Caught *Ben* *9 minutes* after being caught. | Within 15 minutes, and only if they were caught before the endgame |
 
 #### The map of the whole game
 
@@ -748,6 +760,7 @@ Anything a player never did is left out.
 
 | Words | When it shows |
 | --- | --- |
+| Watch again / Game map, and a cross to close it | On the last screen |
 | Back to the film | After moving the map by hand |
 | Replay, Play, Pause, Sound, Close the replay, Place in the replay, Photo of the flag at *Tower Bridge*, Photo by *Sam*, Everyone who played, Previous player, Next player | Read out for the pictures and buttons |
 

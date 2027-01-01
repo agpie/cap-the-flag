@@ -171,6 +171,10 @@ export function makeReplay({ game: g, messages, routes, flags, photos, thing, ne
   };
   const played = (deck: string, id: string) => g.cards.filter((c) => c.deck === deck && c.playedAt && (c.owner ?? c.by) === id && (deck !== 'trap' || c.by !== id)).length;
   const length = Math.max(0, Math.min(end.at, clockEnd(g)) - began);
+  const furthest = (path: Step[]): Player['far'] => {
+    const far = path.reduce<{ m: number; at: number; p: LatLng | null }>((best, s) => { const m = Math.round(distanceM(g.start, s)); return m > best.m ? { m, at: s.at, p: s } : best; }, { m: 0, at: 0, p: null }), name = far.p && near?.(far.p);
+    return { m: far.m, at: far.at, ...(name ? { near: name } : {}) };
+  };
   const players = ids.map((id, i): Player => {
     const out = g.z?.caught.find((c) => c.id === id);
     const side = firstChasers.has(id) ? 'chaser' as const : 'runner' as const;
@@ -178,7 +182,9 @@ export function makeReplay({ game: g, messages, routes, flags, photos, thing, ne
     return {
       name: nameOf(id), side, ...(hats.has(id) ? { hat: hats.get(id)! } : {}), km: Math.round(lengthM(paths[i]) / 100) / 10, catches: catches.get(id) ?? 0,
       coins: g.money.reduce((sum, e) => sum + (e.kind === 'earn' && dares.has(e.label) && (e.by ?? g.runners[0]) === id ? e.amount : 0), 0), curses: played('curse', id), traps: played('trap', id), ...ridesOf(id, i),
-      far: paths[i].reduce((best, s) => { const m = Math.round(distanceM(g.start, s)); return m > best.m ? { m, at: s.at } : best; }, { m: 0, at: 0 }),
+      earned: g.money.reduce((sum, e) => sum + (e.kind === 'earn' && (e.by ?? g.runners[0]) === id ? e.amount : 0), 0),
+      spent: g.money.reduce((sum, e) => sum + ((e.by ?? g.runners[0]) !== id ? 0 : e.kind === 'card' ? e.cost : e.kind === 'trip' && !e.undone ? e.cost - (e.off ?? 0) : 0), 0),
+      far: furthest(paths[i]),
       ...(side === 'runner' ? { ms: out ? Math.max(0, t(out.at)) : g.z ? length : scoreOf(g, now) } : {}), ...(out ? { caught: t(out.at) } : {}), ...(won ? { won } : {}),
     };
   });

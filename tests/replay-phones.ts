@@ -37,6 +37,14 @@ check(one === two && one.length > 20, 'the runner and a chaser get the very same
 await c.page.locator('.film-slide').evaluate((e: HTMLInputElement) => { e.value = String(Number(e.max) - 300); e.dispatchEvent(new Event('input')); });
 await c.page.click('.film-play');
 await c.page.waitForSelector('.film-end:not([hidden])', { timeout: 8_000 });
+const swipe = async (way: 'first' | 'last') => { await c.page.click(`.film-turn:${way}-child`); await c.page.waitForTimeout(900); return c.page.evaluate(() => ({ name: document.querySelector<HTMLElement>('.film-who li:not([inert]) h3')!.textContent, time: document.querySelector('.film-board')!.textContent, up: document.querySelector('.film-board')!.classList.contains('up') })); };
+const round = [await swipe('last'), await swipe('last'), await swipe('last')];
+check(round.slice(0, 2).map((p) => p.name).sort().join() === 'Kit,Lou' && round[2].name === 'Rae' && round.map((p) => p.up).join() === 'true,true,false', `swiping past the last player comes back to the first, and only the runner has a time (${round.map((p) => p.name).join()})`);
+check((await swipe('first')).name === round[1].name && (await swipe('last')).name === 'Rae', 'and the same backwards');
+check(/^\d+:\d\d$/.test((await swipe('last'), await swipe('last'), await swipe('last')).time!), 'the board settles on a time');
+await c.page.click('.film-who li:not([inert]) .film-badge');
+check(/Distance covered/.test(await c.page.innerText('.film-who li:not([inert]) .film-more')), 'tapping a badge says what it is for');
+await c.page.click('.film-who li:not([inert]) .film-badge');
 check(/Rae was caught[\s\S]*Rae[\s\S]*km/.test(await c.page.innerText('.film-end')), 'it ends with how everyone did');
 await shot(c.page, 'r-over');
 for (const p of [c.page, r.page]) await p.locator('.film-x').evaluate((b: HTMLElement) => b.click());

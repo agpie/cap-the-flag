@@ -24,7 +24,8 @@ const TRAITS: [trait: Trait, title: string, least: number, special: number, valu
   ...(['wanderer', 'rambler', 'stroller'] as const).map((k, n): (typeof TRAITS)[number] => [k, `The ${k}`, 0.1, 0.5 - n * 0.1, (r, i) => r.players[i].km, (_, __, v) => `Covered ${v.toFixed(1)} km`]),
 ];
 
-export function archetypes(r: Replay, close: readonly { who: number[] }[]): (Archetype | null)[] {
+/** `held` is who has the award of the same name, for titles that have one. Nobody else can be called that. */
+export function archetypes(r: Replay, close: readonly { who: number[] }[], held: Partial<Record<string, number>> = {}): (Archetype | null)[] {
   const table = TRAITS.map(([trait, title, least, special, value, words]) => {
     const all = r.players.map((_, i) => value(r, i, close.filter((c) => c.who[0] === i).length)), top = Math.max(...all);
     return { trait, title, least, special, words, all, top };
@@ -33,7 +34,7 @@ export function archetypes(r: Replay, close: readonly { who: number[] }[]): (Arc
   const pairs = table.flatMap((x) => x.all.map((v, i) => {
     const next = Math.max(0, ...x.all.filter((_, k) => k !== i));
     return { x, i, v, score: v < x.least ? 0 : x.special * (v === x.top ? 1 + Math.min(1, v / (next || v / 2) - 1) : (v / x.top) * 0.6) };
-  })).filter((p) => p.score > 0).sort((a, b) => b.score - a.score || a.i - b.i);
+  })).filter((p) => p.score > 0 && (held[p.x.trait] ?? p.i) === p.i).sort((a, b) => b.score - a.score || a.i - b.i);
   const out: (Archetype | null)[] = r.players.map(() => null), used = new Set<Trait>();
   for (const { x, i, v } of pairs) if (!out[i] && !used.has(x.trait)) { used.add(x.trait); out[i] = { trait: x.trait, title: x.title, words: x.words(r, i, v) }; }
   return out;

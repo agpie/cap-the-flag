@@ -408,9 +408,9 @@ When a game ends, everyone can press **Watch the replay** for a 3D film of it, t
 
 **Photos** fill the screen when they come up. In the classic game, they’re the ones taken at the flags. In Zombies, you’re asked if you want to take one after you win a race or meet up for a rendezvous. You can add a caption of up to 60 letters. It’s always optional, and nobody sees it until the game is over.
 
-The sun, shadows and night lights match the time you played, and the camera work comes from your game, so no two films are alike. Everybody who played gets the same one. It has music, which follows what’s going on, and small sounds such as footsteps when the camera is close. The bell at the top turns them all off. The last screen shows each player in turn, with a title such as the hunter, the mole or the commuter, and everything worth knowing about their game. Swipe to see the next person.
+The sun, shadows and night lights match the time you played, and the camera work comes from your game, so no two films are alike. Everybody who played gets the same one. It has music, which follows what’s going on, and small sounds such as footsteps when the camera is close. The bell at the top turns them all off. The last screen shows each player in turn, with a title such as the hunter or the escape artist. A departure board over each runner’s head shows how long they lasted. White badges are for how far they went, and what they earned or caught. Gold ones are awards, such as Explorer or Rat, and purple ones are the hardest to get. Each award goes to one person at most. Tap a badge to see what it’s for, and swipe to see the next person.
 
-At the end, **Map of the whole game** opens a map of everywhere everyone went, with a pin for each flag, exit, catch, challenge, trap, close call and card. Switch any player or kind of pin on or off, and tap a pin to see what happened. Underground trips are dotted.
+At the end, **Game map** opens a map of everywhere everyone went, with a pin for each flag, exit, catch, challenge, trap, close call and card. Switch any player or kind of pin on or off, and tap a pin to see what happened. Underground trips are dotted.
 
 To see a long one without playing, open the **debug menu** on the join screen and choose **Zombies** or **Classic game** under **Watch a made-up replay**. It’s different every time.
 

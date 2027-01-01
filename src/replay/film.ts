@@ -7,6 +7,7 @@ import { drawing, ICONS, icon, type Icon } from '../icons';
 import { flatPaint, in3d, TILES } from '../map-style';
 import { archetypes } from './archetypes';
 import { Atlas } from './atlas';
+import { badgesOf, type Badge } from './awards';
 import { City, paint, type Burst, type Figure, type Lit, type Post } from './city';
 import { closeCalls, cut, sideAt, type Beat, type Shot } from './cut';
 import type { Replay } from './types';
@@ -18,7 +19,7 @@ import { hatPicture, type Hat, type Wearing } from '../hats';
 import { wordsOn } from '../lines';
 import { Soundtrack } from './music';
 import { Noises } from './noises';
-import { dayOf, lineOf, longClock as clock, statsOf, titleOf } from './words';
+import { dayOf, lineOf, longClock as clock, titleOf } from './words';
 
 const make = (tag: string, cls = '', words = '') => Object.assign(document.createElement(tag), { className: cls, textContent: words });
 const LOOK: Record<Shot['kind'], [colour: string, art: Icon, label: string]> = {
@@ -38,6 +39,10 @@ const PEOPLE_FROM = 17.5, PEOPLE_BY = 18.1, TALL_M = 2.8, LEAST_PX = 38;
 const CITY_FROM = 14, CITY_BY = 14.55;
 /** Hats that need their wearer's name to be higher up. */
 const TALL_HATS: ReadonlySet<Hat> = new Set(['top', 'cone', 'wizard', 'party', 'chef', 'duck']);
+/** How tall someone is in each hat, for hanging the board over it. Without one they're 1. */
+const HAT_TOP: Record<Hat, number> = { bobble: 1.14, cap: 1.08, duck: 1.26, top: 1.22, cone: 1.3, crown: 1.16, wizard: 1.38, beret: 1.1, propeller: 1.13, party: 1.3, chef: 1.22 };
+/** A rosette, with sixteen gentle points. */
+const ROSE = `M${Array.from({ length: 32 }, (_, i) => { const r = i % 2 ? 43 : 49.5, a = (i * Math.PI) / 16; return `${(50 + r * Math.cos(a)).toFixed(1)} ${(50 + r * Math.sin(a)).toFixed(1)}`; }).join('L')}z`;
 const clamp = (v: number) => Math.min(1, Math.max(0, v));
 const TINT: Partial<Record<Shot['kind'], [number, number, number]>> = { start: [0.25, 0.45, 1], challenge: [0.25, 0.45, 1], race: [0.1, 1, 0.4], meet: [0.1, 0.85, 0.75], caught: [1, 0.1, 0.06], escaped: [0.1, 1, 0.4] };
 
@@ -146,53 +151,121 @@ export class Film {
   private stand: { feet: number; tall: number } | null = null;
   private ring: { at: LatLng; bearing: number } | null = null;
   private slides = make('ol', 'film-who');
+  private dots = make('nav', 'film-dots');
+  /** How long the runner at the front lasted, on a little departure board that hangs over their head. */
+  private board = make('div', 'film-board');
+  /** How many times the whole line of players is repeated, so that swiping past the last one carries on to the first. */
+  private get rounds() { return this.line_.length > 1 ? 3 : 1; }
+  /** Whose turn it is at the front, counting from the start of the line. */
+  private get front() { const n = this.line_.length; return ((Math.round(this.turned) % n) + n) % n; }
   /** The map of the whole game, while it's open. */
   private atlas: Atlas | null = null;
   private buildEnd() {
-    const { r } = this, close = closeCalls(r), kinds = archetypes(r, close), dots = make('nav', 'film-dots');
+    const { r, slides, dots } = this, close = closeCalls(r), badges = badgesOf(r, close), held = Object.fromEntries(badges.flatMap((list, i) => list.filter((b) => b.tier !== 'plain').map((b) => [b.id, i]))), kinds = archetypes(r, close, held);
     this.line_ = lineOf(r);
-    this.slides.setAttribute('aria-label', 'Everyone who played');
-    this.slides.tabIndex = 0;
-    for (const i of this.line_) {
-      const p = r.players[i], li = make('li', p.side), box = make('div'), stats = make('dl'), kind = kinds[i];
-      li.append(icon(p.side, 120));
-      box.append(make('small', '', p.won ? (r.game === 'zombies' ? 'Winner' : `Winning ${p.side}`) : p.side === 'runner' ? 'Runner' : 'Chaser'), make('h3', '', p.name));
-      if (kind) box.append(make('strong', '', kind.title), make('p', '', kind.words));
-      for (const [what, value] of statsOf(r, i, close)) { const cell = make('div', value.length > 13 ? 'long' : ''); cell.append(make('dt', '', what), make('dd', '', value)); stats.append(cell); }
-      box.append(stats); li.append(box); this.slides.append(li);
-    }
-    const to = (k: number) => this.slides.scrollTo({ left: Math.min(this.line_.length - 1, Math.max(0, k)) * this.slides.clientWidth, behavior: this.calm ? 'auto' : 'smooth' });
-    const [left, right] = (['Previous player', 'Next player'] as const).map((label, k) => { const b = make('button', 'film-turn') as HTMLButtonElement; b.type = 'button'; b.setAttribute('aria-label', label); b.append(drawing(k ? '<path d="M15 8l12 12-12 12"/>' : '<path d="M25 8L13 20l12 12"/>', 26)); b.addEventListener('click', () => to(Math.round(this.turned) + (k ? 1 : -1))); return b; });
-    dots.append(left, ...this.line_.map((i) => make('i', r.players[i].side)), right);
-    dots.hidden = this.line_.length < 2;
-    const turn = () => {
-      const w = this.slides.clientWidth;
-      if (w) this.turned = this.slides.scrollLeft / w;
-      const now = Math.round(this.turned);
-      dots.querySelectorAll('i').forEach((d, k) => d.classList.toggle('on', k === now));
-      left.disabled = now <= 0; right.disabled = now >= this.line_.length - 1;
-      [...this.slides.children].forEach((li, k) => { (li as HTMLElement).inert = k !== now; });
+    const n = this.line_.length;
+    slides.setAttribute('aria-label', 'Everyone who played');
+    slides.tabIndex = 0;
+    for (let round = 0; round < this.rounds; round++) for (const i of this.line_) slides.append(this.slide_(i, kinds[i]?.title ?? '', badges[i]));
+    const to = (by: number) => slides.scrollTo({ left: (Math.round(slides.scrollLeft / slides.clientWidth) + by) * slides.clientWidth, behavior: this.calm ? 'auto' : 'smooth' });
+    const [left, right] = (['Previous player', 'Next player'] as const).map((label, k) => { const b = make('button', 'film-turn') as HTMLButtonElement; b.type = 'button'; b.setAttribute('aria-label', label); b.append(drawing(k ? '<path d="M15 8l12 12-12 12"/>' : '<path d="M25 8L13 20l12 12"/>', 26)); b.addEventListener('click', () => to(k ? 1 : -1)); return b; });
+    dots.append(left, ...this.line_.map(() => make('i')), right);
+    dots.classList.toggle('one', n < 2);
+    let touched = false, rest = 0;
+    // Once it comes to rest, it goes back to the middle copy, which looks exactly the same.
+    const settle = () => {
+      const w = slides.clientWidth, at = slides.scrollLeft / w, k = Math.round(at);
+      if (!w || touched || this.rounds < 2 || Math.abs(at - k) > 0.02 || (k >= n && k < n * 2)) return;
+      slides.scrollTo({ left: (n + (k % n)) * w, behavior: 'instant' });
     };
-    this.slides.addEventListener('scroll', turn, { passive: true });
-    this.slides.addEventListener('keydown', (e) => { if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); to(Math.round(this.turned) + (e.key === 'ArrowRight' ? 1 : -1)); } });
-    turn();
-    const again = make('button', 'main', 'Watch again') as HTMLButtonElement, done = make('button', '', 'Close') as HTMLButtonElement, whole = make('button', 'film-whole') as HTMLButtonElement, foot = make('footer'), head = make('header');
+    const turn = () => {
+      const w = slides.clientWidth;
+      if (w) this.turned = slides.scrollLeft / w - (this.rounds > 1 ? n : 0);
+      clearTimeout(rest); rest = window.setTimeout(settle, 140);
+      this.turnTo();
+    };
+    slides.addEventListener('scroll', turn, { passive: true });
+    slides.addEventListener('scrollend', settle);
+    slides.addEventListener('touchstart', () => { touched = true; }, { passive: true });
+    for (const over of ['touchend', 'touchcancel'] as const) slides.addEventListener(over, () => { touched = false; clearTimeout(rest); rest = window.setTimeout(settle, 140); });
+    slides.addEventListener('keydown', (e) => { if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); to(e.key === 'ArrowRight' ? 1 : -1); } });
+    const again = make('button', 'main', 'Watch again') as HTMLButtonElement, done = make('button', 'film-done') as HTMLButtonElement, whole = make('button', 'film-whole', 'Game map') as HTMLButtonElement, foot = make('footer'), head = make('header', 'sr');
     for (const b of [again, done, whole]) b.type = 'button';
-    whole.append(icon('map', 24), make('span', '', 'Map of the whole game'));
+    done.setAttribute('aria-label', 'Close'); done.append(icon('cross', 24));
     whole.addEventListener('click', () => { this.atlas = new Atlas(r, () => { this.atlas = null; whole.focus(); }); void this.atlas.open(); });
     again.addEventListener('click', () => { this.leaveEnd(); this.seek(0); this.play(); });
     done.addEventListener('click', () => this.close());
-    head.append(make('small', '', `${dayOf(r.when)}, ${clock(r.ms)}`), make('h2', '', r.result));
-    foot.append(whole, again, done);
-    this.end.append(head, this.slides, dots, foot);
+    head.append(make('h2', '', r.result), make('p', '', `${dayOf(r.when)}, ${clock(r.ms)}`));
+    foot.append(again, whole, done);
+    this.board.append(make('strong')); this.board.setAttribute('role', 'img');
+    this.end.append(head, this.board, slides, dots, foot);
+  }
+  /** One player: their name, what kind of player they were, and their badges. Tapping a badge says what it's for in place of the name. */
+  private slide_(i: number, kind: string, badges: readonly Badge[]): HTMLElement {
+    const p = this.r.players[i], li = make('li', p.side), box = make('div', 'film-about'), name = make('div', 'film-name'), more = make('div', 'film-more'), row = make('div', 'film-badges');
+    li.append(icon(p.side, 120));
+    name.append(make('h3', '', p.name), make('p', '', kind));
+    more.setAttribute('role', 'status');
+    const pick = (b: Badge | null, el?: HTMLElement) => {
+      row.querySelectorAll('button').forEach((o) => o.setAttribute('aria-pressed', String(o === el)));
+      name.hidden = !!b; more.hidden = !b;
+      if (b) more.replaceChildren(make('strong', '', b.title), make('p', '', b.words));
+    };
+    for (const b of badges) {
+      const el = make('button', `film-badge ${b.tier}`) as HTMLButtonElement, face = make('span');
+      el.type = 'button'; el.setAttribute('aria-label', `${b.label}. ${b.title}`);
+      if (b.tier !== 'plain') face.append(drawing(`<path d="${ROSE}"/><circle cx="50" cy="50" r="36"/>`, 62, '0 0 100 100'));
+      face.append(drawing(b.art, 28));
+      el.append(face, make('b', '', b.label));
+      el.addEventListener('click', () => (el.getAttribute('aria-pressed') === 'true' ? pick(null) : pick(b, el)));
+      row.append(el);
+    }
+    pick(null);
+    li.addEventListener('left', () => { pick(null); row.scrollLeft = 0; });
+    box.append(name, more, row); li.append(box);
+    return li;
+  }
+  private was = -1;
+  /** Whenever someone else comes to the front. */
+  private turnTo() {
+    const { front, slides, dots } = this, n = this.line_.length, p = this.r.players[this.line_[front]], now = Math.round(this.turned) + (this.rounds > 1 ? n : 0);
+    [...slides.children].forEach((li, k) => { (li as HTMLElement).inert = k !== now; });
+    if (this.was === front) return;
+    this.was = front;
+    [...slides.children].forEach((li, k) => { if (k % n !== front) li.dispatchEvent(new Event('left')); });
+    dots.querySelectorAll('i').forEach((d, k) => d.classList.toggle('on', k === front));
+    this.end.classList.toggle('chaser', p.side === 'chaser');
+    // Only for runners. Anyone who started as one keeps it, even if they were caught and joined the chasers.
+    const up = p.ms === undefined, { board } = this;
+    board.classList.toggle('up', up); board.setAttribute('aria-hidden', String(up));
+    if (!up) this.flick(clock(this.r.game === 'classic' ? this.r.ms : p.ms!));
+  }
+  private flicking = 0;
+  /** The old time goes out, the board glitches for a moment, and then the new one settles from left to right. */
+  private flick(words: string) {
+    const { board } = this, el = board.firstElementChild!, began = performance.now(), dark = 170, settle = 560, all = 900;
+    board.setAttribute('aria-label', `Lasted ${words}`);
+    clearInterval(this.flicking);
+    const show = (text: string, glitch: boolean) => { el.textContent = text; board.classList.toggle('glitch', glitch); };
+    if (this.calm) return show(words, false);
+    const odd = '0123456789:-/#', draw = () => {
+      const t = performance.now() - began;
+      if (t >= all) { clearInterval(this.flicking); return show(words, false); }
+      // Spaces as wide as the time, so the board stays the same size while it's dark.
+      const known = t < settle ? 0 : ((t - settle) / (all - settle)) * words.length;
+      show([...words].map((c, k) => (t < dark ? '\u2007' : k < known ? c : Math.random() < 0.28 ? '\u2007' : odd[Math.floor(Math.random() * odd.length)])).join(''), t >= dark);
+    };
+    draw(); this.flicking = window.setInterval(draw, 50);
   }
   private showEnd() {
     this.toTheEnd = true;
     this.end.hidden = false; this.shown = ''; this.intro.hidden = this.card.hidden = true; this.photos.hidden = true; this.free = false; this.back.hidden = true;
     this.stood = performance.now();
-    this.slides.scrollLeft = 0; this.turned = 0;
-    this.noises.under('');
     this.end.classList.toggle('plain', !this.city);
+    this.turned = 0; this.was = -1;
+    this.slides.scrollTo({ left: this.rounds > 1 ? this.line_.length * this.slides.clientWidth : 0, behavior: 'instant' });
+    this.turnTo();
+    this.noises.under('');
     this.el.classList.add('over'); this.el.classList.remove('grand', 'idle');
     this.stand = null; this.landed = { i: -1, at: 0 };
     if (this.city && !this.ring) this.ring = this.findRoom();
@@ -216,11 +289,13 @@ export class Film {
   /** Everyone in a ring that turns as it's swiped, with whoever is at the front facing the camera. */
   private stageEnd() {
     const city = this.city!, { r } = this, ring = this.ring!, n = this.line_.length, secs = (performance.now() - this.stood) / 1000, h = this.el.clientHeight, w = this.el.clientWidth;
-    const now = Math.round(this.turned), panel = this.slides.children[now]?.lastElementChild?.getBoundingClientRect(), top = this.el.getBoundingClientRect().top;
-    const room = Math.max(120, (panel ? panel.top - top : h / 2) - this.slides.offsetTop), want = { feet: this.slides.offsetTop + room - 16, tall: Math.min(room * 0.7, w * 0.62) };
+    const now = this.front, panel = this.slides.children[now]!.lastElementChild!.getBoundingClientRect(), room = Math.max(190, panel.top - this.el.getBoundingClientRect().top);
+    // There has to be space over the tallest hat for the board, and for what it hangs from.
+    const want = { feet: room - 24, tall: Math.min((room - 24 - 88) / 1.4, w * 0.8) }, hat = r.players[this.line_[now]].hat;
     if (this.landed.i !== now) this.landed = { i: now, at: secs };
     const was = this.stand ?? want, step = this.calm ? 1 : 0.1;
     this.stand = { feet: was.feet + (want.feet - was.feet) * step, tall: was.tall + (want.tall - was.tall) * step };
+    this.board.style.setProperty('--drop', `${Math.round(want.feet - want.tall * (hat ? HAT_TOP[hat.hat] : 1) - 14)}px`);
     // The camera is a little above their heads, so they look slightly shorter than they are.
     const front = travel(ring.at, ring.bearing + 180, this.ringM), zoom = Math.min(23.5, Math.log2((78_271.517 * Math.cos((front.lat * Math.PI) / 180) * this.stand.tall) / (TALL_M * 1.02))) - 0.7 * Math.exp(-secs * 1.6), low = 2 * this.stand.feet - h;
     this.map!.jumpTo({ center: [front.lng, front.lat], zoom, pitch: 80, bearing: ring.bearing + 14 * Math.exp(-secs * 1.4), padding: { left: 0, right: 0, top: Math.max(0, low), bottom: Math.max(0, -low) } });
@@ -230,7 +305,7 @@ export class Film {
       const round = (((k - this.turned) * 360) / n), p = r.players[i], at = travel(ring.at, ring.bearing + 180 - round, this.ringM);
       const pose = { lift: 0, spin: 0, roll: 0, tip: 0, squash: 1 + 0.012 * Math.sin(secs * 2.2 + k), arms: 0, gait: 0, stride: 0 };
       const since = secs - this.landed.at;
-      if (p.won && k === now && since < 3.74 && !this.calm) { const a = act('won', since); Object.assign(pose, a.pose, { lift: a.pose.lift! * 0.6 }); }
+      if (p.won && k === now && since < 3.74 && !this.calm) { const a = act('won', since); Object.assign(pose, a.pose, { lift: a.pose.lift! * 0.1 }); }
       return { ...at, ...pose, ground: 0, high: TALL_M, chaser: p.side === 'chaser', facing: ring.bearing + 180 - round, solid: 1, hat: p.hat };
     });
     city.places.push({ ...front, r: 5, colour: [1, 0.76, 0.2], power: 0.5 });
@@ -824,6 +899,7 @@ export class Film {
   close() {
     if (this.dead) return;
     this.dead = true;
+    clearInterval(this.flicking);
     this.atlas?.close();
     this.noises.under(''); this.music.stop(1);
     this.awake.stop();
