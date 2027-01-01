@@ -23,7 +23,15 @@ describe('made-up games', () => {
       const flag = shots.findIndex((s) => s.kind === 'flag' && /exits/.test(s.words));
       if (flag >= 0) expect(shots[flag + 1].kind, 'the exits come straight after the third flag').toBe('exits');
       const line = new Timeline(r, shots, { w: 390, h: 800 });
-      expect(line.ms).toBeLessThan(330_000);
+      expect(line.ms).toBeLessThan(390_000);
+      // Every change to the zone is in, with something happening in between whenever anything did.
+      for (const z of r.zones.filter((z) => z.begin < r.ms - 60_000)) expect(shots.some((s) => ['zone', 'endgame'].includes(s.kind) && Math.abs(s.key - z.begin) < 3_000), `the zone at ${z.begin}`).toBe(true);
+      for (const p of line.pieces) if (p.shot?.setup) {
+        const main = line.pieces.slice(line.pieces.indexOf(p)).find((q) => q.shot && !q.shot.setup)!;
+        expect(p.to, 'a build-up is over before it happens').toBeLessThanOrEqual(main.shot!.key - 9_000);
+        expect(main.hard, 'and cuts to it').toBe(true);
+        expect(p.shot!.title, 'without giving it away').not.toMatch(/caught|catches|Close call|escapes/);
+      }
       for (let t = 50; t < line.ms; t += 50) if (line.cameraAt(t).zoom < 17.5 && line.cutAt(t) > 0) throw new Error(`buildings are cut open from far away, at ${t}`);
       for (const p of line.pieces) if (p.style === 'reveal') {
         const path = Array.from({ length: 100 }, (_, k) => line.cameraAt(p.start + (p.ms * k) / 99)), lap = lapOf(r, p.shot!);

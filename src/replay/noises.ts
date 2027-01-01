@@ -40,6 +40,8 @@ export class Noises {
     this.rush('highpass', [[0, 2_600], [0.05, 2_200]], [[0, 0.035 * k], [0.045, 0.001]], { wait: 0.012, pan });
   }
   thud(near = 1) { this.note('sine', [[0, 120], [0.14, 48]], [[0, 0.5 * near], [0.18, 0.001]]); this.step(0, near); }
+  /** Two low beats, for when someone is being followed. */
+  heart(near = 1) { for (const [wait, k] of [[0, 1], [0.17, 0.7]]) this.note('sine', [[0, 74], [0.13, 42]], [[0, 0.55 * near * k], [0.16, 0.001]], { wait }); }
   shutter() { for (const [wait, hz] of [[0, 3_200], [0.085, 2_300]]) this.rush('bandpass', [[0, hz], [0.03, hz * 0.8]], [[0, 0.55], [0.035, 0.001]], { wait, q: 1.6 }); }
   /** The camera flying from one clip to the next. */
   fly(secs: number) { this.rush('bandpass', [[0, 240], [secs * 0.5, 900], [secs, 260]], [[0, 0.001], [secs * 0.5, 0.075], [secs, 0.001]], { q: 0.7 }); }

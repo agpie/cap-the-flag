@@ -29,9 +29,23 @@ export interface Shot {
   photos?: Snap[]; photoMs?: number;
   /** When a race or a meeting began. */
   began?: number;
+  /** What's shown to build up to it, cutting straight from each to the next. */
+  lead?: Lead[];
+  /** This is part of a build-up, and not the moment itself. */
+  setup?: boolean;
   /** Each stretch of someone's journey, and how long it's on screen. The longest trip and the furthest anyone got draw it all at once, with time standing still. */
   beats?: Beat[];
 }
+/**
+ * Ways to build up to something:
+ * - stalk: low behind a chaser, looking along at whoever they're after
+ * - prey: in front of whoever is being chased, with the chaser coming up behind them
+ * - above: straight down on both of them, with how far apart they are
+ * - wait: over someone's shoulder, with the trap they haven't noticed ahead of them
+ * - approach: behind someone on their way to a flag or an exit
+ */
+export type LeadStyle = 'stalk' | 'prey' | 'above' | 'wait' | 'approach';
+export interface Lead { style: LeadStyle; from: number; to: number; ms: number; title: string; words: string; place?: LatLng }
 /** Walking, one ride, or the whole journey from above at the end of it. */
 export interface Beat { from: number; to: number; ms: number; name: string; colour: string; words: string; mode: 'walk' | 'rest' | Trip['mode']; stations?: NonNullable<Trip['parts'][number]['stations']> }
 interface Pick extends Omit<Shot, 'from' | 'to' | 'ms'> { moment: Moment; score: number; before: number; after: number; ms: number }
@@ -40,18 +54,18 @@ const SEC = 1000, MIN = 60 * SEC;
 /** How much each kind of moment matters, how much of the game to show either side of it, and how long for. */
 const WORTH: Record<Shot['kind'], [score: number, before: number, after: number, ms: number]> = {
   start: [100, 0, 90, 13_000],
-  caught: [90, 65, 12, 9_500], escaped: [200, 90, 3, 14_500], survived: [200, 90, 3, 14_500],
-  flag: [80, 9, 14, 13_000], exits: [300, 0, 40, 9_000], trap: [70, 45, 25, 10_500], close: [62, 60, 30, 9_500],
-  endgame: [95, 10, 240, 12_000], zone: [26, 10, 240, 6_500], lost: [64, 60, 20, 9_000], found: [50, 60, 12, 8_500],
-  race: [68, 85, 10, 13_000], pass: [50, 55, 12, 8_000], potato: [46, 50, 12, 7_500], meet: [50, 80, 12, 11_500], showdown: [60, 15, 60, 8_500],
-  together: [12, 15, 60, 5_500], racing: [30, 10, 60, 7_000], holding: [12, 20, 50, 5_500],
-  curse: [30, 12, 60, 8_000], handicap: [4, 10, 35, 4_500], power: [4, 10, 35, 4_500], challenge: [24, 50, 15, 6_000], stray: [30, 30, 15, 6_000], journey: [10, 100, 100, 6_500], trek: [100, 0, 0, 0],
-  ride: [44, 20, 20, 9_500], far: [40, 90, 20, 9_500],
+  caught: [90, 95, 14, 11_000], escaped: [200, 110, 3, 15_000], survived: [200, 90, 3, 14_500],
+  flag: [80, 45, 14, 13_500], exits: [300, 0, 40, 9_000], trap: [70, 75, 25, 12_000], close: [62, 90, 30, 10_500],
+  endgame: [95, 10, 240, 14_000], zone: [300, 10, 240, 9_500], lost: [64, 70, 20, 10_000], found: [50, 75, 14, 10_000],
+  race: [68, 85, 12, 14_500], pass: [50, 75, 14, 9_500], potato: [46, 60, 14, 9_000], meet: [50, 80, 14, 13_000], showdown: [60, 15, 60, 9_500],
+  together: [22, 15, 60, 6_500], racing: [34, 10, 60, 8_000], holding: [24, 20, 50, 6_500],
+  curse: [30, 12, 60, 8_000], handicap: [4, 10, 35, 4_500], power: [4, 10, 35, 4_500], challenge: [24, 50, 15, 6_000], stray: [40, 30, 15, 7_500], journey: [10, 100, 100, 7_500], trek: [100, 0, 0, 0],
+  ride: [44, 20, 20, 10_500], far: [40, 90, 20, 10_500],
 };
 /** Playing a card or finishing a challenge is only someone walking along, so there's nothing to watch. Curses still count towards what kind of player someone was. */
 const DULL: ReadonlySet<Shot['kind']> = new Set(['power', 'handicap', 'curse', 'challenge']);
 /** The very last moment gets the longest clip. */
-const LAST_MS = 14_500;
+const LAST_MS = 15_500;
 /** How much longer a clip is when there's a photo in it. */
 const PHOTO_MS = 4_500;
 /** How far back in time a clip can go, to follow someone else. There's more going on early in a game. */
@@ -230,6 +244,37 @@ function order(r: Replay, list: Pick[]): (Pick & { meanwhile?: boolean })[] {
   return out;
 }
 
+/** Gives the biggest moments something to build up to them, out of the time just before they happen. */
+function buildUp(r: Replay, shots: Shot[]) {
+  const roll = diceOf(r, 31), name = (i: number) => r.players[i].name, used = new Map<string, number>();
+  const ways: LeadStyle[][] = [['stalk'], ['prey'], ['above', 'stalk'], ['stalk', 'prey'], ['above', 'prey'], ['prey', 'above']];
+  const at = (i: number, t: number) => { const p = whereAt(r.routes[i], t); return p && !p.gap ? p : null; };
+  const went = (i: number, a: number, b: number) => { const [p, q] = [at(i, a), at(i, b)]; return p && q ? distanceM(p, q) : 0; };
+  for (const [n, s] of shots.entries()) {
+    const last = n === shots.length - 1, [a, b] = s.who, main = s.kind === 'flag' ? 9 * SEC : last ? 40 * SEC : 30 * SEC, span = s.key - main - s.from;
+    if (a === undefined || span < 12 * SEC) continue;
+    let styles: LeadStyle[] = [], title = '', words = '', place = s.place;
+    if ((s.kind === 'caught' || s.kind === 'close') && b !== undefined) {
+      const [p, q] = [at(a, s.from + 2 * SEC), at(b, s.from + 2 * SEC)];
+      if (!p || !q || distanceM(p, q) > 450) continue;
+      // Whichever hasn't been seen for longest. The last one of the game gets everything.
+      styles = last ? ['above', 'stalk', 'prey'] : [...ways].map((w) => ({ w, n: (used.get(w.join()) ?? 0) * 2 + roll() })).sort((x, y) => x.n - y.n)[0].w;
+      used.set(styles.join(), (used.get(styles.join()) ?? 0) + 1);
+      // The same words either way, so nobody knows yet whether it's a catch.
+      title = `${name(b)} is after ${name(a)}`; const near = [at(a, s.key - main), at(b, s.key - main)], closing = near[0] && near[1] && distanceM(near[0], near[1]) < distanceM(p, q) - 5; words = closing ? 'Getting closer' : 'Not far behind';
+    } else if (s.kind === 'trap' && place) { const p = at(a, s.from); if (!p || distanceM(p, place) > 400) continue; styles = ['wait']; title = `${name(a)} is heading for a trap`; words = s.title.replace(/^.* walks into /, ''); }
+    else if (s.kind === 'flag' && place) { styles = ['approach']; title = `${name(a)} is close to a flag`; }
+    else if (s.kind === 'escaped') { const here = at(a, s.key); place = here ? [...r.exits].sort((x, y) => distanceM(x, here) - distanceM(y, here))[0] : undefined; if (!place) continue; styles = ['approach']; title = `${name(a)} heads for an exit`; }
+    else if (s.kind === 'pass' && b !== undefined) { styles = ['above']; title = `${name(a)} still has the hot potato`; }
+    else continue;
+    const each = Math.min(17 * SEC, span / styles.length);
+    // There's nothing to see if they're underground, or standing still.
+    if (styles.some((style, k) => { const from = s.key - main - each * (styles.length - k), who = style === 'stalk' ? b! : a; return went(who, from, from + each) < 5 || (style !== 'approach' && style !== 'wait' && !(at(b!, from) && at(b!, from + each) && at(a, from) && at(a, from + each))); })) continue;
+    s.lead = styles.map((style, k): Lead => ({ style, from: s.key - main - each * (styles.length - k), to: s.key - main - each * (styles.length - k - 1), ms: style === 'above' ? 3_200 : 3_800, title, words, ...(place ? { place } : {}) }));
+    s.from = s.key - main;
+  }
+}
+
 export function cut(r: Replay): Shot[] {
   const seen = (i: number) => r.routes[i].length > 1;
   const headEnd = headStart(r)?.to ?? 0;
@@ -240,14 +285,14 @@ export function cut(r: Replay): Shot[] {
     ...closeCalls(r).map((m) => pick(r, m, 'close', Math.round((CLOSE_M - m.metres) / 2.5))),
   ].filter(filmed);
   // Long enough to see everyone, and short enough to watch twice.
-  const room = Math.min(270, 110 + 14 * r.players.length) * SEC;
+  const room = Math.min(360, 150 + 20 * r.players.length) * SEC;
   const chosen: Pick[] = [], used = new Map<string, number>();
   let length = WORTH.start[3];
   /** A catch hides anything smaller right beside it about the same people. Two people can each have their own moment. */
   const clash = (p: Pick) => chosen.find((c) => c.kind !== 'exits' && p.kind !== 'exits' && Math.abs(c.key - p.key) < APART && (!c.who.length || !p.who.length || c.who.some((i) => p.who.includes(i)) || Math.abs(c.key - p.key) < 5 * SEC));
-  const take = (p: Pick) => { chosen.push(p); used.set(p.kind, (used.get(p.kind) ?? 0) + 1); length += p.ms + 1_600; };
-  /** Anyone who took a photo gets to show it, and everyone has to see where the exits are. */
-  const must = (p: Pick) => p.kind === 'exits' || !!p.moment.snaps?.length;
+  const take = (p: Pick) => { chosen.push(p); used.set(p.kind, (used.get(p.kind) ?? 0) + 1); length += p.ms + 1_600 + (['caught', 'close', 'trap', 'flag', 'escaped'].includes(p.kind) ? 4_500 : 0); };
+  /** Anyone who took a photo gets to show it, everyone has to see where the exits are, and the zone closing in breaks up the action. */
+  const must = (p: Pick) => p.kind === 'exits' || p.kind === 'zone' || p.kind === 'endgame' || !!p.moment.snaps?.length;
   const worth = (p: Pick) => Number(must(p)) * 1_000 + p.score * (p.kind === 'caught' || p.kind === 'flag' ? 0.95 : p.kind === 'close' ? 0.7 : p.kind === 'trap' ? 0.85 : 0.74) ** (used.get(p.kind) ?? 0);
   const left = all.filter((p) => !DULL.has(p.kind));
   // Leave room for anyone who hasn't been in it yet. In the classic game, someone who did nothing isn't missed.
@@ -265,6 +310,14 @@ export function cut(r: Replay): Shot[] {
     // Nothing of their own, so they join whatever is happening at the time.
     if (beside) beside.who = [...beside.who, i]; else take(mine);
   }
+  // Something always happens between one change to the zone and the next, even if it's only small.
+  const walls = chosen.filter((p) => p.kind === 'zone' || p.kind === 'endgame').map((p) => p.key).sort((a, b) => a - b);
+  walls.slice(1).forEach((to, k) => {
+    const from = walls[k], inside = (p: Pick) => p.key > from + 30 * SEC && p.key < to - 30 * SEC;
+    if (chosen.some(inside)) return;
+    const best = all.filter((p) => inside(p) && p.kind !== 'power' && p.kind !== 'handicap' && !clash(p)).sort((a, b) => Number(DULL.has(a.kind)) - Number(DULL.has(b.kind)) || b.score - a.score)[0];
+    if (best) take(best);
+  });
   const told = order(r, chosen);
   tell(r, told);
 
@@ -283,6 +336,7 @@ export function cut(r: Replay): Shot[] {
     const from = Math.min(Math.max(p.key - before, mine.to, 0), p.key);
     shots.push({ ...p, from, to: Math.max(p.key, Math.min(Math.max(p.key + after, from + 5 * SEC), r.ms)) });
   }
+  buildUp(r, shots);
   // The zone is worth watching until it stops, or until the next thing happens.
   shots.forEach((s, i) => {
     if (s.kind !== 'zone' && s.kind !== 'endgame') return;

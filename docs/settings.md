@@ -150,18 +150,21 @@ Every number the game uses. Coins and times for single cards and challenges are 
 
 | Setting | Value |
 | --- | --- |
-| Length | About 2 to 4½ minutes, longer with more players |
-| First clip / last clip | 13 seconds, or 9.5 in the classic game / 14.5 seconds |
+| Length | About 3 to 6 minutes, longer with more players |
+| First clip / last clip | 13 seconds, or 9.5 in the classic game / 15.5 seconds |
+| Shots that build up to a moment | 3.8 seconds each, or 3.2 from above. One or two, and three before the last catch |
+| A zone closing in | 9.5 seconds. Every one is shown |
 | The runner’s head start, in the classic game | Up to 30 seconds. 2.7 to 5.5 for each ride, and 1.3 to 5 for each walk |
-| A flag | 13 seconds. The photo fills the screen for about 4 of them |
-| A trap / race / close call | 10.5 / 13 / 9.5 seconds |
+| A flag | 13.5 seconds. The photo fills the screen for about 4 of them |
+| A catch / trap / race / close call | 11 / 12 / 14.5 / 10.5 seconds |
 | The exits opening | 1.5 seconds to rise, and 1.9 for each exit |
 | The longest trip / the furthest anyone got | 9.5 seconds each. The route takes 2 seconds to draw |
 | A photo from a shared challenge in Zombies | Makes its clip 4.5 seconds longer |
 | Time to say yes to taking that photo | 3 minutes |
 | Longest caption | 60 letters |
 | Going back to show someone else | Up to 6 minutes in the first third of the game, then 3½ |
-| Camera angles tried for each clip, to cut through as few buildings as possible | 24 ways round, 3 distances and 5 heights, turning either way or hardly at all |
+| Camera angles tried for each clip, to cut through as few buildings as possible | 24 ways round, 3 distances and 3 heights, turning either way or hardly at all |
+| Buildings are cut away | Only when they hide a player who’s on screen as a figure, and never while players are dots |
 | Music: opening, journeys, chases, endgame, last screen | 60, 84, 118, 60 and 60 beats a minute |
 | A change of music | At least 15 seconds after the last one, blended over about 6 |
 | The endgame’s music | The last 80 seconds at most |

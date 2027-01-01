@@ -123,7 +123,7 @@ export class Film {
     this.slide.setAttribute('aria-label', 'Place in the replay');
     this.slide.addEventListener('input', () => { this.pause(); this.leaveEnd(); this.seek(Number(this.slide.value)); });
     const track = make('div', 'film-track');
-    track.append(this.slide, ...this.line.pieces.filter((p) => p.shot).map((p) => {
+    track.append(this.slide, ...this.line.pieces.filter((p) => p.shot && !p.shot.setup).map((p) => {
       const mark = make('i');
       mark.style.left = `${(this.line.keyOf(p) / this.line.ms) * 100}%`;
       mark.style.background = LOOK[p.shot!.kind]?.[0] ?? '#fff';
@@ -495,6 +495,7 @@ export class Film {
   private acting(film: number): { who: number; what: Parameters<typeof act>[0]; since: number }[] {
     const { pieces } = this.line, now = this.line.pieceAt(film), x = now.shot ? now : pieces[pieces.indexOf(now) - 1], shot = x?.shot;
     if (!shot) return [];
+    if (shot.setup) return [];
     const since = (film - this.line.keyOf(x)) / 1000, { who } = shot;
     if (x.style === 'snap') { const at = (film - x.start - x.ms * SHUTTER) / 1000; return at < 2 && at > -3 ? who.slice(0, 1).map((i) => ({ who: i, what: 'photo' as const, since: at })) : []; }
     if (since < 0 || (!now.shot && film - now.start > 900)) return [];
@@ -562,13 +563,16 @@ export class Film {
   private noise(film: number) {
     const x = this.line.pieceAt(film), { shot } = x, { noises, heard } = this, key = this.line.keyOf(x), once = (what: string, at: number, play: () => void) => { const id = `${x.start}${what}`; if (film >= at && film < at + 400 && !heard.has(id)) { heard.add(id); play(); } };
     if (!shot) once('fly', x.start, () => noises.fly(x.ms / 1000));
+    if (x.hard) once('cut', x.start, () => noises.thud(0.55));
     if (x.style === 'snap') { once('snap', x.start + x.ms * SHUTTER, () => noises.shutter()); once('flag', key, () => noises.cloth()); }
     if (shot?.beats && x.style !== 'recall') { const { beat, i } = beatAt(x, film); noises.under(beat.mode === 'walk' || beat.mode === 'rest' ? '' : beat.mode); const from = x.start + shot.beats.slice(0, i).reduce((n, b) => n + b.ms, 0); if (beat.mode === 'bus' || beat.mode === 'train') once(`beat${i}`, from, () => (beat.mode === 'bus' ? noises.bell() : noises.doors())); } else noises.under('');
+    // A heartbeat, quicker each time.
+    if (shot?.setup && ['stalk', 'prey', 'above'].includes(x.style)) for (let t = 150, k = 0; t < x.ms; t += Math.max(520, 980 - 90 * k++)) once(`heart${k}`, x.start + t, () => noises.heart(0.5 + (0.5 * t) / x.ms));
     if (shot?.photos?.length && x.style !== 'snap') once('photo', this.photoFrom(x), () => noises.shutter());
     const city = this.city, solid = city?.people[0]?.solid ?? 0;
     if (!city || !shot || solid < 0.6) return;
-    if (shot.scene) once('scene', key, () => noises.scene(shot.scene!));
-    if (shot.kind === 'caught') once('kick', key + 3_050, () => noises.scuff());
+    if (shot.setup) { /* Nothing has happened yet. */ } else if (shot.scene) once('scene', key, () => noises.scene(shot.scene!));
+    if (shot.kind === 'caught' && !shot.setup) once('kick', key + 3_050, () => noises.scuff());
     const w = this.el.clientWidth;
     let said = 0;
     city.people.forEach((f, i) => {
@@ -594,13 +598,13 @@ export class Film {
 
   private words(film: number) {
     const x = this.line.pieceAt(film), { shot } = x, key = this.line.keyOf(x);
-    const on = !!shot && this.at >= 0 && (!SURPRISE.has(shot.kind) || shot.key <= shot.from || film >= key - 120);
+    const on = !!shot && this.at >= 0 && (shot.setup || !SURPRISE.has(shot.kind) || shot.key <= shot.from || film >= key - 120);
     // The fact comes in once there's been time to read the rest.
     const later = on && !!shot.fact && film > Math.max(x.start, SURPRISE.has(shot.kind) ? key : 0) + 2_600;
     const beat = !shot?.beats ? null : x.style === 'recall' ? recallAt(x, film) : beatAt(x, film);
-    const name = on ? `${x.start}${later ? 'b' : ''}${beat ? `,${beat.i}` : ''}` : '';
+    const name = !on ? '' : shot.setup ? `setup ${shot.title}` : `${x.start}${later ? 'b' : ''}${beat ? `,${beat.i}` : ''}`;
     this.intro.hidden = this.at >= 0;
-    this.el.classList.toggle('grand', ['opening', 'closing', 'finale'].includes(x.style) && !!this.end.hidden);
+    this.el.classList.toggle('grand', (['opening', 'closing', 'finale'].includes(x.style) || !!shot?.setup) && !!this.end.hidden);
     this.time.textContent = clock(this.line.gameAt(film));
     this.slide.value = String(film);
     this.slide.style.setProperty('--done', `${(film / this.line.ms) * 100}%`);
@@ -611,7 +615,8 @@ export class Film {
     this.shown = name;
     this.card.hidden = !on;
     if (!shot || !on) return;
-    const [colour, , label] = LOOK[shot.kind] ?? LOOK.power;
+    // Until it happens, the colour and the label would give it away.
+    const [colour, , label] = shot.setup ? ['#ffc21a', 'pin', 'Building up'] : LOOK[shot.kind] ?? LOOK.power;
     this.card.style.setProperty('--tone', colour);
     const [small, strong, span] = this.card.children;
     small.textContent = shot.meanwhile ? 'Meanwhile' : label; small.classList.toggle('sr', !shot.meanwhile);
@@ -629,7 +634,7 @@ export class Film {
     }
     if (same && beat) return;
     if (same) { span.getAnimations().forEach((a) => a.cancel()); if (!this.calm) span.animate([{ opacity: 0 }, { opacity: 1 }], 350); return; }
-    if (this.playing && !this.quiet && this.chimed !== x.start) {
+    if (this.playing && !this.quiet && !shot.setup && this.chimed !== x.start) {
       this.chimed = x.start;
       const tune = SOUND[shot.kind];
       if (tune) this.host.sounds.play(CHIMES[tune], []);
@@ -686,7 +691,7 @@ export class Film {
   private lights(film: number, at: number, street: number): Lit[] {
     const { r } = this, x = this.line.pieceAt(film), { shot } = x, key = this.line.keyOf(x), out: Lit[] = [];
     // Swells towards the moment, then fades slowly.
-    const swell = film < key ? Math.max(0, 1 - (key - film) / 1_800) * 0.7 : Math.max(0.25, 1 - (film - key) / 2_600);
+    const swell = shot?.setup ? 0.35 : film < key ? Math.max(0, 1 - (key - film) / 1_800) * 0.7 : Math.max(0.25, 1 - (film - key) / 2_600);
     const near = (p: LatLng) => shot?.place && Math.abs(shot.place.lat - p.lat) < 1e-4 && Math.abs(shot.place.lng - p.lng) < 1e-4;
     for (const f of r.flags) { const got = f.at !== null && at >= f.at; out.push({ ...f, r: 55, colour: got ? [0.1, 0.9, 0.35] : [1, 0.42, 0.08], power: shot?.kind === 'flag' && near(f) ? swell : 0.16, flag: got ? [0.03, 0.42, 0.13] : [0.78, 0.14, 0.02], beam: shot?.kind === 'flag' && !!near(f) }); }
     for (const t of r.traps) if (t.set <= at && (t.at === null || at < t.at + 180_000)) { const sprung = t.at !== null && at >= t.at; out.push({ ...t, r: t.r, colour: sprung ? [1, 0.1, 0.06] : [1, 0.6, 0.08], power: (near(t) ? Math.max(0.35, swell) : 0.3) * (1 - 0.8 * street), dome: true }); }
@@ -741,10 +746,10 @@ export class Film {
     const see = this.lens(w, h);
     const { r } = this, shot = x.shot, street = this.city?.people.length ? this.city.people[0].solid : 0;
 
-    const mark = (p: LatLng, colour: string, art: Icon, big = 1) => {
+    const mark = (p: LatLng, colour: string, art: Icon, big = 1, seen = 1 - street) => {
       const s = see(p);
       if (!s || s.x < -40 || s.y < -40 || s.x > w + 40 || s.y > h + 40) return;
-      c.globalAlpha = 1 - street;
+      c.globalAlpha = seen;
       c.fillStyle = colour; c.strokeStyle = '#fff'; c.lineWidth = 3;
       c.beginPath(); c.moveTo(s.x, s.y); c.lineTo(s.x, s.y - 26 * big); c.stroke();
       c.beginPath(); c.roundRect(s.x - 15 * big, s.y - 50 * big, 30 * big, 30 * big, 7); c.fill(); c.stroke();
@@ -768,12 +773,14 @@ export class Film {
       r.exits.forEach((e, i) => { const since = lap ? film - x.start - x.ms * lap.at[lap.exits.findIndex((o) => o.i === i)] + 1_050 : 1_000; if (since > 0) { const p = clamp(since / 320); mark(e, '#0f6b34', 'exit', (lap ? 1.45 : 1.1) * (p + 0.25 * Math.sin(Math.PI * p))); } });
     }
     if (at < 60_000) mark(r.start, '#1b3fa0', 'flag');
-    if (shot?.place && !['flag', 'start', 'trap'].includes(shot.kind)) mark(shot.place, LOOK[shot.kind]?.[0] ?? '#00706b', 'pin');
+    if (shot?.place && !shot.setup && !['flag', 'start', 'trap'].includes(shot.kind)) mark(shot.place, LOOK[shot.kind]?.[0] ?? '#00706b', 'pin');
 
     // Trails: where everyone was over the last few seconds of film, fading out behind them.
     const people = r.players.map((p, i) => ({ p, i, now: whereAt(r.routes[i], at), side: sideAt(r, i, at), star: !shot || shot.who.includes(i) || !shot.who.length }));
     if (shot?.beats) { const now = x.style === 'recall' ? recallAt(x, film) : { ...beatAt(x, film), at }; if (now) this.drawTrek(c, see, shot, now.beat, now.i, now.at); }
     if (x.style === 'duel') this.drawDuel(c, see, x, at, street);
+    if (x.style === 'wait') mark(shot!.place!, '#8a5200', 'warn', 1.15, 1);
+    if (x.style === 'above' && people[shot!.who[0]]?.now && people[shot!.who[1]]?.now) this.measure(c, see, people[shot!.who[1]].now!, people[shot!.who[0]].now!);
     const back = this.line.gameAt(Math.max(0, film - 2_600));
     for (const { i, side, now, star } of people) {
       if (!now || (star && (shot?.beats || x.style === 'duel' || (x.style === 'snap' && street > 0.3)))) continue;
@@ -807,7 +814,7 @@ export class Film {
     }
 
     // A ring bursts out from the moment itself.
-    if (shot && !['start', 'ride', 'far', 'trek', 'exits'].includes(shot.kind) && street < 1) {
+    if (shot && !shot.setup && !['start', 'ride', 'far', 'trek', 'exits'].includes(shot.kind) && street < 1) {
       const since = film - this.line.keyOf(x), from = shot.who.length ? people[shot.who[0]]?.now : shot.place;
       const s = from && see(from);
       if (s && since >= 0 && since < 1_300) for (const late of [0, 220]) {
@@ -856,6 +863,17 @@ export class Film {
       c.fillStyle = t.colour; c.beginPath(); c.roundRect(t.x - wide / 2, t.y, wide, 21, 5); c.fill();
       c.fillStyle = '#fff'; c.fillText(t.words, t.x, t.y + 4);
     }
+  }
+
+  /** A dotted line between two people, and how far it is. */
+  private measure(c: CanvasRenderingContext2D, see: (p: LatLng) => { x: number; y: number } | null, from: LatLng, to: LatLng) {
+    const a = see(from), b = see(to), m = distanceM(from, to);
+    if (!a || !b || Math.hypot(a.x - b.x, a.y - b.y) < 30) return;
+    c.setLineDash([2, 10]); c.lineCap = 'round'; c.strokeStyle = '#10162b'; c.lineWidth = 7; c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(b.x, b.y); c.stroke(); c.strokeStyle = '#ffc21a'; c.lineWidth = 4; c.stroke(); c.setLineDash([]);
+    // Above them if there isn't room between them.
+    const words = `${Math.round(m)} m`, mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2 - (Math.abs(a.x - b.x) < 130 ? 62 : 0);
+    c.font = '900 19px Overpass, sans-serif'; const wide = c.measureText('000 m').width + 20;
+    c.fillStyle = '#10162b'; c.beginPath(); c.roundRect(mx - wide / 2, my - 15, wide, 30, 7); c.fill(); c.fillStyle = '#ffc21a'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(words, mx, my + 1);
   }
 
   /** Everywhere the runner has been so far, in the colour of each line, with the stations where they got on and off. */
