@@ -23,10 +23,12 @@ export interface Player {
   catches: number;
   /** Coins from challenges, bus rides, curses played, and traps that caught someone. */
   coins: number; buses: number; trains: number; curses: number; traps: number;
+  /** Every coin they earned, from anything, and every coin they spent. */
+  earned: number; spent: number;
   /** How long they were out of sight underground. */
   hiddenMs: number;
   /** The furthest they got from the start, and when. */
-  far: { m: number; at: number };
+  far: { m: number; at: number; /** Somewhere well known nearby. */ near?: string };
   /** Their longest single journey. */
   ride?: Ride;
 }
