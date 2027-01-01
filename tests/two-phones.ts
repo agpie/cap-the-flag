@@ -398,7 +398,7 @@ for (const id of all) {
     await r.click('#veto');
   }
   await has(r, 'ask', 'Next challenge in');
-  await has(r, 'strip', 'No trains or buses');
+  await has(r, 'strip', 'No trains or buses').catch(async (e) => { console.log(id, await r.locator('#entries').evaluate((l) => l.textContent)); throw e; });
 }
 check(true, `all ${all.length} challenges start, and can be vetoed for a penalty`);
 

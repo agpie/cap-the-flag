@@ -7,9 +7,10 @@ import { parseBody, type Body, type Message } from '../src/net/room';
 import { STARTS } from '../src/places';
 import { ZOMBIES } from '../src/settings';
 import { Network } from '../src/transport';
+import { groundAt, readGround } from '../src/ground';
 import { nearest, pickThing, readHunts, THINGS } from '../src/hunts';
 import { Duties } from '../src/zombie-phone';
-import { bonusNow, dueShowdown, fairSpot, groupsOf, isEndgame, isHunted, nextCentre, pickTarget, radiiFor, rangeOf, ringOf, skipTo, stagesOf, sweepNow, viewAs, zoneDue, zoneNext, zoneNow } from '../src/zombies';
+import { bonusNow, dueShowdown, fairSpot, groundFor, groupsOf, isEndgame, isHunted, nextCentre, pickTarget, radiiFor, rangeOf, ringOf, skipTo, stagesOf, sweepNow, viewAs, zoneDue, zoneNext, zoneNow } from '../src/zombies';
 
 const net = new Network(JSON.parse(readFileSync('public/transport.json', 'utf8')));
 const MIN = 60_000, start = STARTS[4], G = 'f'.repeat(64);
@@ -183,13 +184,36 @@ describe('zombies', () => {
         const at: { lat: number; lng: number } = nextCentre(RADII[k], before, people, streets, inside)!;
         expect(inside(at)).toBe(true);
         if (before) expect(distanceM(at, before) + RADII[k]).toBeLessThanOrEqual(before.radiusM + 1);
-        if (!k) expect(distanceM(at, mid)).toBeLessThan(2_500);
+        if (!k) expect(distanceM(at, mid)).toBeLessThan(RADII[0]);
         before = { ...at, radiusM: RADII[k] };
       }
       expect(streets.filter((s) => distanceM(s, before!) < 250).length).toBeGreaterThan(0);
     }
     expect(nextCentre(2500, null, [], streets, inside)).toBeNull();
   });
+  it('puts the last circle where the streets are good, never half in the river', () => {
+    const ground = readGround(JSON.parse(readFileSync('public/ground.json', 'utf8')))!;
+    const at = (lat: number, lng: number) => groundAt(ground, { lat, lng });
+    expect(Math.max(at(51.5058, -0.1168), at(51.5009, -0.1219), at(51.5073, -0.1657), at(51.5055, -0.0754)), 'the river and Hyde Park').toBeLessThan(ZOMBIES.goodGround);
+    expect(Math.min(at(51.5136, -0.134), at(51.4893, -0.1334), at(51.5033, -0.1147)), 'Soho, Pimlico and Waterloo').toBeGreaterThanOrEqual(ZOMBIES.goodGround);
+    for (const file of ['transport', 'transport-2']) {
+      const map = new Network(JSON.parse(readFileSync(`public/${file}.json`, 'utf8')));
+      const all = [...map.stops, ...map.stations], radii = radiiFor(map.edge, 7), within = (p: { lat: number; lng: number }) => map.insideZone(p);
+      let poor = 0;
+      const games = Number(process.env.TIMES ?? 40);
+      for (let i = 0; i < games; i++) {
+        const mid = all[Math.floor(Math.random() * all.length)];
+        // Two or three left, close together.
+        const people = Array.from({ length: 3 }, () => travel(mid, Math.random() * 360, Math.random() * 600));
+        let before: { lat: number; lng: number; radiusM: number } | null = null;
+        for (let k = 0; k < 5; k++) before = { ...nextCentre(radii[k], before, people, all, within, Math.random, groundFor(k, radii, (p) => groundAt(ground, p)))!, radiusM: radii[k] };
+        // Runners can only be somewhere really bare if they've gone there themselves.
+        if (groundAt(ground, before!) < 5) poor++;
+      }
+      expect(poor / games, file).toBeLessThan(0.15);
+      if (process.env.TIMES) console.log(file, poor, games);
+    }
+  }, 600_000);
   it('has something fair to look for in almost any last circle', () => {
     expect(Object.keys(hunts).sort()).toEqual(Object.keys(THINGS).sort());
     let missed = 0;
@@ -251,7 +275,7 @@ describe('zombies', () => {
     for (let t = 0; t <= 8 * MIN + 10_000; t += 1000) {
       const g = play(...log);
       const before = sent.length;
-      duties.tick(g, t, [{ id: A, at: pa }, { id: B, at: travel(start, 90, 500), secret: [1], fakes: true }], { chasers: [spot(X, travel(start, 0, 100))], runners: [spot(A, pa), spot(B, start), spot(C, start), spot(D, start)], inside, onMap: inside, edge: net.edge, streets, hunts, keeper: true });
+      duties.tick(g, t, [{ id: A, at: pa }, { id: B, at: travel(start, 90, 500), secret: [1], fakes: true }], { chasers: [spot(X, travel(start, 0, 100))], runners: [spot(A, pa), spot(B, start), spot(C, start), spot(D, start)], inside, onMap: inside, edge: net.edge, streets, ground: null, hunts, keeper: true });
       for (const s of sent.slice(before)) { expect(parseBody(s.body), JSON.stringify(s.body)).toBeTruthy(); log.push(msg(s.from, s.body)); }
       if (t === 6 * MIN) pa = far;
     }

@@ -20,6 +20,7 @@ import { ChallengePanel, type Saved } from './kit/challenge-panel';
 import type { World } from './kit/challenge';
 import { addBasemap, setNight, snapMap } from './basemap';
 import { Duties } from './zombie-phone';
+import { groundAt, readGround, type Ground } from './ground';
 import { FOUND_M, nearest, readHunts, THINGS, type Hunts } from './hunts';
 import { bonusNow, eventAllowed, fairSpot, groupsOf, inZone, isEndgame, isHunted, mayPass, paced, pickTarget, radiiFor, rangeOf, reachOf, ringOf, skipTo, sweepIn, sweepNow, viewAs, zoneNext, zoneNow, type EventKind, type Spotted, type ZEvent, type ZombieBody } from './zombies';
 import { BOT, Bots, type BotView } from './bots';
@@ -1713,10 +1714,12 @@ function playZone(): LatLng[] {
   if (z) return ringOf(z, z.first ? (p) => !!network?.insideZone(p) : undefined);
   return network?.edge ?? [];
 }
-/** Nobody on the map is ever out of reach, even if they have left the zone. */
+/** Everyone this phone can see right now, counting dots from the last sweep and anyone live outside the zone. */
+const seenNow = (): L.LatLng[] => [...pins.values(), ...[...blips.values()].map((marker) => ({ marker }))].map((p) => p.marker.getLatLng());
+/** Nobody on the map is ever out of reach, even if they have left the zone. Neither is this player, or the edge. */
 function limitMap() {
   const zone = playZone();
-  if (map && zone.length) reinIn(map, [...zone, ...[...pins.values()].map((p) => p.marker.getLatLng()), ...spots().map((s) => s.place)]);
+  if (map && zone.length) reinIn(map, [...zone, ...seenNow(), ...spots().map((s) => s.place)]);
 }
 
 /** Who should be on this phone's map right now. */
@@ -1964,7 +1967,7 @@ function pinItems(): PinItem[] {
 function showEveryone() {
   // In Zombies, the zone everyone has to be in matters more than anything else.
   const zone = game?.z && playing() ? zoneNext(game, Date.now())?.zone ?? zoneNow(game, Date.now()) : null;
-  const all = [...[...pins.values()].map((p) => p.marker.getLatLng()), ...spots().map((s) => L.latLng(s.place)), ...(zone ? ringOf(zone).map((p) => L.latLng(p)) : [])];
+  const all = [...seenNow(), ...spots().map((s) => L.latLng(s.place)), ...(zone ? ringOf(zone).map((p) => L.latLng(p)) : [])];
   if (map && all.length) map.fitBounds(L.latLngBounds(all), { paddingTopLeft: [60, 60], paddingBottomRight: [70, 110], maxZoom: 17 });
 }
 
@@ -3028,7 +3031,7 @@ function runDuties(now: number) {
   duties?.tick(whole, now, [
     ...(amRunner() ? [{ id: me(), at: myFix, skips: has('skipsSweep'), fakes: has('fakesSweep'), crosses: has('crossesBorder') }] : []),
     ...(bots?.everyone ?? []),
-  ], { chasers: allChasers(), runners: spotted(whole.runners), inside: (p) => insideNow(p), onMap: (p) => !!network?.insideZone(p), edge: network?.edge ?? [], streets: world().streets, hunts, keeper });
+  ], { chasers: allChasers(), runners: spotted(whole.runners), inside: (p) => insideNow(p), onMap: (p) => !!network?.insideZone(p), edge: network?.edge ?? [], streets: world().streets, ground: ground ? (p) => groundAt(ground!, p) : null, hunts, keeper });
   if (isEndgame(g, now)) lookAround(now);
 
   const n = sweepNow(g, now);
@@ -3065,12 +3068,15 @@ function runDuties(now: number) {
 }
 /** Things to look for in showdowns. Only fetched for a game of Zombies. */
 let hunts: Hunts = {};
+/** How good the streets are for a last circle. Without it, bus stops have to do. */
+let ground: Ground | null = null;
 let huntsFor = '';
 let huntsAsked = 0;
 async function getHunts() {
   const file = game!.mode === 'wide' ? 'hunts-2.json' : 'hunts.json';
   if (huntsFor === file || Date.now() - huntsAsked < 20_000) return;
   huntsAsked = Date.now();
+  if (!ground) void fetch(`${import.meta.env.BASE_URL}ground.json`).then(async (got) => { ground = readGround(await got.json()); }).catch((e) => console.warn('No street scores yet:', e));
   try {
     const got = await fetch(`${import.meta.env.BASE_URL}${file}`);
     hunts = readHunts(await got.json());

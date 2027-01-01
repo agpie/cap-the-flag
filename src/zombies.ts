@@ -293,8 +293,9 @@ export function radiiFor(edge: readonly LatLng[], players: number): number[] {
 /**
  * The middle of the next circle: near the middle of all the runners, so it's
  * fair to them, but always inside the last one and somewhere with streets.
+ * `quality` says how good the ground is, from 0 to 9, when that matters.
  */
-export function nextCentre(r: number, before: Zone | null, runners: readonly LatLng[], streets: readonly LatLng[], inside: (p: LatLng) => boolean, random: () => number = Math.random): LatLng | null {
+export function nextCentre(r: number, before: Zone | null, runners: readonly LatLng[], streets: readonly LatLng[], inside: (p: LatLng) => boolean, random: () => number = Math.random, quality: ((p: LatLng) => number) | null = null): LatLng | null {
   if (!runners.length) return null;
   const mid = middle(runners);
   const room = before ? before.radiusM - r : Infinity;
@@ -302,18 +303,31 @@ export function nextCentre(r: number, before: Zone | null, runners: readonly Lat
   let best: { p: LatLng; score: number } | null = null;
   // If it comes to it, any street that's close enough, starting with the nearest.
   const fallback = streets.filter((s) => inside(s) && (!before || distanceM(before, s) <= room)).sort((a, b) => distanceM(a, mid) - distanceM(b, mid)).slice(0, 40);
-  for (let i = 0; i < 80 + fallback.length; i++) {
+  const tries = quality ? 240 : 80;
+  for (let i = 0; i < tries + fallback.length; i++) {
     // A small step away at first, and further only if nowhere near is any good.
-    const p = i < 80 ? held(travel(mid, random() * 360, Math.sqrt(random()) * r * Z.drift * (1 + i / 20))) : { lat: fallback[i - 80].lat, lng: fallback[i - 80].lng };
-    const good = [0, 45, 90, 135, 180, 225, 270, 315].filter((way) => inside(travel(p, way, r * 0.8))).length;
+    const p = i < tries ? held(travel(mid, random() * 360, Math.sqrt(random()) * r * Z.drift * (1 + i / 20))) : { lat: fallback[i - tries].lat, lng: fallback[i - tries].lng };
+    const good = [0, 45, 90, 135, 180, 225, 270, 315].filter((way) => inside(travel(p, way, Math.min(r * 0.8, 1_500)))).length;
     // Near the middle, so that the next circle can have some too.
     const roads = streets.filter((s) => inside(s) && distanceM(s, p) <= r * 0.55).length;
-    const score = (inside(p) ? 0 : 50) + (8 - good) * 0.5 + (roads < 3 ? 30 - 8 * roads : 0) + (3 * distanceM(p, mid)) / r;
+    const poor = quality ? Math.max(0, Z.goodGround - quality(p)) : 0;
+    const score = (inside(p) ? 0 : 50) + (8 - good) * 0.5 + (roads < 3 ? 30 - 8 * roads : 0) + (3 * distanceM(p, mid)) / r + poor * 4;
     if (!best || score < best.score) best = { p, score };
     // The first good one will do, or it would always be dead centre.
-    if (good >= 5 && roads >= 3 && inside(p)) return p;
+    if (good >= 5 && roads >= 3 && !poor && inside(p)) return p;
   }
   return best!.p;
+}
+
+/**
+ * What matters about the ground for each circle. The last one needs good streets all
+ * round it, and the one before has to leave somewhere like that to go.
+ */
+export function groundFor(n: number, radiiM: readonly number[], ground: ((p: LatLng) => number) | null): ((p: LatLng) => number) | null {
+  if (!ground || n < radiiM.length - 2) return null;
+  if (n === radiiM.length - 1) return ground;
+  const room = (radiiM[n] - radiiM[n + 1]) * 0.8;
+  return (p) => Math.max(ground(p), ...[0.5, 1].flatMap((far) => [0, 45, 90, 135, 180, 225, 270, 315].map((way) => ground(travel(p, way, room * far)))));
 }
 
 /** A spot about as far from everyone, but not right beside them. */
