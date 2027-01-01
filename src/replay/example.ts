@@ -296,7 +296,7 @@ function invent(kind: 'zombies' | 'classic', kit: Kit, random: () => number): Ma
     if (p && at0 && !at0.gap && label && when > began + 2 * MIN) say(p, when, { type: 'earn', game: G, label, amount: 300 + Math.floor(random() * 4) * 100, at: when });
   };
   /** Some people can't resist. */
-  const SMACK = { race: ['Too slow!', 'Was that your top speed?', 'See you at the finish. Oh wait', 'I even stopped for a coffee'], rendezvous: ['We made it!', 'Nobody saw us. Probably', 'Best friends, worst hiding place'], potato: ['All yours!', 'Enjoy!', 'No returns'], showdown: ['Found it!', 'Never been so happy to see one'] };
+  const SMACK = { race: ['Too slow!', 'Was that your top speed?', 'See you at the finish. Oh wait', 'I even stopped for a coffee'], rendezvous: ['We made it!', 'Nobody saw us. Probably', 'Best friends, worst hiding place'] };
   const snaps: { n: number; from: string; jpeg: string; caption: string }[] = [], snap = (n: number, p: Person, kind: keyof typeof SMACK, two = 1) => { const jpeg = kit.selfie?.(two, random); if (jpeg && random() < 0.8) snaps.push({ n, from: p.id, jpeg, caption: random() < 0.85 ? pick(SMACK[kind]) : '' }); };
   let events = 0;
   const together = (when: number, what: 'rendezvous' | 'race' | 'potato') => {
@@ -316,7 +316,7 @@ function invent(kind: 'zombies' | 'classic', kit: Kit, random: () => number): Ma
     apart([b], 90, b.t, () => wander(b, Math.max(when, a.t) + late, spot));
     if (what !== 'race') stand(a, b.t);
     if (a.t < from + 11.5 * MIN) zombie(a, a.t, what === 'potato' ? { do: 'pass', n, to: b.id } : { do: 'reach', n });
-    if (a.t < from + 11.5 * MIN) { snap(n, a, what, what === 'rendezvous' ? 2 : 1); if (what === 'rendezvous' && random() < 0.5) snap(n, b, what, 2); }
+    if (what !== 'potato' && a.t < from + 11.5 * MIN) { snap(n, a, what, what === 'rendezvous' ? 2 : 1); if (what === 'rendezvous' && random() < 0.5) snap(n, b, what, 2); }
     if (what === 'potato') {
       // Whoever still has it when time is up pays for it.
       const over = from + 12 * MIN;
@@ -385,7 +385,7 @@ function invent(kind: 'zombies' | 'classic', kit: Kit, random: () => number): Ma
         zombie(a, t, { do: 'event', n, kind: 'showdown', who: [a.id, b.id], place: null, thing: pick(kit.things) });
         const spot = somewhere(a.node, 60, 260);
         wander(a, t + between(70, 130) * SEC, spot ?? undefined);
-        zombie(a, a.t, { do: 'reach', n }); snap(n, a, 'showdown');
+        zombie(a, a.t, { do: 'reach', n });
         others(a.t, a);
         t = a.t;
         t = chase(later(1.5, 3), b, true);

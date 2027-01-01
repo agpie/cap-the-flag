@@ -67,9 +67,7 @@ Every sentence the app can show, and when. Words in *italics* change from game t
 | GPS *12* m / Waiting for GPS… | Under your own name |
 | Switch to chaser / Switch to runner | The button under the lists |
 | Choose a hat / Change your hat | The button below that |
-| Your hat. No hat, Bobble hat, Baseball cap, Rubber duck, Top hat, Traffic cone, Crown, Wizard hat, Beret, Propeller cap, Party hat, Chef’s hat | The page it opens, with a figure wearing it and 12 colours. The last square is for any other colour |
-| *Kit* already has that hat, so yours has changed colour | Banner, if two people choose the same hat and colour at the same moment. The later one changes |
-| *Kit* already has that hat in that colour | Banner, after choosing it with the last square. Colours that are taken are crossed out |
+| Your hat. No hat, Bobble hat, Baseball cap, Rubber duck, Top hat, Traffic cone, Crown, Wizard hat, Beret, Propeller cap, Party hat, Chef’s hat | The page it opens, with a figure wearing it and ten colours: red, orange, yellow, green, teal, blue, purple, pink, white and black. A colour someone else has for that hat is crossed out |
 | Everyone sees hats in the lobby, in the classic game and in replays. During a game of Zombies, all the runners look the same, and so do the chasers to them. Chasers can see each other’s hats, and you can always see your own. Two people can share a hat, but not in the same colour. | At the bottom of that page, above **Done** |
 | Game, Start, Map, Capture | The four choices. Capture is hidden with two pairs, and in Zombies |
 | Full game: 2 hours / Quick test: 10 minutes / Zombies: 7 or more players | Choices for Game |
@@ -569,8 +567,6 @@ This shows during the game, for up to 3 minutes. Each one ends with “Nobody se
 | --- | --- | --- |
 | You won the race! | Take a photo, and say something nice about *Jo*. | To the winner |
 | You met up! | Take a selfie with *Sam*. | To both people after a rendezvous |
-| You got rid of it! | Take a photo for *Sam*. | To whoever passes on the hot potato |
-| You found one! | Take a photo with the *post box*. | To anyone who finds one in a showdown, the first time only |
 | For the replay |  | Above each of those, and over the camera |
 | Take a photo / Not now |  | The two buttons |
 | Add a caption |  | In the space under the photo |
@@ -600,10 +596,10 @@ Each stretch of a journey gets its own caption. Every line and bus so far is in 
 | *Victoria line* | *Green Park to Warren Street* | A train. Chasers don’t pay, so the line is worked out from where they went in and came out, and it says “Probably *Green Park to Warren Street*” |
 | *Bus 24* | *5 stops* | A bus |
 | *Rae*’s journey | *6.2 km*, *1,010* coins | The end of the head start, with the whole route on screen |
-| *Mia* takes the Tube / *Mia* takes the bus | *400 m* | The longest trip anyone took, if it was over 4 minutes, while they walk to it |
-| The longest trip of the game | *14* minutes, *240* coins | The end of that clip, with the whole route on screen |
-| *Jo* is *3.0 km* from the start | *900 m* | The furthest anyone got, if it was over 1.5 km, until they first take a train or bus |
-| *Jo* is *3.0 km* from the start | Nobody got further away. *5.1 km* to get there, *480* coins | The end of that clip, with the whole route and a dotted line from the start |
+| *Mia* gets off the Tube / *Mia* gets off the bus | *Bank to Angel* | The longest trip anyone took, if it was over 4 minutes, in a close-up as it ends |
+| The longest trip of the game | *Bank to Angel*. *14* minutes, *240* coins | Time stops, and the route is drawn on the flat map |
+| *Jo* is *3.0 km* from the start | Nobody got further away | The furthest anyone got, if it was over 1.5 km, in a close-up |
+| *Jo* is *3.0 km* from the start | Nobody got further away. *5.1 km* to get there, *480* coins | Time stops, and the route is drawn on the flat map with a dotted line from the start |
 
 #### Flags, exits and how the classic game ends
 
@@ -611,7 +607,7 @@ Each stretch of a journey gets its own caption. Every line and bus so far is in 
 | --- | --- | --- |
 | Flag *1* of 3 | *Tower Bridge* | A flag. Its name is also written on the photo |
 | Flag 3 of 3 | *Tower Bridge*. Now the exits open | The third one |
-| Exits open | Now everyone knows where to go | Straight after that, as the camera pulls out and the exits appear one by one |
+| Exits open | Now everyone knows where to go | Straight after that, as the camera flies past each of them |
 | *Rae* escaped! | Through an exit, just like that | Reaching an exit |
 | Time’s up | *Rae* lasted the whole game | Two hours passed |
 | *Rae* is caught | By *Kit* | The end, by touch |
@@ -693,8 +689,6 @@ Real players write their own, or leave them out. Then the photo has their name u
 | --- | --- | --- |
 | Too slow! / Was that your top speed? / See you at the finish. Oh wait / I even stopped for a coffee |  | Under a race winner’s photo |
 | We made it! / Nobody saw us. Probably / Best friends, worst hiding place |  | Under a rendezvous photo |
-| All yours! / Enjoy! / No returns |  | Under a photo from whoever passed on the hot potato |
-| Found it! / Never been so happy to see one |  | Under a showdown photo |
 
 #### The last screen: results and titles
 
@@ -733,7 +727,22 @@ Anything a player never did is left out.
 | Train rides / Bus rides / Underground | *4* / *2* / *18 minutes* |  |
 | Coins from challenges / Curses played / Traps that worked | *1,900* / *2* / *1* |  |
 | Longest journey | *Bank to Angel* |  |
-| Watch again / Close |  | Its buttons |
+| Map of the whole game / Watch again / Close |  | Its buttons |
+
+#### The map of the whole game
+
+| Words | When it shows |
+| --- | --- |
+| The whole game | The title |
+| Hide the choices / Choose what to show | Over the switches |
+| Everyone, then each player’s name | The switches under **Players**, each with the colour of their line |
+| Flags and exits, Catches, Shared challenges, Challenges, Traps, Furthest points, Close calls, Other cards, Zones | The switches under **Pins**. The last three start off |
+| *24:10*. *Omar* wins the race. Against *Isla* | After tapping a pin, with its photo if there is one. Most use the same words as the replay |
+| *Slippery*. Placed by *Finn*. *Alex* walked into it at *1:10:50* | A trap. It can also say “Nobody set it off” or “Went off at *1:10:50*” |
+| *Jo*’s furthest point. *3.0 km* from the start | One for each player |
+| Exit. Opened with the third flag | |
+| *Soho*. A flag that was never collected | |
+| That needs the internet. Check your connection and try again. | If the map can’t load |
 
 #### Buttons
 

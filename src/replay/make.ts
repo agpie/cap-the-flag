@@ -124,15 +124,14 @@ export function makeReplay({ game: g, messages, routes, flags, photos, thing, ne
       add(e.at, kind, e.who, title, words, e.place);
       const ended = (from: string, what: string) => messages.find((m) => m.from === from && m.body.type === 'zombie' && m.body.game === g.id && m.body.do === what && m.body.n === e.n)?.body as { at: number } | undefined;
       const when = (from: string, what: string) => { const m = ended(from, what); return m ? real(m.at) : over; };
-      const of = (from?: string) => { const list = snaps.filter((s) => s.n === e.n && n(s.from) >= 0 && (!from || s.from === from)).map((s) => ({ by: n(s.from), jpeg: s.jpeg, caption: s.caption })); return list.length ? { snaps: list } : {}; }, set = { began: t(e.at) };
+      const of = () => { const list = snaps.filter((s) => s.n === e.n && n(s.from) >= 0).map((s) => ({ by: n(s.from), jpeg: s.jpeg, caption: s.caption })); return list.length ? { snaps: list } : {}; }, set = { began: t(e.at) };
       if (e.kind === 'race' && e.winner) add(when(e.winner, 'reach'), 'race', [e.winner, ...e.who.filter((id) => id !== e.winner)], `${nameOf(e.winner)} wins the race`, `Against ${and(e.who.filter((id) => id !== e.winner).map(nameOf))}`, e.place, { ...set, ...of() });
       if (e.kind === 'rendezvous' && e.reached.length) add(Math.min(...e.who.map((id) => when(id, 'reach'))), 'meet', e.who, `${and(e.who.map(nameOf))} met up`, 'They both get the coins', e.place, { ...set, ...of() });
       if (e.kind === 'potato' && e.losers[0]) add(over, 'potato', [e.losers[0]], `${nameOf(e.losers[0])} is left with the hot potato`, 'And pays for it');
       if (e.kind === 'showdown' && e.losers.length) add(over, 'lost', e.losers, `${and(e.losers.map(nameOf))} lost the showdown`, 'Now the chasers can see them');
-      if (e.kind === 'showdown') for (const id of e.reached) add(when(id, 'reach'), 'found', [id], `${nameOf(id)} found one`, 'Safe for now', null, of(id));
+      if (e.kind === 'showdown') for (const id of e.reached) add(when(id, 'reach'), 'found', [id], `${nameOf(id)} found one`, 'Safe for now');
     }
-    const passed = (event: number, from: string) => { const s = snaps.filter((x) => x.n === event && x.from === from).slice(-1).map((x) => ({ by: n(x.from), jpeg: x.jpeg, caption: x.caption })); return s.length ? { snaps: s } : {}; };
-    for (const m of messages) if (m.body.type === 'zombie' && m.body.game === g.id && m.body.do === 'pass') add(real(m.body.at), 'pass', [m.from, m.body.to], `${nameOf(m.from)} passes it to ${nameOf(m.body.to)}`, 'Now it’s their problem', null, passed(m.body.n, m.from));
+    for (const m of messages) if (m.body.type === 'zombie' && m.body.game === g.id && m.body.do === 'pass') add(real(m.body.at), 'pass', [m.from, m.body.to], `${nameOf(m.from)} passes it to ${nameOf(m.body.to)}`, 'Now it’s their problem');
   } else if (end.how === 'touch' || end.how === 'meter') {
     const by = catcher(g.runners[0], end.at, g.teams.flat());
     add(end.at, 'caught', by ? [...g.runners, by] : g.runners, `${and(runners)} ${runners.length > 1 ? 'are' : 'is'} caught`, end.how === 'meter' ? 'The capture meter filled up' : by ? `By ${nameOf(by)}` : '');
@@ -194,7 +193,7 @@ export function makeReplay({ game: g, messages, routes, flags, photos, thing, ne
     moments: moments.sort((a, b) => a.at - b.at || (a.title < b.title ? -1 : 1)),
     flags: flags.map((f, i) => ({ lat: f.lat, lng: f.lng, name: f.name, at: g.flags.includes(i) ? t(g.flagTimes[g.flags.indexOf(i)]) : null })),
     exits: (g.exits ?? []).map(({ lat, lng }) => ({ lat, lng })),
-    traps: g.cards.filter((c) => c.deck === 'trap' && c.place && c.setAt).map((c) => ({ lat: c.place!.lat, lng: c.place!.lng, title: CARDS.get(c.id)?.file.title ?? 'Trap', r: CARDS.get(c.id)?.file.trap?.radiusM ?? 100, set: t(c.setAt), at: c.playedAt ? t(c.playedAt) : null })),
+    traps: g.cards.filter((c) => c.deck === 'trap' && c.place && c.setAt).map((c) => ({ lat: c.place!.lat, lng: c.place!.lng, title: CARDS.get(c.id)?.file.title ?? 'Trap', r: CARDS.get(c.id)?.file.trap?.radiusM ?? 100, set: t(c.setAt), at: c.playedAt ? t(c.playedAt) : null, by: n(c.owner ?? c.by), ...(c.playedAt && c.owner && c.owner !== c.by ? { hit: n(c.by) } : {}) })),
     zones, photos,
   };
 }

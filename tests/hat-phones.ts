@@ -18,7 +18,14 @@ const worn = (p: typeof r, name: string) => p.page.evaluate((n) => [...document.
 const ring = () => c.page.locator('#hat-inks button').evaluateAll((all) => all.map((b) => (b as HTMLButtonElement).disabled));
 await c.page.click('#hat');
 await c.page.click(`#hat-list button[aria-label="${HATS[0]}"]`);
+check((await c.page.locator('#hat-inks button').count()) === 10 && !(await c.page.locator('#hat-inks input').count()), 'there are ten colours, and no others');
 check((await ring()).filter(Boolean).length === 1 && (await ring())[5], 'someone else can choose the same hat, but not in the same colour');
+// It changes while the page is open, as soon as the other person does.
+await r.page.click('#hat'); await r.page.click('#hat-inks button >> nth=8');
+await c.page.waitForFunction(() => { const all = [...document.querySelectorAll<HTMLButtonElement>('#hat-inks button')]; return all[8].disabled && !all[5].disabled; }, null, { timeout: 10_000 });
+if (shots) await c.page.screenshot({ path: `${shots}/hat-taken.png` });
+check(true, 'a colour is free again as soon as someone changes to another');
+await r.page.click('#hat-inks button >> nth=5'); await r.page.click('#hat-done');
 await c.page.click('#hat-done');
 await c.page.waitForTimeout(600);
 check((await worn(r, 'Kit')) !== (await worn(r, 'Rae')), 'so the two are different');

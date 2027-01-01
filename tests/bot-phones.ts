@@ -16,6 +16,7 @@ await r.waitForFunction(() => document.querySelectorAll('#players li').length ==
 check(await r.isVisible('#bot-chaser') && await r.isVisible('#bot-runner'), 'a practice lobby can add bots');
 await r.click('#bot-chaser');
 await c.waitForFunction(() => document.querySelectorAll('#players li').length === 3);
+await r.waitForFunction(() => !document.getElementById('advice')!.innerText.trim(), null, { timeout: 5_000 }).catch(() => {});
 check((await text(r, 'advice')) === '', 'one bot makes a game for three');
 await shot(r, 'bots-3');
 await r.click('#bot-chaser');

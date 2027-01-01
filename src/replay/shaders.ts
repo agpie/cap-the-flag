@@ -390,7 +390,7 @@ void main() {
   else if (uMode < 3.5) { a = smoothstep(1., 0., d) * .75; solid = 1.; }
   else if (uMode < 4.5) { c = mix(c, vec3(1), smoothstep(.5, 0., d)); a = soft * 1.4; solid = .7; }
   else if (uMode < 5.5) { a = hard * (.35 + .4 * vR.w); c = mix(c, vec3(1), step(.3, vSpot.x + vSpot.y) * .5); solid = .8; }
-  else if (uMode < 6.5) { c = vR.x < .25 ? vec3(1., .76, .1) : vR.x < .5 ? vec3(.92, .28, .05) : vR.x < .75 ? vec3(.16, .4, .95) : vec3(1.); a = 1.; solid = 1.; }
+  else if (uMode < 6.5) { c = vR.x < .5 ? c : vR.x < .72 ? mix(c, vec3(1.), .45) : vR.x < .88 ? c * .6 : vec3(1.); a = 1.; solid = 1.; }
   else if (uMode < 7.5) solid = 1.;
   else if (uMode < 8.5) a = soft * 1.3;
   else { float k = atan(vSpot.y, vSpot.x), star = .45 + .5 * pow(abs(cos(k * 2.5 + .785)), 2.2); a = 1. - smoothstep(star - .08, star, d); solid = 1.; }

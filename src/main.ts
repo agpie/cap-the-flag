@@ -2175,6 +2175,7 @@ function drawLobby() {
   for (const id of ['length', 'start-at', 'zones', 'distance']) setText($(id).parentElement!.querySelector('strong')!, chosen(id));
   drawHatNow();
   settleHat();
+  if (!$('hat-page').hidden && inksTaken() !== takenInks) drawHats();
   const busy = playing();
   const uneven = pairs && teams.some((t) => t.length !== 2) ? 'Each pair needs two chasers. Tap Pair A or B to move someone.' : null;
   setText($('advice'), busy ? 'A game is on. You can join the next one.' : startProblem() ?? (zom ? zombieAdvice : teamAdvice)(runners.length, chasers.length) ?? uneven ?? '');
@@ -3027,7 +3028,6 @@ function announceZombies(m: Message, before: Game | null) {
     sounds.play(CHIMES.hiding, [250, 80, 250]);
   } else if (b.do === 'pass' && was?.holder !== e.holder) {
     if (e.holder === me()) { banner(`${nameOf(m.from)} gave you the hot potato!`, 8_000, 'trouble'); sounds.play(CHIMES.near, [200, 80, 200, 80, 200]); }
-    if (m.from === me()) askForPhoto(e);
     if (e.holder !== me()) banner(m.from === me() ? `You gave it to ${nameOf(e.holder!)}` : `${nameOf(e.holder!)} has the hot potato now`, 6_000, m.from === me() ? 'good' : 'news');
   } else if (e.over && was && !was.over) {
     if (e.kind === 'race' ? e.winner === me() : e.kind === 'rendezvous' && e.reached.includes(me())) askForPhoto(e);
@@ -3038,18 +3038,15 @@ function announceZombies(m: Message, before: Game | null) {
   }
 }
 /** What to say when asking for a photo, for each shared challenge. */
-const ASK: Record<EventKind, [title: string, words: (e: ZEvent) => string]> = {
+const ASK: Partial<Record<EventKind, [title: string, words: (e: ZEvent) => string]>> = {
   rendezvous: ['You met up!', (e) => `Take a selfie with ${list(e.who.filter((id) => id !== me()).map(nameOf))}.`],
   race: ['You won the race!', (e) => `Take a photo, and say something nice about ${list(e.who.filter((id) => id !== me()).map(nameOf))}.`],
-  potato: ['You got rid of it!', (e) => `Take a photo for ${nameOf(e.holder ?? '')}.`],
-  showdown: ['You found one!', (e) => `Take a photo with ${(THINGS[e.thing ?? '']?.name ?? 'it').replace(/^an? /, 'the ')}.`],
 };
 /** Offers to take a photo after a shared challenge. It's never needed, and nobody sees it until the replay. */
-let askedIn = '';
 function askForPhoto(e: ZEvent) {
-  // The endgame can have a showdown every few minutes, and that's no time to be asked again and again.
-  if (e.kind === 'showdown') { if (askedIn === game!.id) return; askedIn = game!.id; }
-  const until = Date.now() + PHOTO.askMs, id = game!.id, [title, words] = ASK[e.kind];
+  const until = Date.now() + PHOTO.askMs, id = game!.id, ask = ASK[e.kind];
+  if (!ask) return;
+  const [title, words] = ask;
   board.add({
     key: `${id}snap${e.n}`, kicker: 'For the replay', title, deck: 'exit', icon: ICONS.camera, rows: () => [],
     words: () => `${words(e)} Nobody sees it until the game is over.`, live: () => playing() && game?.id === id && Date.now() < until,
@@ -3058,7 +3055,7 @@ function askForPhoto(e: ZEvent) {
 }
 async function takeSnap(id: string, e: ZEvent) {
   let jpeg: string | null;
-  try { jpeg = practice ? pretendSelfie(e.kind === 'rendezvous' ? 2 : 1) : await takePhoto($('camera'), EVENTS[e.kind].title, 'For the replay', PHOTO.maxChars, e.kind !== 'showdown'); }
+  try { jpeg = practice ? pretendSelfie(e.kind === 'rendezvous' ? 2 : 1) : await takePhoto($('camera'), EVENTS[e.kind].title, 'For the replay', PHOTO.maxChars, true); }
   catch (err) { console.error(err); return banner("That photo didn't work."); }
   if (!jpeg) return;
   $<HTMLImageElement>('snap-img').src = `data:image/jpeg;base64,${jpeg}`;
@@ -3296,7 +3293,6 @@ $('found').addEventListener('click', () => {
   }
   void room?.send({ type: 'zombie', game: game.id, do: 'reach', n: e.n, at: Date.now() });
   banner("Found it! You're safe.", 6_000, 'good', 'tick');
-  askForPhoto(e);
   sounds.play(CHIMES.coins, [150, 80, 250]);
 });
 /** The list behind the number of runners left. */
@@ -3561,26 +3557,29 @@ function hatOn(id: string): Wearing | null {
   if (!playing() || id === me() || !game!.z) return hat;
   return amChaser() && !game!.runners.includes(id) ? hat : null;
 }
-/** Whether someone else already has this hat in this colour, or one so close that nobody could tell. Whoever had it first keeps it. */
-const close_ = (a: string, b: string) => [1, 3, 5].reduce((n, i) => n + Math.abs(parseInt(a.slice(i, i + 2), 16) - parseInt(b.slice(i, i + 2), 16)), 0) < 60;
-const wornBy = (w: Wearing): string | null => [...people].find(([id, p]) => id !== me() && p.hat?.hat === w.hat && close_(p.hat.ink, w.ink))?.[0] ?? null;
+/** Who else already has this hat in this colour, if anyone. Whoever had it first keeps it. */
+const wornBy = (w: Wearing): string | null => [...people].find(([id, p]) => id !== me() && p.hat?.hat === w.hat && p.hat.ink === w.ink)?.[0] ?? null;
 /** The same hat in the first colour that's free, starting with its usual one. */
-const freeInk = (hat: Hat): string => [HATS[hat].ink, ...INKS].find((ink) => !wornBy({ hat, ink })) ?? HATS[hat].ink;
+const freeInk = (hat: Hat): string => [HATS[hat].ink, ...INKS.map(([ink]) => ink)].find((ink) => !wornBy({ hat, ink })) ?? HATS[hat].ink;
 /** Two people can choose at the same moment, or arrive already wearing the same thing. Then the later one changes colour. */
 function settleHat() {
   const mine = people.get(me())?.hat, other = mine && wornBy(mine);
-  if (!mine || !other || playing() || !$('hat-page').hidden) return;
+  if (!mine || !other || playing()) return;
   const [a, b] = [people.get(me())!.hatAt ?? 0, people.get(other)!.hatAt ?? 0];
   if (a < b || (a === b && me() < other)) return;
   wearing = { hat: mine.hat, ink: freeInk(mine.hat) };
   try { localStorage.setItem('ctf-hat', JSON.stringify(wearing)); } catch { /* storage blocked */ }
+  if (!$('hat-page').hidden) drawHats();
   sendHat();
-  banner(`${nameOf(other)} already has that hat, so yours has changed colour`, 7_000, 'news', 'swap');
 }
+/** Which colours of the hat being worn are someone else's, so that the page only changes when they do. */
+const inksTaken = () => (wearing ? INKS.map(([ink]) => Number(!!wornBy({ hat: wearing!.hat, ink }))).join('') : '');
+let takenInks = '';
+let hatSoon = 0;
 let turntable: import('./replay/turntable').Turntable | null = null;
 function drawHats() {
   const cell = (label: string, on: boolean, press: () => void) => { const b = Object.assign(document.createElement('button'), { type: 'button' }); b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', String(on)); b.setAttribute('aria-label', label); b.addEventListener('click', press); return b; };
-  const wear = (next: Wearing | null) => { wearing = next; try { localStorage.setItem('ctf-hat', JSON.stringify(next)); } catch { /* storage blocked */ } drawHats(); };
+  const wear = (next: Wearing | null) => { wearing = next; try { localStorage.setItem('ctf-hat', JSON.stringify(next)); } catch { /* storage blocked */ } drawHats(); clearTimeout(hatSoon); hatSoon = window.setTimeout(sendHat, 500); };
   const keep = document.activeElement?.getAttribute('aria-label'), ink = wearing?.ink ?? null;
   $('hat-list').replaceChildren(...[null, ...(Object.keys(HATS) as Hat[])].map((hat) => {
     const b = cell(hat ? HATS[hat].name : 'No hat', (wearing?.hat ?? null) === hat, () => wear(hat && { hat, ink: freeInk(hat) }));
@@ -3588,12 +3587,8 @@ function drawHats() {
     return b;
   }));
   $('hat-inks').hidden = !wearing;
-  const own = Object.assign(document.createElement('input'), { type: 'color', value: ink ?? '#ffffff' }), other = Object.assign(document.createElement('label'), { className: ink && !INKS.includes(ink) ? 'on' : '' });
-  own.setAttribute('aria-label', 'Any other colour');
-  own.addEventListener('input', () => { if (wearing) { wearing = { ...wearing, ink: own.value.toLowerCase() }; if (turntable) turntable.wearing = wearing; } });
-  own.addEventListener('change', () => { const next = wearing && { ...wearing, ink: own.value.toLowerCase() }, owner = next && wornBy(next); if (owner) banner(`${nameOf(owner)} already has that hat in that colour`, 5_000, 'careful', 'swap'); wear(owner ? { hat: next!.hat, ink: freeInk(next!.hat) } : next); });
-  other.append(own, '+');
-  $('hat-inks').replaceChildren(...INKS.map((c) => { const owner = wearing && wornBy({ ...wearing, ink: c }), b = cell(owner ? `${c}, taken by ${nameOf(owner)}` : c, ink === c, () => wear(wearing && { ...wearing, ink: c })); b.style.background = c; b.disabled = !!owner; return b; }), other);
+  $('hat-inks').replaceChildren(...INKS.map(([c, name]) => { const owner = wearing && wornBy({ ...wearing, ink: c }), b = cell(owner ? `${name}, taken` : name, ink === c, () => wear(wearing && { ...wearing, ink: c })); b.style.background = c; b.disabled = !!owner; return b; }));
+  takenInks = inksTaken();
   if (keep) document.querySelector<HTMLElement>(`#hat-page [aria-label="${CSS.escape(keep)}"]`)?.focus({ preventScroll: true });
   if (turntable) { turntable.wearing = wearing; turntable.chaser = people.get(me())?.role !== 'runner'; }
   drawHatNow();

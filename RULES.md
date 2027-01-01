@@ -398,21 +398,23 @@ Curses only hit the nearest group of chasers, and a group can only have one curs
 
 ## Hats
 
-Anyone can choose a hat in the lobby, in any colour. It shows on your dot on the map and on your figure in the replay. Runners are still orange and chasers are still blue. Two people can wear the same hat, but not in the same colour.
+Anyone can choose a hat in the lobby, in one of ten colours. It shows on your dot on the map and on your figure in the replay. Runners are still orange and chasers are still blue. Two people can wear the same hat, but not in the same colour. A colour someone else has for that hat is crossed out until they change.
 
 Everyone can see hats in the lobby, in the classic game and in the replay. During a game of Zombies, all the runners look the same, and so do all the chasers to the runners. Chasers can see each other’s hats, and your own screen always shows yours.
 
 ## The replay
 
-When a game ends, everyone can press **Watch the replay** for a 3D film of it, two to four and a half minutes long. It picks out the biggest moments: flags, catches, close calls, traps, races, meetings and showdowns. In the classic game it also follows the runner through the whole head start, with every bus and train line they took. The longest trip and the furthest anyone got are shown the same way, with what they cost. When the third flag is collected, the camera pulls out to show where all the exits are. In Zombies, everyone gets at least one clip. Clips are mostly in order, but it can go back a few minutes to show what someone else was doing.
+When a game ends, everyone can press **Watch the replay** for a 3D film of it, two to four and a half minutes long. It picks out the biggest moments: flags, catches, close calls, traps, races, meetings and showdowns. In the classic game it also follows the runner through the whole head start, with every bus and train line they took. For the longest trip and the furthest anyone got, time stops while the whole route is drawn on the map, with what it cost. When the third flag is collected, the camera flies past every exit. In Zombies, everyone gets at least one clip. Clips are mostly in order, but it can go back a few minutes to show what someone else was doing.
 
-**Photos** fill the screen when they come up. In the classic game, they’re the ones taken at the flags. In Zombies, you’re asked if you want to take one after you win a race, meet up for a rendezvous, pass on the hot potato, or find something in your first showdown. You can add a caption of up to 60 letters. It’s always optional, and nobody sees it until the game is over.
+**Photos** fill the screen when they come up. In the classic game, they’re the ones taken at the flags. In Zombies, you’re asked if you want to take one after you win a race or meet up for a rendezvous. You can add a caption of up to 60 letters. It’s always optional, and nobody sees it until the game is over.
 
 The sun, shadows and night lights match the time you played, and the camera work comes from your game, so no two films are alike. Everybody who played gets the same one. It has music, which follows what’s going on, and small sounds such as footsteps when the camera is close. The bell at the top turns them all off. The last screen shows each player in turn, with a title such as the hunter, the mole or the commuter, and everything worth knowing about their game. Swipe to see the next person.
 
+At the end, **Map of the whole game** opens a map of everywhere everyone went, with a pin for each flag, exit, catch, challenge, trap, close call and card. Switch any player or kind of pin on or off, and tap a pin to see what happened. Underground trips are dotted.
+
 To see a long one without playing, open the **debug menu** on the join screen and choose **Zombies** or **Classic game** under **Watch a made-up replay**. It’s different every time.
 
-To make it, each phone notes its own route during the game. Nobody can see these until the game is over, and then the phones swap them. Going back to the lobby deletes the replay for good. It can’t be saved or shared from the app.
+To make it, each phone notes its own route during the game. Nobody can see these until the game is over, and then the phones swap them. Going back to the lobby deletes the replay and its map for good. It can’t be saved or shared from the app.
 
 ## Safety and fair play
 
