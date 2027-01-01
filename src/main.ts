@@ -36,6 +36,8 @@ import { rulebook } from './kit/rulebook';
 import { bearingDeg, distanceM, pastLine, travel, type LatLng } from './geo';
 import { pictureOf, recap } from './recap';
 import { reinIn } from './rein';
+import { Film } from './replay/film';
+import { Keeper } from './replay/keeper';
 import { isNight } from './sun';
 import { CODE_LENGTH, isPartyCode, newPartyCode, showCode, tidyCode } from './net/crypto';
 import { parsePlaces, Room, type Fix, type Message, type Role } from './net/room';
@@ -43,7 +45,7 @@ import { placesFor, STARTS, upTo, type Place } from './places';
 import { countFix, duration, newStats, reportText, type Stats } from './report';
 import { APP, balance, LENGTHS, NETWORK, RULES, SPREAD, TRACKING, TRANSPORT, TRAPS, ZOMBIES, ZONE_EDGE_M, type Mode } from './settings';
 import { pickExits, pickFlags } from './spawn';
-import { phoneStorage } from './storage';
+import { phoneStorage, tidyUp } from './storage';
 import { loadNetwork, type Network } from './transport';
 import { TripSpotter, type SpotterState, type Trip } from './trips';
 
@@ -231,6 +233,7 @@ function doneLoading() { $('loading').hidden = true; }
 async function leave() {
   stopLocation();
   awake.stop();
+  keeper.forget();
   bots?.removeAll();
   await room?.send({ type: 'leave' });
   // Give the relays a moment to hear it before the page goes.
@@ -242,10 +245,19 @@ async function leave() {
 
 // ---------- Locations ----------
 
+/** Notes where everyone went, and looks after the replay once the game is over. */
+const keeper = new Keeper($('keep'), {
+  store, room: () => room, game: () => whole, nameOf: (id) => plainName(id),
+  bots: () => bots?.everyone ?? [], flags: () => (amRunner() ? flagsNow() : null),
+  photos: () => [...(whole?.flags ?? [])].flatMap((flag) => (room?.messages ?? []).flatMap((m) => (m.body.type === 'photo' && m.body.game === whole!.id && m.body.flag === flag ? [{ flag, jpeg: m.body.jpeg }] : [])).slice(-1)),
+  thing: (id) => THINGS[id]?.name ?? 'something nearby',
+  watch: (r) => void new Film(r, { sounds, closed: () => {} }).open(),
+});
+
 function onMyFix(fix: Fix) {
   problem = '';
   myFix = fix;
-  if (room) { keepFix(liveOf(room.me), fix); noteTrail(room.me, fix); }
+  if (room) { keepFix(liveOf(room.me), fix); noteTrail(room.me, fix); keeper.note(room.me, fix); }
   if (fix.acc <= TRACKING.maxAccuracyM) trapWatch.feed(fix);
   spottedAt = Date.now();
   spotTrips(fix);
@@ -336,6 +348,7 @@ function onMessage(m: Message, replayed: boolean) {
       }
       break;
     }
+    case 'route': break;
     case 'chat': heardChat(m); break;
     case 'alert':
       if (!mine) {
@@ -371,6 +384,7 @@ function onMessage(m: Message, replayed: boolean) {
       l.hidden = false;
       keepFix(l, body.fix);
       noteTrail(m.from, body.fix);
+      keeper.note(m.from, body.fix);
     }
   }
   render();
@@ -2383,6 +2397,7 @@ const plainName = (id: string) => (id === me() ? session!.name : nameOf(id));
 let overShown = '';
 function drawOver(now: number) {
   const g = game!;
+  keeper.draw(everyone(whole!).filter((id) => people.has(id)));
   const end = endOf(g, now)!;
   if (g.z) return drawZombiesOver(g, end);
   if (overShown === `${g.id}${people.size}${g.money.length}`) return;
@@ -3430,6 +3445,7 @@ const PAGES = ['chat-page', 'coins-page', 'how-page', 'rules-page', 'phone-page'
 function closePages() { for (const id of PAGES) $(id).hidden = true; }
 function openPage(id: string) { closePages(); openMenu(false); $(id).hidden = false; $(id).scrollTo({ top: 0 }); render(); }
 for (const b of document.querySelectorAll('[data-close]')) b.addEventListener('click', closePages);
+
 $('spending').addEventListener('click', () => openPage('coins-page'));
 $('purse').addEventListener('click', () => openPage('coins-page'));
 $('health').addEventListener('click', () => openPage('phone-page'));
@@ -3514,7 +3530,7 @@ $('start').addEventListener('click', () => {
   }
   void room.send({ type: 'start', setup });
 });
-$('again').addEventListener('click', () => { if (game) store.set('seen', game.id); render(); });
+$('again').addEventListener('click', () => { if (game) store.set('seen', game.id); keeper.forget(); render(); });
 $('alert').addEventListener('click', () => {
   void room?.send({ type: 'alert', text: 'Test alert!' });
   banner('Test alert sent', 6_000, 'news', 'earlywarning');
@@ -3575,6 +3591,7 @@ document.addEventListener('visibilitychange', () => {
     hiddenSince = Date.now();
     // Often the last thing a phone manages to send before it sleeps.
     void room.send({ type: 'status', hidden: true });
+    keeper.save();
     store.set(`stats:${session.code}`, stats);
     return;
   }
@@ -3602,6 +3619,7 @@ function tick() {
   stillHere(Date.now());
   runCards(Date.now());
   runBots(Date.now());
+  keeper.tick();
   shareFix(false);
   render();
 }
@@ -3640,6 +3658,7 @@ function restoreDraft() {
 drawSky(Date.now());
 showChecks();
 const resume = prefill();
+if (!practice) tidyUp('ctf:', store.get<Session>('session')?.code ?? null);
 restoreDraft();
 if (resume) void enter(resume, false);
 else doneLoading();

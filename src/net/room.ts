@@ -4,6 +4,7 @@ import * as nip44 from 'nostr-tools/nip44';
 import type { Closeness, Setup } from '../game';
 import type { EventKind, ZombieBody, ZombieSetup } from '../zombies';
 import type { Deck } from '../kit/card';
+import { MAX_ROUTE } from '../replay/route';
 import type { Place } from '../places';
 import { NETWORK, PHOTO } from '../settings';
 import { open, partyKeys, seal, type PartyKeys } from './crypto';
@@ -55,6 +56,8 @@ export type Body =
   | { type: 'cancel'; game: string }
   | { type: 'alert'; text: string }
   /** Between chasers. Sealed with its own key, which is locked for each chaser in `to`, so runners can't read it. */
+  /** Where someone went, sent once the game is over. A runner adds their flags. */
+  | { type: 'route'; game: string; packed: string; flags: Place[] | null }
   | { type: 'chat'; game: string; to: string[]; keys: string[]; sealed: string };
 
 export interface Message { id: string; from: string; at: number; body: Body }
@@ -63,7 +66,7 @@ export interface Message { id: string; from: string; at: number; body: Body }
 const LIVE_KIND = 24_517;
 const STORED_KIND = 4_517;
 const STORED: readonly Body['type'][] = [
-  'join', 'leave', 'start', 'plan', 'flag', 'photo', 'exits', 'escaped', 'trip', 'earn', 'stray', 'challenge', 'card', 'caught', 'cancel', 'alert', 'chat', 'zombie',
+  'join', 'leave', 'start', 'plan', 'flag', 'photo', 'exits', 'escaped', 'trip', 'earn', 'stray', 'challenge', 'card', 'caught', 'cancel', 'alert', 'chat', 'zombie', 'route',
 ];
 const isStored = (b: Body) => STORED.includes(b.type);
 
@@ -226,6 +229,10 @@ export function parseBody(v: unknown): Body | null {
       return str(b.text, 200) ? { type: 'alert', text: b.text } : null;
     case 'zombie':
       return parseZombie(b);
+    case 'route': {
+      const flags = b.flags === null || b.flags === undefined ? null : parsePlaces(b.flags);
+      return isId(b.game) && str(b.packed, MAX_ROUTE) && /^[\w-]*$/.test(b.packed) ? { type: 'route', game: b.game, packed: b.packed, flags } : null;
+    }
     case 'chat':
       return isId(b.game) && isIds(b.to) && Array.isArray(b.keys) && b.keys.length === b.to.length && b.keys.every((k) => str(k, 400)) && str(b.sealed, 32_000)
         ? { type: 'chat', game: b.game, to: b.to, keys: b.keys as string[], sealed: b.sealed }
@@ -326,6 +333,14 @@ export class Room {
     this.on.onMessage(m, false);
   }
 
+  /** Drops messages that nobody needs any more from this phone. */
+  forget(unwanted: (m: Message) => boolean) {
+    const left = this.log.filter((m) => !unwanted(m));
+    if (left.length === this.log.length) return;
+    this.log = left;
+    this.storage.set(`log:${this.code}`, left);
+  }
+
   private accepted(id: string) {
     const left = this.outbox.filter((e) => e.id !== id);
     if (left.length === this.outbox.length) return;
@@ -347,7 +362,7 @@ export class Room {
     const stored = isStored(body);
     const now = Math.floor(Date.now() / 1000);
     const tags = [['t', this.keys.topic]];
-    if (stored) tags.push(['expiration', String(now + Math.floor(NETWORK.keepForMs / 1000))]);
+    if (stored) tags.push(['expiration', String(now + Math.floor((body.type === 'route' ? NETWORK.keepRoutesMs : NETWORK.keepForMs) / 1000))]);
     const event = finalizeEvent(
       { kind: stored ? STORED_KIND : LIVE_KIND, created_at: now, tags, content: await seal(this.keys.key, body) },
       secret,

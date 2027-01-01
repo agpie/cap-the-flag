@@ -398,7 +398,8 @@ for (const id of all) {
     await r.click('#veto');
   }
   await has(r, 'ask', 'Next challenge in');
-  await has(r, 'strip', 'No trains or buses').catch(async (e) => { console.log(id, await r.locator('#entries').evaluate((l) => l.textContent)); throw e; });
+  // A jump can be charged as a train ride, and enough of those put them in debt.
+  await has(r, 'strip', /No trains or buses|In debt: no travel or challenges/);
 }
 check(true, `all ${all.length} challenges start, and can be vetoed for a penalty`);
 
@@ -415,9 +416,9 @@ await only('warmer-colder', async () => {
   await clickMapAt((await savedC()).target);
   await has(r, 'challenge', 'You did it', 25_000);
   if (shots) await r.screenshot({ path: `${shots}/won.png` });
-  const before = await coinsNow();
   await press('Take the coins');
-  await r.waitForFunction((n) => Number(document.getElementById('coins')!.innerText.replace(/,/g, '')) === n, before + 350, { timeout: 9000 });
+  // Getting there can be charged as a train ride, so look for the coins themselves.
+  await r.waitForFunction(() => /Warmer, colder[\s\S]*\+350/.test(document.getElementById('entries')!.textContent!), null, { timeout: 9000 });
   check(true, 'winning pays coins');
 });
 await only('call-your-shot', async () => {

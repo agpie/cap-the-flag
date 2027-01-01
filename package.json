@@ -13,12 +13,14 @@
     "test:five": "tsx tests/five-phones.ts",
     "test:bots": "tsx tests/bot-phones.ts",
     "test:zombies": "tsx tests/zombie-phones.ts",
-    "test:endgame": "tsx tests/endgame-phones.ts"
+    "test:endgame": "tsx tests/endgame-phones.ts",
+    "test:replay": "tsx tests/replay-phones.ts"
   },
   "dependencies": {
     "@fontsource/doto": "^6.0.0",
     "@fontsource/overpass": "^6.0.1",
     "@maplibre/maplibre-gl-leaflet": "^0.1.4",
+    "fflate": "^0.8.4",
     "leaflet": "^1.9.4",
     "maplibre-gl": "^6.23.1",
     "nostr-tools": "^2.27.0"

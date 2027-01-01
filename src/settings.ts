@@ -250,6 +250,8 @@ export const NETWORK = {
   staleAfterMs: 30_000,
   /** Ask relays to delete stored messages after this long. */
   keepForMs: 24 * 60 * MIN,
+  /** Routes are only needed while people are still on the last screen. */
+  keepRoutesMs: 60 * MIN,
 } as const;
 
 export const APP = {
