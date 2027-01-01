@@ -141,12 +141,12 @@ export const NIGHT_STYLE = styleIn(NIGHT);
 /** The same map for a tilted view, with buildings standing up and fewer words in the way. */
 export function in3d(night: boolean): StyleSpecification {
   const style = night ? NIGHT_STYLE : MAP_STYLE;
-  const layers = style.layers.filter((l) => !['street-names', 'sights', 'park-names', 'buildings'].includes(l.id));
+  const layers = style.layers.filter((l) => !['street-names', 'sights', 'park-names', 'buildings', 'water-names', 'water-line-names', 'river-names'].includes(l.id));
   const first = layers.findIndex((l) => l.type === 'symbol');
   layers.splice(first, 0, {
     id: 'towers', type: 'fill-extrusion', source: 'map', 'source-layer': 'building', minzoom: 13,
     paint: {
-      'fill-extrusion-color': night ? '#33405f' : '#dfe3ec',
+      'fill-extrusion-color': night ? '#4b5a82' : '#eef1f6',
       'fill-extrusion-height': ['interpolate', ['linear'], ['zoom'], 13, 0, 14.2, ['coalesce', ['get', 'render_height'], 8]],
       'fill-extrusion-base': ['interpolate', ['linear'], ['zoom'], 13, 0, 14.2, ['coalesce', ['get', 'render_min_height'], 0]],
       'fill-extrusion-opacity': 0.82, 'fill-extrusion-vertical-gradient': true,
@@ -154,7 +154,7 @@ export function in3d(night: boolean): StyleSpecification {
   });
   return {
     ...style, layers,
-    light: night ? { anchor: 'map', color: '#b9c8ff', intensity: 0.35, position: [1.2, 200, 40] } : { anchor: 'map', color: '#ffffff', intensity: 0.4, position: [1.2, 200, 35] },
+    light: night ? { anchor: 'map', color: '#b9c8ff', intensity: 0.45, position: [1.2, 200, 40] } : { anchor: 'map', color: '#ffffff', intensity: 0.28, position: [1.2, 200, 35] },
     sky: night ? { 'sky-color': '#10162b', 'horizon-color': '#26304d', 'fog-color': '#1a2135', 'sky-horizon-blend': 0.6, 'horizon-fog-blend': 0.7, 'fog-ground-blend': 0.6 }
       : { 'sky-color': '#9cc4e4', 'horizon-color': '#e6eef5', 'fog-color': '#eceff2', 'sky-horizon-blend': 0.6, 'horizon-fog-blend': 0.7, 'fog-ground-blend': 0.6 },
   };
