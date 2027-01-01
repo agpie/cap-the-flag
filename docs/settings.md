@@ -74,7 +74,7 @@ Every number the game uses. Coins and times for single cards and challenges are 
 | Speed of the edge | 2 metres a second |
 | Longest a circle takes to close in | 15 minutes |
 | How far a circle’s middle can be from the middle of the runners | 35% of its size, or further if nowhere closer has good streets |
-| Least the streets can score for the last circle | 6 out of 9, if there’s anywhere that good |
+| Least the streets can score for the last circle | 7 out of 9, if there’s anywhere that good |
 | Time outside before it counts | 1 minute |
 | Lost each minute outside | 50 coins |
 

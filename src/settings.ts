@@ -58,7 +58,7 @@ export const ZOMBIES = {
   /** How far a circle's middle can be from the middle of the runners, as a share of its size. */
   drift: 0.35,
   /** The least the streets can score for the last circle, from 0 to 9, if anywhere it can go is that good. */
-  goodGround: 6,
+  goodGround: 7,
   /** How early a circle is shown, and the least warning there can be when a catch speeds things up. */
   warnMs: 10 * MIN,
   leastWarnMs: 3 * MIN,

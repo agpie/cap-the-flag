@@ -307,7 +307,7 @@ export function nextCentre(r: number, before: Zone | null, runners: readonly Lat
   for (let i = 0; i < tries + fallback.length; i++) {
     // A small step away at first, and further only if nowhere near is any good.
     const p = i < tries ? held(travel(mid, random() * 360, Math.sqrt(random()) * r * Z.drift * (1 + i / 20))) : { lat: fallback[i - tries].lat, lng: fallback[i - tries].lng };
-    const good = [0, 45, 90, 135, 180, 225, 270, 315].filter((way) => inside(travel(p, way, r * 0.8))).length;
+    const good = [0, 45, 90, 135, 180, 225, 270, 315].filter((way) => inside(travel(p, way, Math.min(r * 0.8, 1_500)))).length;
     // Near the middle, so that the next circle can have some too.
     const roads = streets.filter((s) => inside(s) && distanceM(s, p) <= r * 0.55).length;
     const poor = quality ? Math.max(0, Z.goodGround - quality(p)) : 0;

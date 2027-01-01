@@ -11,7 +11,7 @@ const share = (v: number, none: number, full: number) => Math.max(0, Math.min(1,
 export function packGround(m: Measured): Ground {
   const rows = Array.from({ length: m.down }, (_, j) => Array.from({ length: m.across }, (_, i) => {
     const k = j * m.across + i;
-    const parts = [share(m.cover[k], 35, 75), share(m.joined[k], 40, 95), share(m.corners[k], 15, 70)];
+    const parts = [share(m.cover[k], 60, 92), share(m.joined[k], 40, 95), share(m.corners[k], 15, 70)];
     return Math.round(9 * (0.7 * Math.min(...parts) + (0.3 * (parts[0] + parts[1] + parts[2])) / 3));
   }).join(''));
   return { south: m.south, west: m.west, dLat: m.dLat, dLng: m.dLng, rows };
