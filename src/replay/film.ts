@@ -130,14 +130,15 @@ export class Film {
     this.resize();
     this.frame();
     try {
-      const [{ Map, setWorkerUrl }, { default: workerUrl }] = await Promise.all([import('maplibre-gl'), import('maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url')]);
+      const [{ AttributionControl, Map, setWorkerUrl }, { default: workerUrl }] = await Promise.all([import('maplibre-gl'), import('maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url')]);
       if (this.dead) return;
       setWorkerUrl(new URL(workerUrl, location.href).href);
       const c = this.line.cameraAt(0);
       const map = this.map = new Map({
         container: this.stage, style: in3d(isNight(this.r.start, this.r.when + this.r.ms / 2)), center: [c.lng, c.lat], zoom: c.zoom, pitch: c.pitch, bearing: c.bearing,
-        attributionControl: { compact: true }, maxPitch: 70, fadeDuration: 0, maxTileCacheSize: 400,
+        attributionControl: false, maxPitch: 70, fadeDuration: 0, maxTileCacheSize: 400,
       });
+      map.addControl(new AttributionControl({ compact: false }), 'top-left');
       map.on('error', (e) => console.warn('Replay map:', e.error?.message ?? e));
       map.on('style.load', () => this.addZone());
       map.on('render', () => this.draw());
@@ -151,7 +152,7 @@ export class Film {
   }
 
   private async warmUp(map: Maplibre) {
-    const until = Date.now() + 12_000, line = this.wait.querySelector('i')!;
+    const until = Date.now() + 9_000, line = this.wait.querySelector('i')!;
     const idle = (ms: number) => new Promise<void>((done) => { const t = setTimeout(done, ms); map.once('idle', () => { clearTimeout(t); done(); }); });
     await idle(6_000);
     if (!map.isStyleLoaded()) return;

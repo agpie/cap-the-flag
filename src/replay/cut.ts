@@ -107,7 +107,7 @@ export function cut(r: Replay): Shot[] {
   /** A catch hides anything smaller right beside it, and everyone in that is in the catch instead. */
   const clash = (p: Pick) => chosen.find((c) => Math.abs(c.key - p.key) < APART);
   const take = (p: Pick) => { chosen.push(p); used.set(p.kind, (used.get(p.kind) ?? 0) + 1); length += p.ms + 1_600; };
-  const worth = (p: Pick) => p.score * 0.86 ** (used.get(p.kind) ?? 0);
+  const worth = (p: Pick) => p.score * (p.kind === 'caught' ? 0.95 : 0.72) ** (used.get(p.kind) ?? 0);
   const left = [...all];
   // Leave room for anyone who hasn't been in it yet.
   const missing = () => r.players.map((_, i) => i).filter((i) => seen(i) && !chosen.some((c) => c.who.includes(i)));
