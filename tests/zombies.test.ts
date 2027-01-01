@@ -184,7 +184,7 @@ describe('zombies', () => {
         const at: { lat: number; lng: number } = nextCentre(RADII[k], before, people, streets, inside)!;
         expect(inside(at)).toBe(true);
         if (before) expect(distanceM(at, before) + RADII[k]).toBeLessThanOrEqual(before.radiusM + 1);
-        if (!k) expect(distanceM(at, mid)).toBeLessThan(2_500);
+        if (!k) expect(distanceM(at, mid)).toBeLessThan(RADII[0]);
         before = { ...at, radiusM: RADII[k] };
       }
       expect(streets.filter((s) => distanceM(s, before!) < 250).length).toBeGreaterThan(0);
