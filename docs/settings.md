@@ -153,9 +153,11 @@ Every number the game uses. Coins and times for single cards and challenges are 
 | Length | About 3 to 6 minutes, longer with more players |
 | First clip / last clip | 13 seconds, or 9.5 in the classic game / 15.5 seconds |
 | Shots that build up to a moment | 3.8 seconds each, or 3.2 from above. One or two, and three before the last catch |
-| A zone closing in | 9.5 seconds, and 4 more for each extra one if nothing happened in between. Every one is shown, and only once |
+| A zone closing in | 9.5 seconds, and 1 more for each extra one if nothing happened in between. Every one is shown, and only once |
 | The camera gets there | 2.6 seconds before it happens |
-| The last runner on their own | 1 clip, or 2 if they last over 9 minutes. 10 and 6.2 seconds |
+| The last runner on their own | 1 clip, or 2 if they last over 9 minutes. 8.5 seconds each |
+| Routes are rounded off | Over about 8 m, and at most 6 seconds either side |
+| On the trail, in the classic game | Within 300 m of the runner |
 | The runner’s head start, in the classic game | Up to 30 seconds. 2.7 to 5.5 for each ride, and 1.3 to 5 for each walk |
 | A flag | 13.5 seconds. The photo fills the screen for about 4 of them |
 | A catch / trap / race / close call | 11 / 12 / 16 / 10.5 seconds |

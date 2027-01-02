@@ -30,7 +30,24 @@ describe('badges and awards', () => {
     const all = badgesOf(game((p) => { p[0].earned = 1_500; }), []);
     expect(all.map((list) => list.map((b) => b.id))).toEqual([['km', 'coins'], ['km', 'coins'], ['km', 'coins'], ['km', 'catches']]);
     expect(all[0][1].label).toBe('1,500');
-    expect(badgesOf(game((_, __, r) => { r.game = 'classic'; }), [])[3].map((b) => b.id), 'there is only one catch in the classic game').toEqual(['km']);
+    expect(badgesOf(game((_, __, r) => { r.game = 'classic'; }), [])[3].map((b) => b.id), 'there is only one catch in the classic game').toEqual(['km', 'trail']);
+  });
+  it('puts a star on the most of anything, and only shares it in a tie', () => {
+    const stars = (r: Replay) => badgesOf(r, []).map((list) => list.filter((b) => b.best).map((b) => b.id));
+    expect(stars(game((p) => { p[0].earned = 900; p[1].earned = 900; p[3].km = 9; }))).toEqual([['coins'], ['coins'], [], ['km']]);
+    expect(stars(game()), 'not when everyone is the same').toEqual([[], [], [], []]);
+  });
+  it('has no awards in the classic game, and chasers are measured by how long they kept close', () => {
+    const r = game((p, _, x) => {
+      x.game = 'classic'; p[1].side = p[2].side = 'chaser'; p[0].far.m = 5_000; p[0].spent = 9_000;
+      // Bo is close for the first half, and Cy is never anywhere near.
+      x.routes[1] = x.routes[1].map((s, k) => ({ ...s, ...travel(HOME, 90, k < 60 ? 200 : 2_000) })); x.routes[2] = x.routes[2].map((s) => ({ ...s, ...travel(HOME, 0, 3_000) }));
+    }), all = badgesOf(r, []);
+    expect(all.flat().every((b) => b.tier === 'plain')).toBe(true);
+    expect(all.map((list) => list.map((b) => b.id))).toEqual([['km', 'coins'], ['km', 'trail'], ['km', 'trail'], ['km', 'trail']]);
+    expect(all.slice(1).map((list) => list[1].label)).toEqual(['59 min', '0 min', '120 min']);
+    expect(all[3][1].best).toBe(true);
+    expect(all[0].some((b) => b.best), 'nobody else could earn coins').toBe(false);
   });
   it('only counts someone who did enough, and gives it to whoever did most', () => {
     const at = (id: string, change: Parameters<typeof game>[0], misses?: Miss[]) => holder(game(change), id, misses);
@@ -85,6 +102,7 @@ describe('badges and awards', () => {
       const { replay: r } = madeUpGame(kind, kit, () => { s = (s * 1_664_525 + 1_013_904_223) % 4_294_967_296; return s / 4_294_967_296; }), close = closeCalls(r), all = badgesOf(r, close), won = all.flat().filter((b) => b.tier !== 'plain');
       expect(new Set(won.map((b) => b.id)).size).toBe(won.length);
       for (const b of all.flat()) { expect(`${b.label} ${b.title} ${b.words}`).not.toMatch(/undefined|null|NaN|Infinity|\.\./); expect(b.label.length).toBeLessThan(11); expect(b.words).toMatch(/\.$/); }
+      if (process.env.SAY && kind === 'classic') console.log(all.map((l) => l.map((b) => b.label + (b.best ? '*' : '')).join(' ')).join(' | '));
       for (const b of won) seen[b.label] = (seen[b.label] ?? 0) + 1;
       // Nobody is called the explorer next to the person who won that award.
       const held = Object.fromEntries(all.flatMap((list, i) => list.map((b) => [b.id, i]))), kinds = archetypes(r, close, held);

@@ -6,7 +6,7 @@ import { THINGS } from '../src/hunts';
 import { cut, headStart } from '../src/replay/cut';
 import { madeUpGame, type Kit } from '../src/replay/example';
 import { inksOf, pinsOf } from '../src/replay/atlas';
-import { figured, lapOf, recallAt, Timeline } from '../src/replay/timeline';
+import { figured, lapOf, recallAt, Timeline, zoneOf } from '../src/replay/timeline';
 import { whereAt } from '../src/replay/route';
 import { Network } from '../src/transport';
 
@@ -25,10 +25,16 @@ describe('made-up games', () => {
       const line = new Timeline(r, shots, { w: 390, h: 800 });
       expect(line.ms).toBeLessThan(390_000);
       // Every change to the zone is in, once, and time never goes back over one.
-      const rings = shots.flatMap((s, i) => (s.spans ? s.spans.map(([a, b], k) => ({ i, a, b, n: s.rings![k] })) : []));
+      const rings = shots.flatMap((s) => (s.rings ?? []).map((n) => ({ a: s.from, b: s.to, n, one: s.rings!.length === 1 })));
       expect(rings.map((x) => x.n), 'every zone, in order').toEqual(r.zones.map((_, n) => n).filter((n) => r.moments.some((m) => ['zone', 'endgame'].includes(m.kind) && Math.abs(m.at - r.zones[n].begin) < 2_000)));
-      for (const { a, b, n } of rings) { expect(a).toBeGreaterThanOrEqual(r.zones[n].begin); expect(b).toBeLessThanOrEqual(r.zones[n].end); expect(b - a, `zone ${n} has time to move`).toBeGreaterThan(20_000); }
-      shots.forEach((s, i) => { const on = s.spans && shots[i + 1]; if (on) expect(!!on.spans, 'two in a row are one clip').toBe(false); });
+      for (const { a, b, n, one } of rings) { if (one) { expect(a).toBeGreaterThanOrEqual(r.zones[n].begin); expect(b).toBeLessThanOrEqual(r.zones[n].end); } expect(b - a, `zone ${n} has time to move`).toBeGreaterThan(20_000); }
+      shots.forEach((s, i) => { const on = s.rings && shots[i + 1]; if (on) expect(!!on.rings, 'two in a row are one clip').toBe(false); });
+      // However many close in, it's one circle that only ever shrinks.
+      for (const p of line.pieces) if (p.shot?.rings) {
+        const sizes = Array.from({ length: 60 }, (_, k) => line.wallAt(p.start + ((p.ms - 1) * k) / 59));
+        sizes.forEach((w, k) => { if (k) expect(w.now!.r).toBeLessThanOrEqual(sizes[k - 1].now!.r); });
+        if (p.shot.rings.length > 1) { expect(new Set(sizes.map((w) => w.aim!.r)).size, 'straight to the last one').toBe(1); expect(sizes[59].now!.r).toBeCloseTo(zoneOf(r, p.shot.to)!.r, -1); }
+      }
       for (const p of line.pieces) if (p.shot?.setup) {
         const main = line.pieces.slice(line.pieces.indexOf(p)).find((q) => q.shot && !q.shot.setup)!;
         expect(p.to, 'a build-up is over before it happens').toBeLessThanOrEqual(main.shot!.key - 9_000);

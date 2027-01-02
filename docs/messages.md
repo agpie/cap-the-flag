@@ -664,8 +664,8 @@ Short shots before some of the clips above, with the same words for a catch and 
 | --- | --- | --- |
 | Zone *2* | The zone starts closing in | A circle starts moving |
 | Endgame | The last zone starts closing in | The last one does |
-| Zones *2* and *3* / Zones *1* to *3* | They close in one after the other | Nothing happened in between, so they share a clip |
-| Endgame | The last zones close in | The same, when one of them is the last |
+| Zones *2* and *3* / Zones *1* to *3* | The zone closes in | Nothing happened in between, so they share a clip |
+| Endgame | The zone closes in for the last time | The same, when one of them is the last |
 
 #### The last runner, in Zombies
 
@@ -738,17 +738,18 @@ Tapping the board opens the leaderboard:
 
 #### The last screen: badges
 
-Tapping a badge shows the words in the second and third columns in place of the name. White badges are for everyone.
+Tapping a badge shows the words in the second and third columns in place of the name. White badges are for everyone. Whoever has the most of one gets a gold star on it, and its second line ends with one of these: “Nobody went further.”, “Nobody earned more.”, “Nobody caught more.” or “Nobody kept close for longer.”
 
 | Under the badge | First line | Second line | Who gets it |
 | --- | --- | --- | --- |
 | *8.2 km* | Distance covered | On foot, and on trains and buses. / Over the whole game. | Everyone |
 | *1,900* | Coins earned | *1,400* from challenges, and *500* from everything else. / None this time. | Runners |
+| *24 min* | On the trail | Time spent within 300 m of *Rae*. / Never within 300 m of *Rae* for long. | Chasers in the classic game |
 | *3* | Runners caught | *Ruby* at *1:21:05* and *Dev* at *1:34:10*. / None this time. | Chasers in Zombies, and runners who caught someone after being caught |
 
 #### The last screen: awards
 
-Each goes to one person at most, and to nobody if nobody did enough.
+Only in Zombies. Each goes to one person at most, and to nobody if nobody did enough.
 
 | Name | First line | Second line | Who gets it |
 | --- | --- | --- | --- |

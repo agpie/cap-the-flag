@@ -11,10 +11,10 @@ import { badgesOf, type Badge } from './awards';
 import { City, paint, type Burst, type Figure, type Lit, type Post } from './city';
 import { closeCalls, cut, sideAt, type Beat, type Shot } from './cut';
 import type { Replay } from './types';
-import { whereAt } from './route';
+import { seenAt, whereAt } from './route';
 import { roadAt, underBridge } from './models';
 import { act, confetti, type Act } from './scenes';
-import { beatAt, figured, lapOf, lineUp, nextZone, recallAt, SHUTTER, SNAP, snapAt, Timeline, zoneOf, type Piece } from './timeline';
+import { beatAt, figured, lapOf, lineUp, recallAt, SHUTTER, SNAP, snapAt, Timeline, type Piece } from './timeline';
 import { hatPicture, type Hat, type Wearing } from '../hats';
 import { wordsOn } from '../lines';
 import { Soundtrack } from './music';
@@ -247,9 +247,10 @@ export class Film {
     };
     for (const b of badges) {
       const el = make('button', `film-badge ${b.tier}`) as HTMLButtonElement, face = make('span');
-      el.type = 'button'; el.setAttribute('aria-label', `${b.label}. ${b.title}`);
+      el.type = 'button'; el.setAttribute('aria-label', `${b.label}. ${b.title}${b.best ? '. The best of everyone' : ''}`);
       if (b.tier !== 'plain') face.append(drawing(`<path d="${ROSE}"/><circle cx="50" cy="50" r="36"/>`, 62, '0 0 100 100'));
       face.append(drawing(b.art, 28));
+      if (b.best) { const star = make('i', 'film-star'); star.append(drawing('<path d="M20 3.500l5 11 12 1.300-9 8 2.600 11.700L20 29.500 9.400 35.500 12 23.800l-9-8 12-1.300z"/>', 18)); face.append(star); }
       el.append(face, make('b', '', b.label));
       el.addEventListener('click', () => (el.getAttribute('aria-pressed') === 'true' ? pick(null) : pick(b, el)));
       row.append(el);
@@ -472,11 +473,11 @@ export class Film {
     city.flatness = clamp((CITY_BY - zoom) / (CITY_BY - CITY_FROM));
     this.flatten(city.flatness > 0.5);
     city.watching = c; city.red = 0.6 - 0.32 * clamp((zoom - 16.5) / 2.5); city.prune = x.shot ? clamp((zoom - 17.6) / 0.8) : 0; city.under = zoom > 17 && !roadAt(c);
-    city.wall = zoneOf(this.r, at);
+    city.wall = this.line.wallAt(film).now;
     this.stagePeople(film, at, zoom);
     const spot = (i: number) => this.spots[i] ?? whereAt(this.r.routes[i], at);
     city.cuts = this.line.cutsAt(film).flatMap(({ who, cut }) => { const p = spot(who); return p && cut > 0.01 ? [{ lat: p.lat, lng: p.lng, cut }] : []; });
-    city.watched = [c, ...(x.style === 'eyes' ? [] : (x.shot?.who ?? []).slice(0, 3).flatMap((i) => spot(i) ?? []))];
+    city.watched = [c, ...(x.shot?.who ?? []).slice(0, 3).flatMap((i) => spot(i) ?? [])];
     city.places = this.lights(film, at, this.street);
     city.places.push(...this.beams);
   }
@@ -524,9 +525,8 @@ export class Film {
     const c = this.map!.getCenter(), pixel = (78_271.517 * Math.cos((c.lat * Math.PI) / 180)) / 2 ** zoom, high = Math.max(TALL_M, LEAST_PX * pixel), big = high / TALL_M;
     const x = this.line.pieceAt(film), acts = this.acting(film), { shot } = x, camera = this.map!.getBearing() + 180, soon = this.line.gameAt(film + 120);
     r.players.forEach((_, i) => {
-      const now = whereAt(r.routes[i], at);
-      // Nobody can see themselves.
-      if (!now || (now.gap && shot?.kind !== 'start') || (x.style === 'eyes' && i === shot!.who[0])) return;
+      const seen = seenAt(r.routes[i], at), now = seen ?? (shot?.kind === 'start' ? whereAt(r.routes[i], at) : null), faint = shot?.kind === 'start' ? 1 : seen?.solid ?? 0;
+      if (!now) return;
       const a = whereAt(r.routes[i], at - 9_000), b = whereAt(r.routes[i], at + 9_000), next = whereAt(r.routes[i], Math.max(at, soon));
       if (a && b && distanceM(a, b) > 4) this.faced[i] = bearingDeg(a, b);
       // Everyone has their own spot when they're together, so nobody stands inside anyone else.
@@ -544,7 +544,7 @@ export class Film {
       if (posing) spot = travel(shot!.place!, snapAt(x) - 90, 3);
       const ground = roadAt(spot);
       this.spots[i] = spot;
-      const mine = acts.find((a) => a.who === i), step = next ? distanceM(now, next) : 0;
+      const mine = acts.find((a) => a.who === i), step = next && faint === 1 ? distanceM(now, next) : 0;
       const walk = x.style === 'opening' && film < x.start + x.ms * 0.42 ? 0 : Math.min(1, step / 0.25), stride = (film / 1000) * 9 + i * 1.9;
       const pose = { lift: Math.abs(Math.cos(stride)) * 0.12 * walk, spin: 0, roll: 0, tip: -0.13 * walk, squash: 1, arms: 0, gait: walk, stride };
       let facing = this.faced[i] ?? camera, phone = false;
@@ -561,7 +561,7 @@ export class Film {
         if (doing.posts) for (let k = 0; k < doing.posts.n; k++) posts.push({ ...travel(spot, (k * 360) / doing.posts.n, 1.7 * big), ground, ink: doing.posts.ink, high: 2.1 * big * doing.posts.up });
         if (doing.beam) this.beams.push({ ...spot, r: 7 * big, colour: doing.beam.ink, power: doing.beam.power, beam: true, narrow: 1.5 * big });
       }
-      people.push({ ...spot, ...pose, ground, high, chaser: sideAt(r, i, at) === 'chaser', facing, solid, hat: r.players[i].hat, phone });
+      people.push({ ...spot, ...pose, ground, high, chaser: sideAt(r, i, at) === 'chaser', facing, solid: solid * faint, hat: r.players[i].hat, phone });
       this.heads[i] = { ...spot, up: ground + high * (r.players[i].hat ? 1.08 + (TALL_HATS.has(r.players[i].hat!.hat) ? 0.3 : 0.14) : 1.08) + pose.lift * big };
     });
   }
@@ -569,11 +569,11 @@ export class Film {
   private noise(film: number) {
     const x = this.line.pieceAt(film), { shot } = x, { noises, heard } = this, key = this.line.keyOf(x), once = (what: string, at: number, play: () => void) => { const id = `${x.start}${what}`; if (film >= at && film < at + 400 && !heard.has(id)) { heard.add(id); play(); } };
     if (!shot) once('fly', x.start, () => noises.fly(x.ms / 1000));
-    if (x.hard) once('cut', x.start, () => noises.thud(0.55));
+    if (x.hard && shot) once('cut', x.start, () => noises.thud(0.55));
     if (x.style === 'snap') { once('snap', x.start + x.ms * SHUTTER, () => noises.shutter()); once('flag', key, () => noises.cloth()); }
     if (shot?.beats && x.style !== 'recall') { const { beat, i } = beatAt(x, film); noises.under(beat.mode === 'walk' || beat.mode === 'rest' ? '' : beat.mode); const from = x.start + shot.beats.slice(0, i).reduce((n, b) => n + b.ms, 0); if (beat.mode === 'bus' || beat.mode === 'train') once(`beat${i}`, from, () => (beat.mode === 'bus' ? noises.bell() : noises.doors())); } else noises.under('');
     // A heartbeat, quicker each time.
-    if (shot?.setup && ['stalk', 'prey', 'above', 'shoulder', 'eyes'].includes(x.style)) for (let t = 150, k = 0; t < x.ms; t += Math.max(520, 980 - 90 * k++)) once(`heart${k}`, x.start + t, () => noises.heart(0.5 + (0.5 * t) / x.ms));
+    if (shot?.setup && ['stalk', 'prey', 'above', 'shoulder'].includes(x.style)) for (let t = 150, k = 0; t < x.ms; t += Math.max(520, 980 - 90 * k++)) once(`heart${k}`, x.start + t, () => noises.heart(0.5 + (0.5 * t) / x.ms));
     if (shot?.photos?.length && x.style !== 'snap') once('photo', this.photoFrom(x), () => noises.shutter());
     const city = this.city, solid = city ? this.street : 0;
     if (!city || !shot || solid < 0.6) return;
@@ -728,10 +728,10 @@ export class Film {
     map.addLayer({ id: 'ring', type: 'line', source: 'ring', paint: { 'line-color': '#ff4a3d', 'line-width': 5 } }, map.getLayer('city') ? 'city' : undefined);
     this.zoneSaid = '';
   }
-  private drawZone(at: number) {
+  private drawZone(film: number) {
     const source = this.map?.getSource('zone') as GeoJSONSource | undefined;
     if (!source) return;
-    const z = zoneOf(this.r, at), said = z ? `${z.lat.toFixed(5)},${z.lng.toFixed(5)},${Math.round(z.r)}` : '';
+    const z = this.line.wallAt(film).now, said = z ? `${z.lat.toFixed(5)},${z.lng.toFixed(5)},${Math.round(z.r)}` : '';
     if (said === this.zoneSaid) return;
     this.zoneSaid = said;
     const ring = z ? Array.from({ length: 97 }, (_, i) => { const p = travel(z, -i * 3.75, z.r); return [p.lng, p.lat]; }) : null;
@@ -742,7 +742,7 @@ export class Film {
   private draw() {
     if (this.dead) return;
     const film = Math.max(0, this.at), at = this.line.gameAt(film), x = this.line.pieceAt(film);
-    this.drawZone(at);
+    this.drawZone(film);
     this.bloom();
     const k = Math.min(2, devicePixelRatio || 1), w = this.over.width / k, h = this.over.height / k;
     const c = this.over.getContext('2d')!;
@@ -767,7 +767,7 @@ export class Film {
       c.beginPath(); pts.forEach((q, i) => (i ? c.lineTo(q!.x, q!.y) : c.moveTo(q!.x, q!.y))); c.closePath();
       c.globalAlpha = this.city ? 0 : 0.25; c.fillStyle = colour; c.fill(); c.globalAlpha = 1 - 0.7 * street; c.strokeStyle = colour; c.lineWidth = 2.5; c.stroke(); c.globalAlpha = 1;
     };
-    const aim = this.city?.flatness !== 0 || shot?.kind === 'endgame' ? nextZone(r, at) : null;
+    const aim = this.city?.flatness !== 0 || shot?.kind === 'endgame' ? this.line.wallAt(film).aim : null;
     if (aim) { c.setLineDash([7, 7]); circle(aim, aim.r, '#c4161c'); c.setLineDash([]); }
     if (!this.city || this.city.flatness < 0.5) for (const t of r.traps) if (t.set <= at && (t.at === null || at < t.at + 180_000)) { circle(t, t.r, t.at !== null && at >= t.at ? '#c4161c' : '#ffc21a'); mark(t, t.at !== null && at >= t.at ? '#c4161c' : '#8a5200', 'warn', 0.85); }
     // With the real city, flags are flags.
@@ -837,7 +837,6 @@ export class Film {
     // Whoever it's about goes on top.
     const names: { x: number; y: number; words: string; colour: string }[] = [], spots: { x: number; y: number }[] = [];
     for (const { p, i, side, now, star } of [...people].sort((a, b) => Number(a.star) - Number(b.star))) {
-      if (x.style === 'eyes' && i === shot!.who[0]) continue;
       const s = now && see(now);
       const head = street > 0.5 && this.heads[i] ? this.city!.project(this.heads[i], this.heads[i].up) : null;
       // Side by side rather than on top of each other, such as when someone is caught.
@@ -855,7 +854,7 @@ export class Film {
       c.fillStyle = '#fff'; c.beginPath(); c.arc(s.x, s.y, size * 0.34, 0, Math.PI * 2); c.fill();
       if (p.hat && star) this.hatOn(c, p.hat, s.x, s.y - size - 2, size * 2.3);
       c.globalAlpha = 1;
-      if (head && now && !now.gap && (star || shot?.kind === 'start')) { names.push({ x: head.x, y: head.y - 25, words: p.name, colour }); continue; }
+      if (head && now && (!now.gap || this.spots[i]) && (star || shot?.kind === 'start')) { names.push({ x: head.x, y: head.y - 25, words: p.name, colour }); continue; }
       if (star && (shot ? people.length <= 5 || shot.who.length > 0 : people.length <= 5)) names.push({ x: s.x, y: s.y + size + 8, words: p.name, colour });
     }
     c.font = '900 15px Overpass, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'top';
