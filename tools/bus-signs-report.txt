@@ -1,0 +1,85 @@
+public/transport.json: 342 buses, 160 end at their last stop on the map, unknown: none
+  1 to Canada Water, last stop here Rodney Place
+  6 to Pound Lane, last stop here Warwick Avenue Station
+  11 to Waterloo, last stop here Waterloo Station   / Upper Taxi Road
+  15 to Blackwall, last stop here New Road
+  21 to Caledonian Road, last stop here Bevenden Street
+  25 to Hainault Street, last stop here The East London Mosque
+  30 to Hackney Wick, last stop here Theberton Street
+  38 to Lea Bridge Roundabout, last stop here Packington Street
+  46 to St Bartholomew's Hospital, last stop here St Bartholomew's Hospital
+  53 to Griffin Road, last stop here Rodney Place
+  68 to Euston, last stop here Euston Bus Station
+  76 to Tottenham Hale, last stop here Bevenden Street
+  91 to Whitehall, last stop here Whitehall / Trafalgar Square
+  113 to Edgware, last stop here Alpha Close
+  136 to Elephant & Castle, last stop here Elephant & Castle / Newington Causeway
+  148 to Denmark Hill, last stop here Larcom Street
+  159 to Conduit Street, last stop here Conduit Street / Hamleys Toy Store
+  176 to Penge, last stop here Larcom Street
+  205 to Bow Church, last stop here The East London Mosque
+  242 to Homerton Hospital, last stop here Laburnum Street
+  328 to Limerston Street, last stop here Redcliffe Square
+  344 to Clapham Junction, last stop here Battersea Park Station
+  388 to London Bridge, last stop here London Bridge Bus Station
+  430 to Minstead Gardens, last stop here West Brompton Station
+  476 to King's Cross, last stop here King's Cross Station   / York Way
+  C10 to Canada Water, last stop here Staple Street
+  N7 to Marble Arch, last stop here Marble Arch Station  / Edgware Road
+  N15 to Romford Market, last stop here New Road
+  N22 to Oxford Circus, last stop here Oxford Circus Station  / Margaret Street
+  N28 to Camden Town, last stop here Artesian Road
+  N38 to Walthamstow, last stop here Packington Street
+  N55 to St Thomas of Canterbury Church, last stop here Queensbridge Road
+  N87 to Aldwych, last stop here Aldwych / Drury Lane
+  N98 to Stanmore, last stop here Orchardson Street
+  N136 to Chislehurst War Memorial, last stop here Archbishop Tenison's School
+  N199 to Trafalgar Square, last stop here Trafalgar Square / Charing Cross Stn
+  N263 to Finsbury Square, last stop here Finsbury Square
+  N381 to Peckham, last stop here Unicorn Theatre
+public/transport-2.json: 617 buses, 385 end at their last stop on the map, unknown: none
+  1 to Canada Water, last stop here Canada Water Bus Station
+  5 to Romford Market, last stop here Hermit Road
+  10 to Parkgate Road, last stop here Parkgate Road
+  14 to Putney Heath, last stop here Lytton Grove
+  19 to Victoria, last stop here Victoria Bus Station
+  24 to Grosvenor Road, last stop here Grosvenor Road
+  29 to Trafalgar Square, last stop here Trafalgar Square / Charing Cross Stn
+  33 to Fulwell, last stop here Ranelagh Avenue
+  39 to Clapham Junction, last stop here Clapham Junction Stn  / the Falcon
+  43 to Halliwick Park, last stop here Waterlow Road
+  49 to White City, last stop here White City Bus Station
+  54 to Elmers End, last stop here Morley Road
+  63 to Therapia Road, last stop here Friern Road
+  70 to Chiswick Business Park, last stop here Acton Central Station
+  76 to Lower Marsh, last stop here Lower Marsh
+  86 to Stratford, last stop here Stratford Bus Station
+  93 to Putney Bridge, last stop here Putney Bridge Station
+  98 to Pound Lane, last stop here Villiers Road
+  109 to Brixton, last stop here Brixton Station
+  122 to Plumstead, last stop here Belmont Hill
+  136 to Elephant & Castle, last stop here Elephant & Castle / Newington Causeway
+  143 to Brent Cross Shopping Centre, last stop here Waterlow Park / Lauderdale House
+  155 to Lambeth Road, last stop here Lambeth Road
+  170 to Minstead Gardens, last stop here West Hill Road
+  178 to Lewisham, last stop here Lewisham Station
+  188 to North Greenwich, last stop here North Greenwich Station
+  199 to Catford, last stop here Morley Road
+  207 to Hayes By-Pass, last stop here Acton Central Station
+  214 to Finsbury Square, last stop here Finsbury Square
+  225 to Springbank Road, last stop here Morley Road
+  237 to White City, last stop here White City Bus Station
+  243 to Wood Green, last stop here Stamford Hill Library
+  257 to Walthamstow, last stop here Maryland Station  / Manbey Grove
+  262 to Gallions Reach Shopping Park, last stop here Plaistow Grove
+  268 to O2 Centre, last stop here O2 Centre / Sainsbury's
+  274 to Angel Islington, last stop here Angel Islington / City Road
+  295 to Clapham Junction, last stop here Clapham Junction Stn  / the Falcon
+  308 to Woodbine Place, last stop here Litchfield Avenue
+  321 to New Cross Sainsbury's, last stop here New Cross Sainsbury's
+  330 to Wanstead Park, last stop here Hermit Road
+  343 to New Cross, last stop here New Cross / Jerningham Road
+  360 to Elephant & Castle, last stop here Elephant & Castle / Newington Causeway
+  381 to County Hall, last stop here County Hall
+  393 to Lea Bridge Roundabout, last stop here Lea Bridge Roundabout
+  424 to Stevenage Road, last stop here Stevenage Road / Fulham Football Club
