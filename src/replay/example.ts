@@ -162,6 +162,14 @@ function invent(kind: 'zombies' | 'classic', kit: Kit, random: () => number): Ma
     }
     if (to !== undefined) go(p, to, until); else stand(p, until);
   };
+  /** Gets to a place on foot, from a few streets away, so that nobody comes up out of the Tube just as something happens. */
+  const walkUp = (p: Person, when: number, to: number) => {
+    const near = somewhere(to, 130, 320, undefined, (q) => fitsFor(p, q)) ?? somewhere(to, 60, 600, undefined, () => true);
+    if (near === null) { wander(p, when, to); return; }
+    const need = ((streets.path(near, to)?.m ?? 300) / WALK) * SEC;
+    wander(p, Math.max(p.t + 20 * SEC, when - need - 20 * SEC), near);
+    riding = true; go(p, to, Math.max(when, p.t + need * 0.85)); riding = false;
+  };
   /** The quickest way back inside. */
   const inward = (): number | null => {
     if (!room) return null;
@@ -232,10 +240,13 @@ function invent(kind: 'zombies' | 'classic', kit: Kit, random: () => number): Ma
   const pursue = (when: number, r: Person, c: Person, caught: boolean, done?: number): number => {
     const long = between(150, 210);
     const open = inside(somewhere(r.node, 120, Math.max(300, ((when - r.t) / SEC - long) * WALK * 0.7)), r.node);
-    const end = done ?? somewhere(open, long * 1.1, long * 1.6) ?? somewhere(open, 120, 420) ?? inside(null, open);
-    const run = streets.path(open, end), secs = (run?.m ?? 200) / (caught ? 1.25 : 1.5);
+    const goal = done ?? somewhere(open, long * 1.1, long * 1.6) ?? somewhere(open, 120, 420) ?? somewhere(open, 40, 700, undefined, () => true) ?? inside(null, open), far = streets.path(open, goal)?.m ?? Infinity;
+    // On foot from there, so it can't be miles away.
+    const end = far < 900 ? goal : somewhere(open, 60, 700, undefined, () => true) ?? open, run = streets.path(open, end), secs = (run?.m ?? 200) / (caught ? 1.25 : 1.5);
     const first = Math.max(r.t + MIN, when - secs * SEC), lag = (caught ? between(24, 38) : between(34, 52)) * SEC;
     wander(r, first, open); wander(c, Math.max(c.t + 30 * SEC, r.t + lag), open);
+    // The chaser might have taken longer to get there.
+    if (c.t > r.t + lag) stand(r, c.t - lag);
     go(r, end, undefined, caught ? 1.25 : 1.5);
     if (caught) {
       go(c, end, Math.max(r.t, c.t + 20 * SEC), HURRY); stand(r, c.t);
@@ -264,7 +275,7 @@ function invent(kind: 'zombies' | 'classic', kit: Kit, random: () => number): Ma
     set.splice(set.indexOf(trap), 1);
     when = begin(when);
     const c = closestChaser(streets.nodes[trap.node]);
-    wander(c, when, trap.node); others(c.t, c);
+    walkUp(c, when, trap.node); others(c.t, c);
     const place = { ...streets.nodes[trap.node], name: spotName(streets.nodes[trap.node]) };
     card(c, c.t, trap.key, 'sprung', 'trap', trap.card, { place, hits: [c.id] });
     stand(c, c.t + 90 * SEC);
@@ -313,9 +324,9 @@ function invent(kind: 'zombies' | 'classic', kit: Kit, random: () => number): Ma
     when = Math.max(when, from + 2 * MIN);
     const who = what === 'potato' ? [a, b, ...runners().filter((p) => p !== a && p !== b)] : two;
     zombie(a, from, { do: 'event', n, kind: what, who: who.map((p) => p.id), place: what === 'potato' ? null : place, thing: null });
-    apart([a], 90, a.t, () => wander(a, when, spot));
+    apart([a], 90, a.t, () => walkUp(a, when, spot));
     const late = what === 'race' ? between(35, 70) * SEC : 0;
-    apart([b], 90, b.t, () => wander(b, Math.max(when, a.t) + late, spot));
+    apart([b], 90, b.t, () => walkUp(b, Math.max(when, a.t) + late, spot));
     if (what !== 'race') stand(a, b.t);
     // A rendezvous isn't over until they're both there.
     if (what === 'rendezvous') a.t = b.t = Math.max(a.t, b.t);

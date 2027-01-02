@@ -6,7 +6,7 @@ import { lasted, longClock } from './words';
 
 /** Plain ones are white, awards are gold, and the hardest to get are purple. */
 export type Tier = 'plain' | 'gold' | 'purple';
-export interface Badge { id: string; tier: Tier; /** Inside a 40 by 40 box. */ art: string; /** Under the badge. */ label: string; /** What it's for, and what they did, once it's tapped. */ title: string; words: string }
+export interface Badge { id: string; tier: Tier; /** Inside a 40 by 40 box. */ art: string; /** Under the badge. */ label: string; /** What it's for, and what they did, once it's tapped. */ title: string; words: string; /** Nobody did more of it. */ best?: boolean }
 
 const MIN = 60_000;
 /** What someone has to beat, before being the best at something counts. */
@@ -14,6 +14,8 @@ export const LEAST = { curses: 2, traps: 2, journeyMs: 10 * MIN, farM: 2_500, bu
 const num = (n: number) => n.toLocaleString('en-GB'), km = (m: number) => `${(m / 1_000).toFixed(1)} km`;
 const list = (all: string[]) => (all.length < 2 ? all.join('') : `${all.slice(0, -1).join(', ')} and ${all.at(-1)}`);
 
+/** In the classic game, this close to the runner counts as being on their trail. */
+export const TRAIL_M = 300;
 export interface Miss { who: number[]; metres: number; at: number }
 interface Told { score: number; words: string }
 interface Award { id: string; name: string; tier: Exclude<Tier, 'plain'>; art: string; title: string; /** How well a player did at it, or null if they don't qualify. The highest gets it. */ of: (r: Replay, i: number, misses: readonly Miss[]) => Told | null }
@@ -81,17 +83,42 @@ export const AWARDS: readonly Award[] = [
     of: (r, i) => { const was = turned(r, i), next = Number.isFinite(was) && was < endgame(r) ? catchesOf(r, i).find((m) => m.at > was) : undefined; return next && next.at - was <= LEAST.turnMs ? { score: was - next.at, words: `Caught ${r.players[next.who[0]].name} ${lasted(next.at - was)} after being caught.` } : null; } },
 ];
 
+/** How long a chaser was near any runner, in milliseconds. */
+export function trailMs(r: Replay, i: number): number {
+  const EVERY = 10_000;
+  let n = 0;
+  for (let at = 0; at < r.ms; at += EVERY) {
+    const here = whereAt(r.routes[i], at);
+    if (here && !here.gap && r.players.some((p, k) => { const there = p.side === 'runner' ? whereAt(r.routes[k], at) : null; return !!there && !there.gap && distanceM(here, there) < TRAIL_M; })) n++;
+  }
+  return n * EVERY;
+}
 /** Everyone's badges, in the order they're shown: the plain ones, then the rarest. */
 export function badgesOf(r: Replay, misses: readonly Miss[]): Badge[][] {
+  const scores: Record<string, { i: number; value: number }[]> = {}, score = (id: string, i: number, value: number) => { (scores[id] ??= []).push({ i, value }); };
+  const hunted = list(r.players.filter((p) => p.side === 'runner').map((p) => p.name));
   const out = r.players.map((p, i): Badge[] => {
-    const ran = p.side === 'runner', caught = catchesOf(r, i);
+    const ran = p.side === 'runner', caught = catchesOf(r, i), classic = r.game === 'classic', trail = classic && !ran ? Math.round(trailMs(r, i) / MIN) : 0, catches = !classic && (!ran || caught.length > 0);
+    score('km', i, p.km);
+    if (ran) score('coins', i, p.earned); else if (classic) score('trail', i, trail);
+    if (catches) score('catches', i, p.catches);
     return [
       { id: 'km', tier: 'plain', art: '<path d="M7 33c12 0 1-13 13-13S21 7 33 7"/><path d="M7 33v.1M33 7v.1" stroke-width="7"/>', label: `${p.km.toFixed(1)} km`, title: 'Distance covered', words: p.trains || p.buses || p.hiddenMs ? 'On foot, and on trains and buses.' : 'Over the whole game.' },
       ...(ran ? [{ id: 'coins', tier: 'plain' as const, art: '<circle cx="20" cy="20" r="15"/><path d="M20 13v14"/>', label: num(p.earned), title: 'Coins earned', words: p.earned ? `${num(p.coins)} from challenges${p.earned > p.coins ? `, and ${num(p.earned - p.coins)} from everything else` : ''}.` : 'None this time.' }] : []),
-      // In the classic game there's only ever one catch.
-      ...(r.game === 'zombies' && (!ran || caught.length > 0) ? [{ id: 'catches', tier: 'plain' as const, art: '<path d="M7 21l9 9L33 11"/>', label: `${p.catches}`, title: p.catches === 1 ? 'Runner caught' : 'Runners caught', words: caught.length ? `${list(caught.map((m) => `${r.players[m.who[0]].name} at ${longClock(m.at)}`))}.` : 'None this time.' }] : []),
+      // In the classic game there's only ever one catch, so chasers are measured by how long they kept close.
+      ...(classic && !ran ? [{ id: 'trail', tier: 'plain' as const, art: '<circle cx="20" cy="20" r="12"/><path d="M20 3v9M20 28v9M3 20h9M28 20h9"/>', label: `${trail} min`, title: 'On the trail', words: trail ? `Time spent within ${TRAIL_M} m of ${hunted}.` : `Never within ${TRAIL_M} m of ${hunted} for long.` }] : []),
+      ...(catches ? [{ id: 'catches', tier: 'plain' as const, art: '<path d="M7 21l9 9L33 11"/>', label: `${p.catches}`, title: p.catches === 1 ? 'Runner caught' : 'Runners caught', words: caught.length ? `${list(caught.map((m) => `${r.players[m.who[0]].name} at ${longClock(m.at)}`))}.` : 'None this time.' }] : []),
     ];
   });
+  // A star for whoever did most of each. It means nothing if nobody else was trying.
+  const MORE: Record<string, string> = { km: 'Nobody went further.', coins: 'Nobody earned more.', trail: 'Nobody kept close for longer.', catches: 'Nobody caught more.' };
+  for (const [id, all] of Object.entries(scores)) {
+    const most = Math.max(...all.map((x) => x.value));
+    if (all.length < 2 || most <= 0 || all.every((x) => x.value === most)) continue;
+    for (const { i, value } of all) if (value === most) { const b = out[i].find((x) => x.id === id)!; b.best = true; b.words = `${b.words} ${MORE[id]}`; }
+  }
+  // Awards are only for Zombies, where there are enough people to win them.
+  if (r.game === 'classic') return out;
   for (const a of AWARDS) {
     let best: { i: number; told: Told } | null = null;
     r.players.forEach((_, i) => { const told = r.routes[i].length > 1 ? a.of(r, i, misses) : null; if (told && (!best || told.score > best.told.score)) best = { i, told }; });

@@ -69,6 +69,47 @@ export function whereAt(steps: readonly Step[], at: number): (LatLng & { gap: bo
   if (lo === steps.length) return { lat: steps[lo - 1].lat, lng: steps[lo - 1].lng, gap: false, i: lo - 1 };
   return { ...between(steps[lo - 1], steps[lo], at), gap: !!steps[lo].gap, i: lo - 1 };
 }
+/**
+ * Rounds off a route, so that someone glides along it instead of jerking from one point to the next. Phones only say
+ * where they are every few seconds, and never exactly. Each spot becomes the average of wherever they were for a few
+ * seconds either side, over about the same distance however fast they were going. Both ends, and both ends of every gap, stay put.
+ */
+export function smooth(steps: readonly Step[]): Step[] {
+  const out: Step[] = [], EVERY = 2_000, FAR_M = 8;
+  for (let a = 0; a < steps.length;) {
+    let b = a + 1;
+    while (b < steps.length && !steps[b].gap) b++;
+    const run = steps.slice(a, b), n = Math.floor((run.at(-1)!.at - run[0].at) / EVERY);
+    a = b;
+    if (run.length < 3 || n < 4) { out.push(...run); continue; }
+    const times = Array.from({ length: n + 1 }, (_, i) => run[0].at + i * EVERY);
+    if (times[n] < run.at(-1)!.at) times.push(run.at(-1)!.at);
+    let k = 0;
+    const even = times.map((at) => { while (k < run.length - 2 && run[k + 1].at <= at) k++; return between(run[k], run[k + 1], at); }), last = even.length - 1;
+    const round = times.map((at, i): Step => {
+      const from = Math.max(0, i - 6), to = Math.min(last, i + 6), speed = distanceM(even[from], even[to]) / Math.max(1, (times[to] - times[from]) / 1_000);
+      const wide = Math.min(6, Math.max(1.5, FAR_M / Math.max(0.5, speed))) / (EVERY / 1_000), reach = Math.min(i, last - i, Math.ceil(wide * 2.5));
+      let lat = 0, lng = 0, all = 0;
+      for (let j = i - reach; j <= i + reach; j++) { const w = Math.exp(-(((j - i) / wide) ** 2) / 2); lat += even[j].lat * w; lng += even[j].lng * w; all += w; }
+      return { at, lat: lat / all, lng: lng / all };
+    });
+    const kept = thin(round, 0.4);
+    out.push({ ...kept[0], ...(run[0].gap ? { gap: true } : {}) }, ...kept.slice(1));
+  }
+  return out;
+}
+/** Where to draw someone, and how solidly: they fade out as they go underground, and back in as they come up. Null if nobody could see them. */
+export function seenAt(steps: readonly Step[], at: number): (LatLng & { solid: number }) | null {
+  const p = whereAt(steps, at);
+  if (!p) return null;
+  if (!p.gap) return { lat: p.lat, lng: p.lng, solid: 1 };
+  // A train can go through several stations in a row.
+  let a = p.i, b = p.i + 1;
+  while (a > 0 && steps[a].gap && steps[a - 1]) { if (!steps[a].gap) break; a--; }
+  while (b + 1 < steps.length && steps[b + 1].gap) b++;
+  const FADE = 7_000, down = 1 - (at - steps[a].at) / FADE, up = 1 - (steps[b].at - at) / FADE;
+  return down > 0 && down >= up ? { lat: steps[a].lat, lng: steps[a].lng, solid: down } : up > 0 ? { lat: steps[b].lat, lng: steps[b].lng, solid: up } : null;
+}
 /** How far they walked or rode, in metres. Gaps count in a straight line. */
 export const lengthM = (steps: readonly Step[]) => steps.reduce((m, s, i) => m + (i ? distanceM(steps[i - 1], s) : 0), 0);
 

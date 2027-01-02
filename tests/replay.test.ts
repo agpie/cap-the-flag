@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { replay as play, type Setup } from '../src/game';
-import { distanceM, travel } from '../src/geo';
+import { bearingDeg, distanceM, travel } from '../src/geo';
 import { parseBody, type Body, type Message } from '../src/net/room';
 import { archetypes } from '../src/replay/archetypes';
 import { act, limbs } from '../src/replay/scenes';
 import { closeCalls, cut } from '../src/replay/cut';
 import { makeReplay } from '../src/replay/make';
-import { lengthM, packRoute, RouteRecorder, thin, unpackRoute, whereAt, type Step } from '../src/replay/route';
+import { lengthM, packRoute, RouteRecorder, seenAt, smooth, thin, unpackRoute, whereAt, type Step } from '../src/replay/route';
 import { readFileSync } from 'node:fs';
 import { buildMesh, STRIDE, UNIT } from '../src/replay/mesh';
 import { Timeline, zoneOf } from '../src/replay/timeline';
@@ -128,6 +128,22 @@ describe('a replay', () => {
       expect(shots.at(-1)!.key).toBe(Math.max(...shots.map((s) => s.key)));
       shots.forEach((s, i) => { if (i && s.key < shots[i - 1].key) { expect(s.meanwhile).toBe(true); expect(shots[i - 1].key - s.key).toBeLessThan(6 * MIN + 1); } });
     }
+  });
+  it('rounds off routes without moving where they start and end, or joining up gaps', () => {
+    const at = (m: number, n: number) => travel(travel(start, 90, m), 0, n), steps = [[0, 0], [100, 0], [100, 100], [200, 100]].map(([x, y], i) => ({ ...at(x, y), at: i * 70_000 }));
+    const gone = [{ ...at(900, 900), at: 600_000, gap: true }, { ...at(950, 900), at: 640_000 }, { ...at(950, 950), at: 680_000 }], all = smooth([...steps, ...gone]);
+    expect(all[0]).toMatchObject(steps[0]);
+    expect(all.filter((s) => s.gap)).toEqual([gone[0]]);
+    expect(distanceM(all.at(-1)!, gone.at(-1)!)).toBeLessThan(0.1);
+    const corner = whereAt(all, 70_000)!;
+    expect(distanceM(corner, steps[1]), 'cuts the corner').toBeGreaterThan(1);
+    expect(distanceM(corner, steps[1]), 'but only just').toBeLessThan(10);
+    const turns: number[] = [];
+    for (let t = 20_000; t < 190_000; t += 2_000) { const [a, b, c] = [-2_000, 0, 2_000].map((d) => whereAt(all, t + d)!); turns.push(Math.abs(((bearingDeg(b, c) - bearingDeg(a, b) + 540) % 360) - 180)); }
+    expect(Math.max(...turns), 'never a sharp turn').toBeLessThan(40);
+    expect(seenAt(all, 300_000)).toBeNull();
+    expect(seenAt(all, 598_000)!.solid).toBeGreaterThan(0.5);
+    expect(seenAt(all, 620_000)!.solid).toBe(1);
   });
   it('has scenes where the figures never fall apart', () => {
     for (const s of ['coins', 'drain', 'blast', 'barrier', 'signal', 'bolt', 'ice', 'eye', 'flip', 'launch', 'dark', 'fog', 'static', 'spin', 'caught', 'won', 'surprise'] as const) for (let t = 0; t < 7; t += 0.13) {

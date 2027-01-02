@@ -8,7 +8,7 @@ import { diceOf } from './words';
 
 export interface Camera { lat: number; lng: number; zoom: number; pitch: number; bearing: number }
 /** One piece of film: a shot, or the quick trip from one to the next. */
-export interface Piece { start: number; ms: number; shot: Shot | null; from: number; to: number; style: Style; /** Which way it turns, and where it starts from. */ way: number; turn: number; /** Turned this much further round, to see past a building, and this much closer and lower. */ swing: number; closer: number; tilt: number; /** It starts with a cut, and not a glide. */ hard?: boolean; /** There's a clear view of whoever is behind them, for a look back. */ glance?: boolean }
+export interface Piece { start: number; ms: number; shot: Shot | null; from: number; to: number; style: Style; /** Which way it turns, and where it starts from. */ way: number; turn: number; /** Turned this much further round, to see past a building, and this much closer and lower. */ swing: number; closer: number; tilt: number; /** It starts with a cut, and not a glide. */ hard?: boolean }
 
 /**
  * Ways to film something:
@@ -28,12 +28,13 @@ export interface Piece { start: number; ms: number; shot: Shot | null; from: num
  * - trek: stays with the runner through their head start, going up to the flat map for trains
  * - reveal: rises from wherever the last clip ended, and does a quick lap of the exits
  * - recall: close up on someone, then up to the flat map. Time stops while everywhere they went is drawn
+ * - round: starts behind the last runner, and goes right round to the front, to see who's coming
  * - line: looks along the line between two people who aren't close together, so that both are big enough to see
  * - facing: the same, from the other end
  * - duel: follows everyone in a race or a meeting from above, then comes down for the finish
  * - snap: right beside someone taking a photo, then up and away to see the flag
  */
-export type Style = 'orbit' | 'chase' | 'hunter' | 'side' | 'drop' | 'pull' | 'tripod' | 'sweep' | 'finale' | 'opening' | 'closing' | 'map' | 'trek' | 'snap' | 'reveal' | 'recall' | 'duel' | 'ring' | 'line' | 'facing' | LeadStyle;
+export type Style = 'orbit' | 'chase' | 'hunter' | 'side' | 'drop' | 'pull' | 'tripod' | 'sweep' | 'finale' | 'opening' | 'closing' | 'map' | 'trek' | 'snap' | 'reveal' | 'recall' | 'duel' | 'ring' | 'line' | 'facing' | 'round' | LeadStyle;
 /** These turn to wherever there's a clear view by themselves. */
 const LINED: ReadonlySet<Style> = new Set(['opening', 'snap', 'recall']);
 const PEOPLE: readonly Style[] = ['chase', 'hunter', 'side'];
@@ -43,15 +44,14 @@ const STYLES: Partial<Record<Shot['kind'], readonly Style[]>> = {
   trap: ['drop', 'tripod', 'chase', 'sweep'], meet: ['duel'],
   race: ['duel'], potato: ['chase', 'orbit', 'drop'], pass: ['tripod', 'side', 'drop', 'orbit'], showdown: ['sweep', 'pull', 'orbit'], found: ['side', 'drop', 'chase'], lost: ['drop', 'side', 'orbit'],
   racing: ['pull', 'drop', 'orbit'], together: ['pull', 'drop'], holding: ['chase', 'orbit'],
-  alone: ['eyes', 'shoulder'], stray: ['drop', 'chase'], close: ['hunter', 'chase', 'side', 'tripod', 'drop'], journey: ['side', 'chase', 'sweep'],
+  alone: ['shoulder', 'round'], stray: ['drop', 'chase'], close: ['hunter', 'chase', 'side', 'tripod', 'drop'], journey: ['side', 'chase', 'sweep'],
 };
 /** How much of a zone closing in is seen from down by its edge, and how long that is in the game. */
-const ZONE_MS = 9_500, LOW = 0.5, sweepOf = (shot: Shot) => Math.min(90_000, ((shot.spans?.[0][1] ?? shot.to) - shot.key) * 0.35);
-/** When in the game it is, this far through every stretch when the zone is moving. Anything in between goes by in a moment. */
-function spanAt(shot: Shot, from: number, u: number): number {
-  const all: [number, number][] = (shot.spans ?? [[shot.from, shot.to]]).map(([a, b], i) => [i ? a : from, b]), each = 1 / all.length, i = Math.min(all.length - 1, Math.floor(u / each)), p = (u - i * each) / each, skip = i ? 0.15 : 0;
-  return p < skip ? mix(all[i - 1][1], all[i][0], ease(p / skip)) : mix(all[i][0], all[i][1], (p - skip) / (1 - skip));
-}
+const ZONE_MS = 9_500, LOW = 0.5, sweepOf = (shot: Shot) => Math.min(90_000, (shot.to - shot.key) * 0.35);
+/** How far through a clip of the zone closing in the camera starts to go up. */
+const lowUntil = (shot: Shot) => (LOW * ZONE_MS) / shot.ms;
+/** How far the edge moves while the camera is down beside it, in a clip that goes through several zones at once. */
+const SWEEP_M = 260;
 /** How long before anything happens the camera is already there, waiting for it. */
 const EARLY_MS = 2_600;
 const arriveAt = (shot: Shot) => { const k = keyAt(shot); return Math.max(k * 0.5, k - EARLY_MS / shot.ms); };
@@ -134,7 +134,7 @@ export class Timeline {
       if (last) {
         const skip = Math.abs(from - last.to);
         const ms = shot.kind === 'exits' ? 300 : Math.round(Math.min(2_800, 1_500 + (skip / 60_000) * 90));
-        this.pieces.push({ start, ms, shot: null, from: last.to, to: shot.meanwhile || last.kind === 'zone' || last.kind === 'endgame' ? from : Math.max(last.to, from), style: 'orbit', way: roll() < 0.5 ? -1 : 1, turn: roll() * 360, swing: 0, closer: 0, tilt: 0 });
+        this.pieces.push({ start, ms, shot: null, from: last.to, to: shot.meanwhile || last.kind === 'zone' || last.kind === 'endgame' ? from : Math.max(last.to, from), style: 'orbit', way: roll() < 0.5 ? -1 : 1, turn: roll() * 360, swing: 0, closer: 0, tilt: 0, ...(last.kind === 'alone' ? { hard: true } : {}) });
         start += ms;
       }
       // The build-up, one straight after another, and then the moment itself.
@@ -186,7 +186,7 @@ export class Timeline {
     // Which stretch each moment belongs to. There's a cut between one and the next.
     const cuts = this.pieces.filter((p) => p.hard).map((p) => p.start), part = this.parts = raw.map((_, i) => cuts.filter((c) => c <= i * EVERY_MS).length);
     // On a bridge, people are higher up, so look a little further on.
-    raw.forEach((c, i) => { if (c.zoom <= 17 || this.pieceAt(i * EVERY_MS).style === 'eyes') return; const up = roadAt(c); if (up) Object.assign(c, travel(c, c.bearing, up * Math.tan(Math.min(78, c.pitch) * RAD))); });
+    raw.forEach((c) => { if (c.zoom <= 17) return; const up = roadAt(c); if (up) Object.assign(c, travel(c, c.bearing, up * Math.tan(Math.min(78, c.pitch) * RAD))); });
     // Going from 350 to 10 degrees is a small turn, not nearly all the way round.
     raw.forEach((c, i) => { if (i && part[i] === part[i - 1]) c.bearing = raw[i - 1].bearing + turnTo(raw[i - 1].bearing, c.bearing); });
     // Cuts become glides, because each point is the average of those around it.
@@ -222,8 +222,8 @@ export class Timeline {
     // Everyone waits to go, and then the whole head start goes by.
     if (x.style === 'opening') return p < TOGETHER ? mix(from, from + 4_000, p / TOGETHER) : mix(from + 4_000, to, ((p - TOGETHER) / (1 - TOGETHER)) ** 1.7);
     // Down by the edge for a minute and a half while it sweeps past, and then the rest of it from high up.
-    if (x.style === 'ring') { const low = key + sweepOf(x.shot), down = (LOW * ZONE_MS) / x.ms; return p < down ? mix(key, low, p / down) : spanAt(x.shot, low, ((p - down) / (1 - down)) ** (x.shot.spans!.length > 1 ? 1 : 1.4)); }
-    if (x.style === 'closing' && x.shot.spans) return spanAt(x.shot, key, p);
+    if (x.style === 'ring') { const low = key + sweepOf(x.shot), down = lowUntil(x.shot); if (x.shot.rings!.length > 1) return mix(key, to, this.shrunk(x, p)); return p < down ? mix(key, low, p / down) : mix(low, to, ((p - down) / (1 - down)) ** 1.4); }
+    if (x.style === 'closing') return mix(key, to, p);
     // Then time stops.
     if (x.style === 'recall') return p < STOP ? mix(from, key, 1 - (1 - p / STOP) ** 2) : key;
     if (x.shot.beats) { const b = beatAt(x, film); return mix(b.beat.from, b.beat.to, b.p); }
@@ -232,6 +232,19 @@ export class Timeline {
     if (x.style === 'duel') { const DOWN = downAt(x.shot), near = this.nearlyAt(x.shot); return p < DOWN ? mix(from, near, 1 - (1 - p / DOWN) ** 1.25) : p < k ? mix(near, key, (p - DOWN) / (k - DOWN)) : mix(key, to, ((p - k) / (1 - k)) ** 1.5); }
     if (key <= from) return mix(from, to, p);
     return p < k ? mix(from, key, 1 - (1 - p / k) ** 2) : mix(key, to, ((p - k) / (1 - k)) ** 1.5);
+  }
+  /** How much of several zones closing in has been shown, as if they were one. */
+  private shrunk(x: Piece, p: number): number {
+    if (x.style === 'closing') return ease(clamp(p * 1.1));
+    const shot = x.shot!, down = lowUntil(shot), far = Math.max(1, (zoneOf(this.r, shot.key)?.r ?? 0) - (zoneOf(this.r, shot.to)?.r ?? 0)), low = Math.min(0.5, SWEEP_M / far);
+    return p < down ? (low * p) / down : mix(low, 1, ease(clamp((p - down) / (0.94 - down))));
+  }
+  /** The zone as it's shown, and what it's closing in on. When several close in one after another, it goes straight to the last. */
+  wallAt(film: number): { now: Circle | null; aim: Circle | null } {
+    const x = this.pieceAt(film), { shot } = x, at = this.gameAt(film);
+    if (!shot?.rings || shot.rings.length < 2) return { now: zoneOf(this.r, at), aim: nextZone(this.r, at) };
+    const a = zoneOf(this.r, shot.key)!, b = zoneOf(this.r, shot.to)!, u = this.shrunk(x, clamp((film - x.start) / x.ms));
+    return { now: { lat: mix(a.lat, b.lat, u), lng: mix(a.lng, b.lng, u), r: mix(a.r, b.r, u) }, aim: this.r.zones[shot.rings.at(-1)!] };
   }
   /** When everyone in a race or a meeting was nearly there, so that their routes are finished before the camera comes down. Only the winner matters in a race. */
   private nearlyAt(shot: Shot): number {
@@ -254,7 +267,9 @@ export class Timeline {
   private aim(film: number): Camera {
     const x = this.pieceAt(film), p = clamp((film - x.start) / x.ms);
     if (x.shot) return this.point(x, p);
-    const i = this.pieces.indexOf(x), a = this.point(this.pieces[i - 1], 1), b = this.point(this.pieces[i + 1], 0);
+    const i = this.pieces.indexOf(x), was = this.pieces[i - 1], end = this.point(was, 1);
+    // From right behind someone, it cuts to above them first. Going straight up would take it through a wall.
+    const a = was.style === 'shoulder' || was.style === 'round' ? { ...end, ...this.steady(was.shot!.who[0], was.shot!.to), zoom: 18.4, pitch: 58 } : end, b = this.point(this.pieces[i + 1], 0);
     // The exits follow straight on from the last flag.
     if (this.pieces[i + 1].style === 'reveal') return b;
     // Far enough up to see where it's going, but never so high that the city is only a map.
@@ -284,8 +299,6 @@ export class Timeline {
   }
   /** Everyone who's on the screen as a figure and has a building in front of them. */
   private covered(c: Camera, film: number): number[] {
-    // Nothing opens up for someone who's looking out of their own eyes.
-    if (this.pieceAt(film).style === 'eyes') return [];
     const { shot } = this.pieceAt(film), at = this.gameAt(film), { w, h } = this.size, metres = (78_271.517 * Math.cos(c.lat * RAD)) / 2 ** c.zoom, eye = { away: 1.5 * h * metres, pitch: c.pitch, bearing: c.bearing };
     const turn = c.bearing * RAD, tilt = c.pitch * RAD;
     return (shot?.who.length ? shot.who : this.r.players.map((_, i) => i)).filter((i) => {
@@ -310,15 +323,12 @@ export class Timeline {
   look(hidden: NonNullable<Timeline['hidden']>) {
     this.hidden = hidden;
     for (const x of this.pieces) {
-      // Someone's own view is no good if it's the inside of a wall.
-      if (x.shot && !this.calm && (x.style === 'eyes' || x.style === 'shoulder')) {
-        const view = (p: number, to: (c: Camera, at: number) => LatLng) => { const c = this.point(x, p), on = to(c, this.gameAt(x.start + p * x.ms)); return this.hidden!(c, { away: (1.5 * this.size.h * (78_271.517 * Math.cos(c.lat * RAD))) / 2 ** c.zoom, pitch: c.pitch, bearing: c.bearing }, on, 1.8 + roadAt(on)); };
-        const who = (i: number, c: Camera, at: number): LatLng => whereAt(this.r.routes[x.shot!.who[i]], at) ?? c;
-        x.glance = false;
-        const seen = [0.05, 0.25, 0.45, 0.65, 0.85].map((p) => view(p, (c, at) => (x.style === 'eyes' ? travel(who(0, c, at), c.bearing, 9) : who(0, c, at))));
-        x.glance = true;
-        x.glance = x.style === 'eyes' && x.shot.who.length > 1 && [0.72, 0.84, 0.97].every((p) => view(p, (c, at) => who(1, c, at)) <= 2);
+      // So close to someone, there's nowhere else to look from.
+      if (x.shot && !this.calm && (x.style === 'shoulder' || x.style === 'round')) {
+        const seen = [0.05, 0.2, 0.35, 0.5, 0.65, 0.8, 0.95].map((p) => { const c = this.point(x, p), on = whereAt(this.r.routes[x.shot!.who[0]], this.gameAt(x.start + p * x.ms)) ?? c; return this.hidden!(c, { away: (1.5 * this.size.h * (78_271.517 * Math.cos(c.lat * RAD))) / 2 ** c.zoom, pitch: c.pitch, bearing: c.bearing }, on, 1.8 + roadAt(on)); });
         if (seen.filter((m) => m > 2).length < 2) continue;
+        // Behind them is clearer than all the way round.
+        if (x.style === 'round') { x.style = 'shoulder'; if ([0.05, 0.35, 0.65, 0.95].every((p) => { const c = this.point(x, p), on = whereAt(this.r.routes[x.shot!.who[0]], this.gameAt(x.start + p * x.ms)) ?? c; return this.hidden!(c, { away: (1.5 * this.size.h * (78_271.517 * Math.cos(c.lat * RAD))) / 2 ** c.zoom, pitch: c.pitch, bearing: c.bearing }, on, 1.8 + roadAt(on)) <= 2; })) continue; }
         x.style = x.shot.setup ? 'prey' : 'chase';
       }
       if (!x.shot || this.calm || ['map', 'ring', 'trek', 'closing', 'reveal', 'above', 'wait'].includes(x.style)) continue;
@@ -381,22 +391,20 @@ export class Timeline {
     }
     if (x.style === 'ring') {
       // The flat map takes over halfway through.
-      const down = (LOW * ZONE_MS) / x.ms, now = zoneOf(this.r, at) ?? zoneOf(this.r, shot.to), ring: Circle | null = shot.rings?.map((n) => this.r.zones[n]).find((z) => at < z.end) ?? zoneOf(this.r, shot.to), q = ease(clamp((p - down + (0.03 * ZONE_MS) / x.ms) / ((0.22 * ZONE_MS) / x.ms))), flat = this.fit(ring ? [...around(ring), ...(now && now.r < ring.r * 2 ? around(now) : [])] : this.subjects(shot, at), 13.9);
+      const down = lowUntil(shot), wall = this.wallAt(film), now = wall.now ?? zoneOf(this.r, shot.to), ring = wall.aim ?? zoneOf(this.r, shot.to), q = ease(clamp((p - down + (0.03 * ZONE_MS) / x.ms) / ((0.22 * ZONE_MS) / x.ms))), flat = this.fit(ring ? [...around(ring), ...(now && now.r < ring.r * 2 ? around(now) : [])] : this.subjects(shot, at), 13.9);
       if (!now || !ring || this.calm) return { ...flat, pitch: 0, bearing: 0 };
       // It starts where the edge is closest to anybody, because that's who it's about to matter to.
       const all = this.r.players.flatMap((_, i) => { const w = whereAt(this.r.routes[i], shot.key); return w ? [w] : []; }), last = [...all].sort((a, b) => distanceM(b, now) - distanceM(a, now))[0];
-      const side = (last ? bearingDeg(ring, last) : turn) + way * (16 * p - 4), then = zoneOf(this.r, shot.key + sweepOf(shot) * 0.45) ?? now, edge = travel(then, side, then.r), face = side + way * 62;
+      const side = (last ? bearingDeg(ring, last) : turn) + way * (16 * p - 4), then = this.wallAt(x.start + x.ms * down * 0.45).now ?? now, edge = travel(then, side, then.r), face = side + way * 62;
       const low = { ...travel(edge, face, 160), zoom: close(15.4 + 0.3 * p) }, to = dive({ ...flat, zoom: flat.zoom + 0.08 * p }, low, 1 - q);
       return { ...to, pitch: mix(66, 0, q), bearing: face + turnTo(face, 0) * q };
     }
-    if ((x.style === 'eyes' || x.style === 'shoulder') && !this.calm) {
+    if ((x.style === 'shoulder' || x.style === 'round') && !this.calm) {
       // Steadied, because nobody's phone knows exactly where they are.
-      const who = shot.who[0], on = this.steady(who, at), ahead = this.heading(who, at, shot), up = roadAt(on), lens = (away: number) => Math.log2((78_271.517 * Math.cos(on.lat * RAD) * 1.5 * this.size.h) / away);
+      const who = shot.who[0], on = this.steady(who, at), ahead = this.trailing(who, at, on) ?? this.heading(who, at, shot), lens = (away: number) => Math.log2((78_271.517 * Math.cos(on.lat * RAD) * 1.5 * this.size.h) / away);
       if (x.style === 'shoulder') return { ...travel(on, ahead + way * (7 - 12 * p), 9), zoom: lens(21 - 3 * p), pitch: 80, bearing: ahead + way * (7 - 12 * p) };
-      const by = shot.who[1] === undefined ? null : whereAt(this.r.routes[shot.who[1]], at), behind = x.glance && by && !by.gap && distanceM(by, on) < 160 ? bearingDeg(on, by) : null;
-      // A look over their shoulder, if there's anyone there.
-      const look = behind === null ? ahead + way * 16 * Math.sin(p * 5) : ahead + turnTo(ahead, behind) * ease(clamp((p - 0.48) / 0.2)), high = 2.5 + up;
-      return { ...travel(on, look, high * Math.tan(83 * RAD)), zoom: lens(high / Math.cos(83 * RAD)), pitch: 83, bearing: look };
+      const look = ahead + way * (6 + 168 * ease(clamp((p - 0.3) / 0.45)));
+      return { ...travel(on, look, 7), zoom: lens(21), pitch: 79, bearing: look };
     }
     if (shot.setup && !this.calm) {
       const here = (i: number, when = at): LatLng => { const w = whereAt(this.r.routes[i], when); return w ? { lat: w.lat, lng: w.lng } : this.r.start; }, [a, b] = shot.who, prey = here(a), push = 0.35 * p;
@@ -452,7 +460,7 @@ export class Timeline {
       return { lat: mix(low.lat, c.lat, q), lng: mix(low.lng, c.lng, q), zoom: mix(close(STREET + 0.75 + 0.5 * p), close(16.75), q) - 0.5 * ease(after), pitch: mix(77, 66, q), bearing: snapAt(x) + way * (22 * q + 20 * after) };
     }
     if (x.style === 'closing') {
-      const z = zoneOf(this.r, at) ?? this.r.zones.at(-1), last = this.r.zones.at(-1);
+      const z = this.wallAt(film).now ?? this.r.zones.at(-1), last = this.r.zones.at(-1);
       if (!z || !last) return { ...this.fit(this.subjects(shot, at), 15), pitch: 0, bearing: 0 };
       const q = ease(clamp((p - 0.38) / 0.4)), up = this.fit([...around(z), ...around(last)], 15), down = this.fit(around(last), 16.2);
       return { lat: mix(up.lat, down.lat, q), lng: mix(up.lng, down.lng, q), zoom: mix(up.zoom, down.zoom + 0.9, q), pitch: mix(0, 68, q), bearing: way * 130 * ease(clamp((p - 0.38) / 0.62)) };
@@ -501,6 +509,11 @@ export class Timeline {
       if (a && b && !a.gap && !b.gap && distanceM(a, b) > 9) return bearingDeg(a, b);
     }
     return 0;
+  }
+  /** Which way someone is from where they were a few steps ago, so that a camera behind them goes round corners the way they did. Null if they haven't moved. */
+  private trailing(who: number, at: number, on: LatLng): number | null {
+    for (let back = 4_000; back < 90_000; back += 1_000) { const p = whereAt(this.r.routes[who], at - back); if (!p || p.gap) return null; if (distanceM(p, on) > 10) return bearingDeg(p, on); }
+    return null;
   }
   /** Where someone is, averaged over a few seconds. */
   private steady(who: number, at: number): LatLng {

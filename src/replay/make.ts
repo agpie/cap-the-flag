@@ -11,7 +11,7 @@ import { RULES } from '../settings';
 import type { RailLeg } from '../transport';
 import { stagesOf } from '../zombies';
 import type { Moment, Player, Replay, Ride, Trip } from './types';
-import { lengthM, markGaps, whereAt, type Step } from './route';
+import { lengthM, markGaps, smooth, whereAt, type Step } from './route';
 
 /** The nearest chaser gets the catch, if one was anywhere near. */
 const CAUGHT_BY_M = 80;
@@ -197,7 +197,7 @@ export function makeReplay({ game: g, messages, routes, flags, photos, thing, ne
   return {
     when: began, game: g.z ? 'zombies' : 'classic', ms: length,
     result, detail: g.z ? `${players.length} players` : `${and(runners)} against ${chased}`, players,
-    headMs: g.headStartMs, start: { lat: g.start.lat, lng: g.start.lng, name: g.start.name }, routes: drawn, trips: trips.sort((a, b) => a.from - b.from),
+    headMs: g.headStartMs, start: { lat: g.start.lat, lng: g.start.lng, name: g.start.name }, routes: drawn.map(smooth), trips: trips.sort((a, b) => a.from - b.from),
     moments: moments.sort((a, b) => a.at - b.at || (a.title < b.title ? -1 : 1)),
     flags: flags.map((f, i) => ({ lat: f.lat, lng: f.lng, name: f.name, at: g.flags.includes(i) ? t(g.flagTimes[g.flags.indexOf(i)]) : null })),
     exits: (g.exits ?? []).map(({ lat, lng }) => ({ lat, lng })),
