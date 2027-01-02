@@ -52,11 +52,14 @@ const ZONE_MS = 9_500, LOW = 0.5, sweepOf = (shot: Shot) => Math.min(90_000, (sh
 const lowUntil = (shot: Shot) => (LOW * ZONE_MS) / shot.ms;
 /** How far the edge moves while the camera is down beside it, in a clip that goes through several zones at once. */
 const SWEEP_M = 260;
-/** How long before anything happens the camera is already there, waiting for it. */
+/** How long before anything happens the camera is already there, waiting for it. In a showdown that would say who's going to win. */
 const EARLY_MS = 2_600;
-const arriveAt = (shot: Shot) => { const k = keyAt(shot); return Math.max(k * 0.5, k - EARLY_MS / shot.ms); };
+const hunt = (shot: Shot) => shot.kind === 'found' && shot.began !== undefined;
+const arriveAt = (shot: Shot) => { const k = keyAt(shot); return Math.max(k * 0.5, k - (hunt(shot) ? 500 : EARLY_MS) / shot.ms); };
+/** How long a race, a meeting or a showdown waits before anyone moves, so there's time to read what it is. */
+export const HOLD_MS = 2_400;
 /** How far through a shot its moment comes, if it isn't at the very start. Traps leave time to see what they do. */
-const keyAt = (shot: Shot) => shot.kind === 'zone' || shot.kind === 'endgame' ? 0.002 : ((shot.setup ? 0.999 : ['trap', 'potato', 'lost'].includes(shot.kind) ? 0.46 : shot.kind === 'race' || shot.kind === 'meet' ? 0.76 : shot.kind === 'flag' ? 0.68 : shot.kind === 'ride' || shot.kind === 'far' ? 0.3 : 0.62) * (shot.ms - (shot.photoMs ?? 0))) / shot.ms;
+const keyAt = (shot: Shot) => shot.kind === 'zone' || shot.kind === 'endgame' ? 0.002 : ((shot.setup ? 0.999 : ['trap', 'potato', 'lost'].includes(shot.kind) ? 0.46 : shot.kind === 'race' || shot.kind === 'meet' || (shot.kind === 'found' && shot.began !== undefined) ? 0.76 : shot.kind === 'flag' ? 0.68 : shot.kind === 'ride' || shot.kind === 'far' ? 0.3 : 0.62) * (shot.ms - (shot.photoMs ?? 0))) / shot.ms;
 /** These come right down to the street. Flags begin there, then go up to where they look best. */
 const TIGHT: ReadonlySet<Shot['kind']> = new Set(['caught', 'escaped', 'survived', 'trap', 'meet', 'race', 'pass', 'potato', 'found', 'lost', 'close', 'stray']);
 /** As close as it comes, on an ordinary phone, and how long the opening spends with everyone at the start. */
@@ -78,7 +81,7 @@ const turnTo = (from: number, to: number) => ((to - from + 540) % 360 + 360) % 3
 /** How far through a flag's clip the camera leaves the person who took its photo, and when they took it. */
 export const SNAP = 0.48, SHUTTER = 0.15;
 /** How far through a race the camera starts to come down. */
-const downAt = (shot: Shot) => (0.44 * (shot.ms - (shot.photoMs ?? 0))) / shot.ms;
+const downAt = (shot: Shot) => ((hunt(shot) ? 0.6 : 0.47) * (shot.ms - (shot.photoMs ?? 0))) / shot.ms;
 /** Between two views, `q` of the way from the high one to the low one. Whatever the low one shows crosses the screen steadily, instead of rushing in at the end. */
 function dive(high: { lat: number; lng: number; zoom: number }, low: { lat: number; lng: number; zoom: number }, q: number): { lat: number; lng: number; zoom: number } {
   const zoom = mix(high.zoom, low.zoom, q), off = (1 - q) * 2 ** (high.zoom - zoom);
@@ -144,7 +147,7 @@ export class Timeline {
         start += l.ms;
       });
       const won = i === shots.length - 1 && ['caught', 'escaped', 'survived'].includes(shot.kind);
-      let style: Style = won ? 'finale' : [...(STYLES[shot.kind] ?? ['orbit'])].filter((s, _, list) => ((s !== before && s !== lead.at(-1)?.style) || list.length === 1) && this.suits(shot, s)).map((s) => ({ s, n: (used.get(s) ?? 0) * 1.5 + roll() * 2 })).sort((a, b) => a.n - b.n)[0]?.s ?? 'orbit';
+      let style: Style = won ? 'finale' : hunt(shot) ? 'duel' : [...(STYLES[shot.kind] ?? ['orbit'])].filter((s, _, list) => ((s !== before && s !== lead.at(-1)?.style) || list.length === 1) && this.suits(shot, s)).map((s) => ({ s, n: (used.get(s) ?? 0) * 1.5 + roll() * 2 })).sort((a, b) => a.n - b.n)[0]?.s ?? 'orbit';
       // From one end, two people who never got very close still fit in a close-up.
       const ends = shot.kind === 'close' || shot.kind === 'pass' ? shot.who.slice(0, 2).map((k) => whereAt(r.routes[k], shot.key)) : [];
       if (ends[0] && ends[1] && !ends[0].gap && !ends[1].gap && distanceM(ends[0], ends[1]) > 22) style = before === 'line' ? 'facing' : before === 'facing' || roll() < 0.6 ? 'line' : 'facing';
@@ -229,7 +232,7 @@ export class Timeline {
     if (x.shot.beats) { const b = beatAt(x, film); return mix(b.beat.from, b.beat.to, b.p); }
     // Nothing much moves while the photo is taken.
     if (x.style === 'snap') return p < SNAP ? key - 1_500 : p < k ? mix(key - 1_500, key - 1, (p - SNAP) / (k - SNAP)) : mix(key, to, ((p - k) / (1 - k)) ** 1.5);
-    if (x.style === 'duel') { const DOWN = downAt(x.shot), near = this.nearlyAt(x.shot); return p < DOWN ? mix(from, near, 1 - (1 - p / DOWN) ** 1.25) : p < k ? mix(near, key, (p - DOWN) / (k - DOWN)) : mix(key, to, ((p - k) / (1 - k)) ** 1.5); }
+    if (x.style === 'duel') { const DOWN = downAt(x.shot), near = this.nearlyAt(x.shot); const wait = HOLD_MS / x.ms; return p < wait ? from : p < DOWN ? mix(from, near, 1 - (1 - (p - wait) / (DOWN - wait)) ** 1.25) : p < k ? mix(near, key, (p - DOWN) / (k - DOWN)) : mix(key, to, ((p - k) / (1 - k)) ** 1.5); }
     if (key <= from) return mix(from, to, p);
     return p < k ? mix(from, key, 1 - (1 - p / k) ** 2) : mix(key, to, ((p - k) / (1 - k)) ** 1.5);
   }
@@ -248,9 +251,9 @@ export class Timeline {
   }
   /** When everyone in a race or a meeting was nearly there, so that their routes are finished before the camera comes down. Only the winner matters in a race. */
   private nearlyAt(shot: Shot): number {
-    const who = shot.kind === 'race' ? shot.who.slice(0, 1) : shot.who, there = who.map((i) => whereAt(this.r.routes[i], shot.key));
+    const one = shot.kind === 'race' || hunt(shot), who = one ? shot.who.slice(0, 1) : shot.who, there = who.map((i) => whereAt(this.r.routes[i], shot.key));
     let at = shot.key - 1_000;
-    for (let t = at; t > Math.max(shot.from, shot.key - 90_000); t -= 1_000) { if (!who.every((i, k) => { const p = whereAt(this.r.routes[i], t), q = there[k]; return !p || !q || (!p.gap && distanceM(p, q) < (shot.kind === 'race' ? 14 : 6)); })) break; at = t; }
+    for (let t = at; t > Math.max(shot.from, shot.key - 90_000); t -= 1_000) { if (!who.every((i, k) => { const p = whereAt(this.r.routes[i], t), q = there[k]; return !p || !q || (!p.gap && distanceM(p, q) < (one ? 14 : 6)); })) break; at = t; }
     return at;
   }
   /** When in the film a shot's moment comes. */
@@ -336,7 +339,7 @@ export class Timeline {
       const first = { style: x.style, way: x.way, swing: 0, closer: 0, tilt: 0 };
       let best = this.best(x);
       // If that kind of shot is hopeless here, another might not be.
-      if (best.bad > 0.3 && TIGHT.has(shot.kind) && !shot.setup && x.style !== 'finale') for (const style of STYLES[shot.kind] ?? []) {
+      if (x.style !== 'duel' && best.bad > 0.3 && TIGHT.has(shot.kind) && !shot.setup && x.style !== 'finale') for (const style of STYLES[shot.kind] ?? []) {
         if (style === first.style || style === before || style === after || !this.suits(shot, style)) continue;
         Object.assign(x, first, { style });
         const other = this.best(x);
@@ -452,7 +455,7 @@ export class Timeline {
     }
     if (x.style === 'duel') {
       const DOWN = downAt(shot), there = arriveAt(shot), seen = [0, 0.33, 0.66, 1].flatMap((t) => shot.who.flatMap((i) => whereAt(this.r.routes[i], mix(shot.from, shot.key, t)) ?? [])), q = ease(clamp((p - DOWN) / (there - DOWN)));
-      const high = this.fit([...seen, ...(shot.place ? [shot.place] : [])], 16.3), at_ = whereAt(this.r.routes[shot.who[0]], shot.key) ?? this.r.start, low = this.fit(shot.who.slice(0, shot.kind === 'race' ? 1 : 2).map((i) => whereAt(this.r.routes[i], shot.key) ?? at_).filter((v) => distanceM(v, at_) < 60), close(STREET), 11), to = dive({ ...high, zoom: high.zoom + 0.1 * p }, low, q);
+      const high = this.fit([...seen, ...(shot.place ? [shot.place] : [])], 16.3), at_ = whereAt(this.r.routes[shot.who[0]], shot.key) ?? this.r.start, low = this.fit(shot.who.slice(0, shot.kind === 'race' || hunt(shot) ? 1 : 2).map((i) => whereAt(this.r.routes[i], shot.key) ?? at_).filter((v) => distanceM(v, at_) < 60), close(STREET), 11), to = dive({ ...high, zoom: high.zoom + 0.1 * p }, low, q);
       return { ...to, zoom: to.zoom - 0.5 * ease(after), pitch: mix(high.zoom < 14.2 ? 0 : 44, 73, q), bearing: turn - way * 50 * (1 - q) + way * 14 * after };
     }
     if (x.style === 'snap' && shot.place) {

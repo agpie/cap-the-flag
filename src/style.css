@@ -801,6 +801,9 @@ button.big { min-height: 56px; font-size: 21px; padding: 5px 14px 0; }
 .film-mute[aria-pressed='false'] { opacity: .5; }
 .film-bar { position: absolute; left: 0; right: 0; bottom: 0; display: flex; align-items: center; gap: 12px; padding: 8px 16px calc(8px + env(safe-area-inset-bottom)) 8px; background: var(--ink); }
 .film-top button, .film-bar { transition: opacity .3s, translate .3s; }
+.film-inset { position: absolute; top: calc(84px + env(safe-area-inset-top)); right: 12px; width: clamp(112px, 32vw, 168px); background: var(--ink); color: #fff; border-radius: 6px; box-shadow: 0 0 0 3px var(--ink), 0 4px 16px #10162b60; overflow: hidden; pointer-events: none; opacity: 0; transition: opacity .35s; } .film-inset.on { opacity: 1; }
+.film-inset canvas { display: block; width: 100%; aspect-ratio: 1; } .film-inset b { display: block; padding: 5px 4px 2px; font-size: 12.5px; font-weight: 900; line-height: 1.15; text-align: center; text-wrap: balance; } .film-inset b[hidden] { display: none; }
+.film.over .film-inset { display: none; }
 .film.idle .film-top button { opacity: 0; } .film.idle .film-bar { translate: 0 100%; }
 .film-track { position: relative; flex: 1; height: 48px; }
 .film-track i { position: absolute; top: 7px; width: 6px; height: 11px; margin-left: -3px; border-radius: 2px; pointer-events: none; }

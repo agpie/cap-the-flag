@@ -131,7 +131,8 @@ export function makeReplay({ game: g, messages, routes, flags, photos, thing, ne
       if (e.kind === 'rendezvous' && e.reached.length) add(Math.min(...e.who.map((id) => when(id, 'reach'))), 'meet', e.who, `${and(e.who.map(nameOf))} met up`, 'They both get the coins', e.place, { ...set, ...of() });
       if (e.kind === 'potato' && e.losers[0]) add(over, 'potato', [e.losers[0]], `${nameOf(e.losers[0])} is left with the hot potato`, 'And pays for it');
       if (e.kind === 'showdown' && e.losers.length) add(over, 'lost', e.losers, `${and(e.losers.map(nameOf))} lost the showdown`, 'Now the chasers can see them');
-      if (e.kind === 'showdown') for (const id of e.reached) add(when(id, 'reach'), 'found', [id], `${nameOf(id)} found one`, 'Safe for now');
+      // The last one to find something is the one who decides it, so that clip follows everyone who was still looking.
+      if (e.kind === 'showdown') e.reached.forEach((id, k) => { const last = k === e.reached.length - 1, rest = e.who.filter((o) => !e.reached.includes(o)); add(when(id, 'reach'), 'found', last ? [id, ...rest] : [id], `${nameOf(id)} found one`, 'Safe for now', null, last && rest.length ? { began: t(e.at) } : {}); });
     }
     for (const m of messages) if (m.body.type === 'zombie' && m.body.game === g.id && m.body.do === 'pass') add(real(m.body.at), 'pass', [m.from, m.body.to], `${nameOf(m.from)} passes it to ${nameOf(m.body.to)}`, 'Now it’s their problem');
   } else if (end.how === 'touch' || end.how === 'meter') {

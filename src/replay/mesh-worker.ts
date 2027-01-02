@@ -5,6 +5,6 @@ const here = self as unknown as { onmessage: (e: MessageEvent<{ id: number; data
 here.onmessage = ({ data: { id, data, size, plots } }) => {
   try {
     const mesh = buildMesh(data, size, plots);
-    here.postMessage({ id, mesh }, [mesh.corners, mesh.faces.buffer, mesh.water.buffer, mesh.trees.buffer, mesh.heights.buffer]);
+    here.postMessage({ id, mesh }, [mesh.corners, mesh.faces.buffer, mesh.water.buffer, mesh.trees.buffer, mesh.heights.buffer, mesh.walls.buffer, mesh.grass.buffer, ...mesh.roads.map((r) => r.line.buffer)]);
   } catch (e) { here.postMessage({ id, error: String(e) }); }
 };

@@ -156,11 +156,14 @@ Every number the game uses. Coins and times for single cards and challenges are 
 | A zone closing in | 9.5 seconds, and 1 more for each extra one if nothing happened in between. Every one is shown, and only once |
 | The camera gets there | 2.6 seconds before it happens |
 | The last runner on their own | 1 clip, or 2 if they last over 9 minutes. 8.5 seconds each |
+| The small map in the corner | 250 m across, whenever people are big enough to see |
+| A race, a meeting or a showdown waits before anyone moves | 2.4 seconds |
+| Anyone who’d be inside a building is moved | To the nearest street, up to 50 m |
 | Routes are rounded off | Over about 8 m, and at most 6 seconds either side |
 | On the trail, in the classic game | Within 300 m of the runner |
 | The runner’s head start, in the classic game | Up to 30 seconds. 2.7 to 5.5 for each ride, and 1.3 to 5 for each walk |
 | A flag | 13.5 seconds. The photo fills the screen for about 4 of them |
-| A catch / trap / race / close call | 11 / 12 / 16 / 10.5 seconds |
+| A catch / trap / race / close call | 11 / 12 / 17.5 / 10.5 seconds |
 | The exits opening | 1.5 seconds to rise, and 1.9 for each exit |
 | The longest trip / the furthest anyone got | 9.5 seconds each. The route takes 2 seconds to draw |
 | A photo from a shared challenge in Zombies | Makes its clip 4.5 seconds longer |

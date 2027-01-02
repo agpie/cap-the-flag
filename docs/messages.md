@@ -676,6 +676,8 @@ Short shots before some of the clips above, with the same words for a catch and 
 
 #### Shared challenges, in Zombies
 
+A race, a meeting and a showdown are each one clip. It starts with the first of these lines, with **Race**, **Rendezvous** or **Showdown** above it, and changes to the second when it’s over.
+
 | First line | Second line | When it shows |
 | --- | --- | --- |
 | Two runners have to meet | *Alex and Sam*, at *Russell Square* | A rendezvous is set |

@@ -27,8 +27,8 @@ export interface Shot {
   meanwhile?: boolean;
   /** Photos to hold up, and how much longer the clip is for them. */
   photos?: Snap[]; photoMs?: number;
-  /** When a race or a meeting began. */
-  began?: number;
+  /** When a race, a meeting or a showdown began, and what to say about it until it's over. */
+  began?: number; intro?: { title: string; words: string };
   /** What's shown to build up to it, cutting straight from each to the next. */
   lead?: Lead[];
   /** Which zones close in, for a clip of that. Several go together, straight from the first size to the last, if nothing happened in between. */
@@ -62,7 +62,7 @@ const WORTH: Record<Shot['kind'], [score: number, before: number, after: number,
   caught: [90, 95, 14, 11_000], escaped: [200, 110, 3, 15_000], survived: [200, 90, 3, 14_500],
   flag: [80, 45, 14, 13_500], exits: [300, 0, 40, 9_000], trap: [70, 75, 25, 12_000], close: [62, 90, 30, 10_500],
   endgame: [95, 10, 240, 14_000], zone: [300, 10, 240, 9_500], lost: [64, 70, 20, 10_000], found: [50, 75, 14, 10_000],
-  race: [68, 85, 12, 16_000], pass: [50, 75, 14, 9_500], potato: [46, 60, 14, 9_000], meet: [50, 80, 14, 15_000], showdown: [60, 15, 60, 9_500],
+  race: [68, 85, 12, 17_500], pass: [50, 75, 14, 9_500], potato: [46, 60, 14, 9_000], meet: [50, 80, 14, 17_000], showdown: [60, 15, 60, 9_500],
   together: [22, 15, 60, 6_500], racing: [34, 10, 60, 8_000], holding: [24, 20, 50, 6_500],
   curse: [30, 12, 60, 8_000], handicap: [4, 10, 35, 4_500], power: [4, 10, 35, 4_500], challenge: [24, 50, 15, 6_000], stray: [40, 30, 15, 7_500], journey: [10, 26, 30, 7_500], alone: [150, 26, 12, 8_500], trek: [100, 0, 0, 0],
   ride: [44, 20, 20, 10_500], far: [40, 90, 20, 10_500],
@@ -136,10 +136,13 @@ function pick(r: Replay, m: Moment, kind: Shot['kind'] = m.kind, extra = 0): Pic
   const [score, before, after] = WORTH[kind] ?? WORTH.power;
   let ms = (WORTH[kind] ?? WORTH.power)[3];
   const flag = kind === 'flag' ? r.flags.findIndex((f) => f.at === m.at) : -1, shown = r.photos.find((p) => p.flag === flag);
+  // Long enough to follow both of them.
+  if (kind === 'found' && m.began !== undefined) ms = 15_500;
+  const set = m.began === undefined ? undefined : r.moments.find((x) => x.at === m.began && ['together', 'racing', 'showdown'].includes(x.kind));
   // A moment to rise, and then a stop at each exit.
   if (kind === 'exits') ms = 1_500 + 1_900 * Math.max(1, r.exits.length);
   const photos = m.snaps ?? (shown && flag >= 0 ? [{ by: m.who[0] ?? 0, jpeg: shown.jpeg, caption: r.flags[flag].name }] : undefined), extra_ = m.snaps?.length ? PHOTO_MS : 0;
-  return { key: m.at, kind, who: m.who, place: m.place, title: m.title, words: m.words ?? '', fact: '', ...(m.scene ? { scene: m.scene } : {}), ...(m.began !== undefined ? { began: m.began } : {}), moment: m, score: score + extra, before: before * SEC, after: after * SEC, ms: ms + extra_, ...(extra_ ? { photoMs: extra_ } : {}), ...(photos?.length ? { photos } : {}) };
+  return { key: m.at, kind, who: m.who, place: m.place, title: m.title, words: m.words ?? '', fact: '', ...(m.scene ? { scene: m.scene } : {}), ...(m.began !== undefined ? { began: m.began } : {}), ...(set ? { intro: { title: set.title, words: set.words ?? '' } } : {}), moment: m, score: score + extra, before: before * SEC, after: after * SEC, ms: ms + extra_, ...(extra_ ? { photoMs: extra_ } : {}), ...(photos?.length ? { photos } : {}) };
 }
 
 /** Gives each clip its own words, so that two catches never read the same. */
@@ -385,7 +388,9 @@ export function cut(r: Replay): Shot[] {
     const best = all.filter((p) => inside(p) && !DULL.has(p.kind) && !clash(p)).sort((a, b) => b.score - a.score)[0];
     if (best) take(best);
   });
-  const told = order(r, chosen);
+  // The end of a race, a meeting or a showdown goes back to its beginning, so there's no need to show that on its own as well.
+  const whole = new Set(chosen.flatMap((p) => p.began ?? []));
+  const told = order(r, chosen.filter((p) => !(['together', 'racing', 'showdown'].includes(p.kind) && whole.has(p.key))));
   tell(r, told);
 
   const shots: Shot[] = [{ from: -Math.min(r.headMs, 40 * MIN), key: -Math.min(r.headMs, 40 * MIN), to: Math.min(90 * SEC, r.ms), ms: WORTH.start[3], who: [], place: r.start, kind: 'start', title: 'The chase is on', words: `From ${r.start.name}`, fact: '' }];
