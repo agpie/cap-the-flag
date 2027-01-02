@@ -695,6 +695,7 @@ A race, a meeting and a showdown are each one clip. It starts with the first of 
 | *Alex* lost the showdown | Now the chasers can see them | It ends |
 | Nobody found one | Now the chasers can see *Alex and Sam* | Time ran out on everyone. The clip follows all of them |
 | *Alex* escapes on a bus | The *91* to *Hornsey Rise*, *2 stops* for *240* coins. Then “From *Aldwych* to *Kingsway*” | A runner takes a bus from inside the last zone, once it has finished closing in |
+| *Alex* just misses a trap | *Sam*’s *Slippery* was *10 m* away. Within about 5 m, “*Sam*’s *Slippery* was right there” | A chaser comes within 25 m of a trap that’s still set, and doesn’t walk into it |
 
 #### Anyone who isn’t in a bigger moment
 

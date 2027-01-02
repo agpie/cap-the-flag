@@ -5,7 +5,7 @@
  * well-known places.
  */
 import { replay as play, type Game, type Setup } from '../game';
-import { distanceM, travel, type LatLng } from '../geo';
+import { bearingDeg, distanceM, travel, type LatLng } from '../geo';
 import { HATS } from '../hats';
 import { groundAt, type Ground } from '../ground';
 import { CARDS } from '../kit/card-engine';
@@ -269,6 +269,23 @@ function invent(kind: 'zombies' | 'classic', kit: Kit, random: () => number): Ma
     card(p, when - 2 * MIN, key, 'bought', 'trap', id); card(p, when, key, 'set', 'trap', id, { place });
     set.push({ by: p, key, card: id, node: p.node });
   };
+  /** A chaser walks right past a trap, and never knows. */
+  const justMiss = (when: number) => {
+    const trap = set.find((t) => !t.by.chaser && !CARDS.get(t.card)?.file.trap?.manual);
+    if (!trap) return;
+    const middle = streets.nodes[trap.node], r = CARDS.get(trap.card)?.file.trap?.radiusM ?? 100, off = (n: number) => distanceM(streets.nodes[n], middle) - r;
+    /** How near the trap someone gets on their way between two corners. */
+    const nearest = (a: number, b: number) => { const path = a === b ? null : streets.path(a, b); return path ? Math.min(...path.nodes.slice(1).flatMap((n, i) => { const [p, q] = [streets.nodes[path.nodes[i]], streets.nodes[n]]; return [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1].map((u) => distanceM(travel(p, bearingDeg(p, q), distanceM(p, q) * u), middle) - r); })) : 0; };
+    const beside = shuffle(streets.reach(trap.node, 420).map(([n]) => n).filter((n) => off(n) > 6 && off(n) < 20 && fits(streets.nodes[n])));
+    for (const via of beside) {
+      const ways = shuffle(streets.reach(via, 260).filter(([n, m]) => m > 70 && off(n) > 25 && fits(streets.nodes[n])).map(([n]) => n)).filter((n) => nearest(n, via) > 5).slice(0, 2);
+      if (ways.length < 2) continue;
+      when = begin(when);
+      const c = closestChaser(middle);
+      walkUp(c, when, ways[0]); riding = true; go(c, via); go(c, ways[1]); riding = false; others(c.t, c);
+      return;
+    }
+  };
   const springTrap = (when: number) => {
     const trap = set.find((t) => !t.by.chaser && fits(streets.nodes[t.node], 1));
     if (!trap) return false;
@@ -276,8 +293,6 @@ function invent(kind: 'zombies' | 'classic', kit: Kit, random: () => number): Ma
     when = begin(when);
     const c = closestChaser(streets.nodes[trap.node]);
     walkUp(c, when, trap.node); others(c.t, c);
-    const place = { ...streets.nodes[trap.node], name: spotName(streets.nodes[trap.node]) };
-    card(c, c.t, trap.key, 'sprung', 'trap', trap.card, { place, hits: [c.id] });
     stand(c, c.t + 90 * SEC);
     return true;
   };
@@ -402,6 +417,7 @@ function invent(kind: 'zombies' | 'classic', kit: Kit, random: () => number): Ma
       if (minutes() > 25 + round * 24) { t = chase(later(1, 2), anyone(), true); continue; }
       if (round < 3) setTrap(later(2, 3), anyone());
       if (extras.length) together(later(6, 8), extras.pop()!);
+      if (random() < 0.5) justMiss(later(2, 3));
       if (random() < 0.8) springTrap(later(3, 5));
       if (random() < 0.7) small.pop()?.(later(2, 4), anyone());
       if (random() < 0.6) t = chase(later(2, 4), anyone(), false);
@@ -467,6 +483,7 @@ function invent(kind: 'zombies' | 'classic', kit: Kit, random: () => number): Ma
       say(r, t, { type: 'flag', game: G, flag: i, at: t });
       const jpeg = kit.photo?.(f.name);
       if (jpeg) say(r, t + SEC, { type: 'photo', game: G, flag: i, jpeg });
+      if (i < 2 && spare(40) && random() < 0.6) justMiss(later(1, 2));
       if (i < 2 && spare(50)) springTrap(later(2, 3));
     });
     const exits = shuffle(pool.filter((p) => !flags.includes(p) && distanceM(p, streets.nodes[r.node]) > 500 && distanceM(p, streets.nodes[r.node]) < 2_000)).slice(0, 4);
@@ -490,6 +507,17 @@ function invent(kind: 'zombies' | 'classic', kit: Kit, random: () => number): Ma
     } else t = chase(later(3, 6), r, true);
   }
 
+  // A trap goes off the moment a chaser walks into it, whoever they are and wherever they were going.
+  for (const { body: b, at: when } of messages.filter((m) => m.body.type === 'card' && m.body.step === 'set')) if (b.type === 'card' && b.place) {
+    const place = b.place, r = CARDS.get(b.card)?.file.trap?.radiusM ?? 100;
+    const first = people.flatMap((p) => {
+      const turned = messages.find((m) => m.body.type === 'caught' && m.from === p.id)?.at ?? (p.chaser ? 0 : Infinity);
+      let out = false;
+      for (let w = Math.max(when + 30 * SEC, turned + 5 * SEC); w < p.t; w += 2 * SEC) { const q = whereAt(p.steps, w)!, m = q.gap ? Infinity : distanceM(q, place); if (m > r) out = true; else if (out) return [{ p, w }]; }
+      return [];
+    }).sort((a, c) => a.w - c.w)[0];
+    if (first) card(first.p, first.w, b.key, 'sprung', 'trap', b.card, { place: { ...at(first.p, first.w), name: spotName(at(first.p, first.w)) }, hits: [first.p.id] });
+  }
   const over = game(), end = over.end?.at ?? t;
   const photos = messages.flatMap((m) => (m.body.type === 'photo' ? [{ flag: m.body.flag, jpeg: m.body.jpeg }] : []));
   return { game: over, messages, replay: makeReplay({ game: over, messages, routes: new Map(people.map((p) => [p.id, thin(p.steps.filter((s) => s.at <= end + MIN), 3)])), flags, photos, thing: kit.thing, near: kit.near, ends: (route, a, b, n) => net.busEnds(route, a, b, n), rail: (label, cost) => net.rail(label, cost), guess: (a, b) => net.guess(a, b), snaps, now: end + SEC }) };

@@ -107,7 +107,7 @@ export function makeReplay({ game: g, messages, routes, flags, photos, thing, ne
   for (const c of g.cards) {
     const file = CARDS.get(c.id)?.file, owner = c.owner ?? c.by;
     if (!file || !c.playedAt) continue;
-    if (c.deck === 'trap') add(c.playedAt, 'trap', [c.by], `${nameOf(c.by)} walks into ${file.title}`, c.by === owner ? did(file, owner) : `${nameOf(owner)}’s trap. ${did(file, owner)}`, c.sprungAt ?? c.place, { by: n(owner), card: file.title, scene: file.scene ?? 'spin' });
+    if (c.deck === 'trap') add(c.playedAt, 'trap', [c.by], `${nameOf(c.by)} walks into ${file.title}`, c.by === owner ? did(file, owner) : `${nameOf(owner)}’s trap. ${did(file, owner)}`, c.place ?? c.sprungAt, { by: n(owner), card: file.title, scene: file.scene ?? 'spin' });
     else if (c.deck === 'curse') add(c.playedAt, 'curse', c.hits ?? [...firstChasers], `${nameOf(owner)} curses ${c.hits ? and(c.hits.map(nameOf)) : 'the chasers'}`, `${file.title}. ${did(file, owner)}`, null, { by: n(owner), card: file.title });
     else if (c.deck === 'cursed') add(c.playedAt, 'handicap', [owner], file.title, `${nameOf(owner)} took the coins`, null, { card: file.title });
     else if (c.deck === 'power-up') add(c.playedAt, 'power', [owner], file.title, `Played by ${nameOf(owner)}`, null, { card: file.title });
@@ -231,7 +231,7 @@ export function makeReplay({ game: g, messages, routes, flags, photos, thing, ne
     moments: moments.sort((a, b) => a.at - b.at || (a.title < b.title ? -1 : 1)),
     flags: flags.map((f, i) => ({ lat: f.lat, lng: f.lng, name: f.name, at: g.flags.includes(i) ? t(g.flagTimes[g.flags.indexOf(i)]) : null })),
     exits: (g.exits ?? []).map(({ lat, lng }) => ({ lat, lng })),
-    traps: g.cards.filter((c) => c.deck === 'trap' && c.place && c.setAt).map((c) => ({ lat: c.place!.lat, lng: c.place!.lng, title: CARDS.get(c.id)?.file.title ?? 'Trap', r: CARDS.get(c.id)?.file.trap?.radiusM ?? 100, set: t(c.setAt), at: c.playedAt ? t(c.playedAt) : null, by: n(c.owner ?? c.by), ...(c.playedAt && c.owner && c.owner !== c.by ? { hit: n(c.by) } : {}) })),
+    traps: g.cards.filter((c) => c.deck === 'trap' && c.place && c.setAt).map((c) => ({ lat: c.place!.lat, lng: c.place!.lng, title: CARDS.get(c.id)?.file.title ?? 'Trap', ...(CARDS.get(c.id)?.file.icon ? { icon: CARDS.get(c.id)!.file.icon } : {}), ...(CARDS.get(c.id)?.file.trap?.manual ? { manual: true } : {}), r: CARDS.get(c.id)?.file.trap?.radiusM ?? 100, set: t(c.setAt), at: c.playedAt ? t(c.playedAt) : null, by: n(c.owner ?? c.by), ...(c.playedAt && c.owner && c.owner !== c.by ? { hit: n(c.by) } : {}) })),
     zones, photos, ...(me && n(me) >= 0 ? { me: n(me) } : {}),
   };
 }
