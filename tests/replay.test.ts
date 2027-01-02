@@ -76,7 +76,7 @@ describe('a replay', () => {
     const onPhone = (routes: typeof sent, now: number) => cut(makeReplay({ game: ex.game, messages: ex.messages, routes: new Map(routes), flags: [], photos: [], now }));
     expect(onPhone([...sent].reverse(), ex.end + 90_000), 'and on every phone').toEqual(onPhone(sent, ex.end + 5));
     expect(line.ms).toBeGreaterThan(50_000);
-    expect(line.ms).toBeLessThan(360_000);
+    expect(line.ms).toBeLessThan(615_000);
     r.players.forEach((p, i) => expect(shots.some((s) => s.who.includes(i)), `${p.name} is in it`).toBe(true));
     expect(shots.at(-1)!.kind).toBe('caught');
     let last = -Infinity;
@@ -85,7 +85,7 @@ describe('a replay', () => {
       if (line.pieceAt(t).shot) expect(now, `time never runs backwards in a clip, at ${t}`).toBeGreaterThanOrEqual(t && line.pieceAt(t) === line.pieceAt(t - 50) ? last - 1 : last - 9 * MIN);
       last = now;
       for (const v of Object.values(c)) expect(Number.isFinite(v)).toBe(true);
-      if (t && !(line.pieceAt(t).hard && line.pieceAt(t) !== line.pieceAt(t - 50))) { const b = line.cameraAt(t - 50); expect(Math.abs(c.zoom - b.zoom), `the camera never jumps, at ${t}`).toBeLessThan(0.45); }
+      if (t && !line.cuts.some((c) => c > t - 50 && c <= t)) { const b = line.cameraAt(t - 50); expect(Math.abs(c.zoom - b.zoom), `the camera never jumps, at ${t}`).toBeLessThan(0.45); }
     }
     for (const p of line.pieces) if (p.shot) expect(line.gameAt(line.keyOf(p))).toBeCloseTo(p.shot.key, -2);
   });

@@ -404,7 +404,17 @@ Everyone can see hats in the lobby, in the classic game and in the replay. Durin
 
 ## The replay
 
-When a game ends, everyone can press **Watch the replay** for a 3D film of it, about three to six minutes long. It picks out the biggest moments: flags, catches, close calls, traps, races, meetings and showdowns. In the classic game it also follows the runner through the whole head start, with every bus and train line they took. For the longest trip and the furthest anyone got, time stops while the whole route is drawn on the map, with what it cost. When the third flag is collected, the camera flies past every exit. In Zombies, everyone gets at least one clip, and every catch is shown, along with every time the zone closes in, and whoever wins and loses a showdown. If a runner takes a bus from inside the last zone, once it has finished closing in, there’s a clip of their escape, with any chasers nearby. If a chaser comes within 25 metres of a trap without walking into it, there’s sometimes a clip of that too. The ground inside a trap is yellow, and each trap has its own sign. Races and rendezvous start at the place everyone has to get to. Before the biggest moments, a few short shots build up to them, such as following a chaser down the street, and they never say how it will turn out. Once there’s only one runner left, the camera stays close to them, often from right behind. Clips are mostly in order, but it can go back a few minutes to show what someone else was doing.
+When a game ends, everyone can press **Watch the replay** for a 3D film of it. Most are about seven minutes long. A quiet game’s can be as short as five, and no film is longer than ten.
+
+- **Stories:** it follows one person for a few clips, then hops to somebody they just met, or back to what someone else was up to. Between two clips of the same person, it goes up to the flat map and follows them as time speeds up. Once only two runners are left in Zombies, they get the same attention.
+- **Always shown:** every flag, every catch, the exits opening, and whoever wins and loses a showdown. In Zombies, everyone gets at least one clip.
+- **Picked out from the rest:** close calls, traps, races and meetings, chasers who come within 25 metres of a trap, people hiding, doubling back, getting away by Tube or arriving too late, chasers closing in together, and a caught runner’s first hunt. The longer the film gets, the better a clip has to be to get in.
+- **The zone:** it’s shown closing in three to five times. If not much happened between two of them, they’re shown as one.
+- **The classic game:** it follows the runner through the whole head start, with every bus and train line they took. It shows the chasers catching up during challenges, curses that changed the chase, and everyone choosing an exit. When the third flag is collected, the camera flies past every exit. In a quiet game, it checks in on people now and then.
+- **Long trips:** time stops while the whole route is drawn on the map, with what it cost.
+- **Last buses:** if a runner takes a bus from inside the last zone, once it has finished closing in, there’s a clip of their escape, with any chasers nearby.
+
+The ground inside a trap is yellow, and each trap has its own sign. Races and rendezvous start at the place everyone has to get to. Before the biggest moments, a few short shots build up to them, such as following a chaser down the street, and they never say how it will turn out. Once there’s only one runner left, the camera stays close to them, often from right behind.
 
 When the camera is down in the street, a small map in the corner shows the streets around it.
 

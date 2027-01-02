@@ -52,7 +52,7 @@ export const ACT_S = 5;
 export const confetti = (side: 'runner' | 'chaser'): Bits => ({ mode: 6, ink: side === 'runner' ? [1, 0.36, 0.04] : [0.1, 0.34, 0.95] });
 /** `t` is seconds since it happened. */
 
-export function act(scene: Scene | 'caught' | 'won' | 'surprise' | 'photo' | 'glad' | 'gutted', t: number): Act {
+export function act(scene: Scene | 'caught' | 'won' | 'surprise' | 'photo' | 'glad' | 'gutted' | 'duck', t: number): Act {
   const shake = (fast: number, far: number) => Math.sin(t * fast) * far, startled = Math.max(0, 1 - t / 4.5);
   switch (scene) {
     // Upended and shaken by the ankles until the money falls out.
@@ -75,6 +75,8 @@ export function act(scene: Scene | 'caught' | 'won' | 'surprise' | 'photo' | 'gl
     case 'glad': { const k = during(t, 0.15, 1.7, 0.4); return { pose: { cheer: 0.85 * k, tip: -0.07 * during(t, 1.7, 2.2, 0.22) - 0.07 * during(t, 2.3, 2.8, 0.22) }, bits: [] }; }
     // Losing is a sigh and a slow shake of the head, with everyone able to see them.
     case 'gutted': { const k = ease(clamp((t - 0.3) / 1.1)); return { pose: { droop: 0.85 * k, squash: 1 - 0.03 * k, spin: 0.14 * Math.sin((t - 1.5) * 4.2) * during(t, 1.5, 3.2, 0.4) }, bits: [], beam: { ink: [1, 0.9, 0.55], power: 0.5 * during(t, 0, 5) } }; }
+    // Down small, and very still.
+    case 'duck': { const k = during(t, 0, 6.6, 0.6); return { pose: { squash: 1 - 0.3 * k, droop: 0.55 * k, gait: 0 }, bits: [] }; }
     // Phone up, and held still.
     case 'photo': return { pose: { hold: ease(clamp((t + 2.2) / 0.7)) * ease(clamp((1.5 - t) / 0.6)), tip: 0.03 }, bits: [], phone: true };
     case 'won': return { pose: { lift: Math.abs(Math.sin(t * 4.2)) * 1.1, spin: 6.283 * ease(clamp((t % 1.5) / 0.75)), arms: 0.92 }, bits: [] };

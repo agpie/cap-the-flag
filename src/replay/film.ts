@@ -18,7 +18,7 @@ import { seenAt, whereAt, type Step } from './route';
 import { keepOut } from './streetwise';
 import { roadAt, underBridge } from './models';
 import { act, confetti, type Act } from './scenes';
-import { beatAt, BUS_GO, BUS_THERE, figured, holdMs, lapOf, lineUp, PEOPLE_BY, PEOPLE_FROM, recallAt, SHUTTER, SNAP, snapAt, spotMs, Timeline, type Piece } from './timeline';
+import { beatAt, BUS_GO, BUS_THERE, CLOCK_UP, figured, flatness, holdMs, lapOf, lineUp, PEOPLE_BY, PEOPLE_FROM, recallAt, SHUTTER, SNAP, snapAt, spotMs, Timeline, type Piece } from './timeline';
 import { hatPicture, type Hat, type Wearing } from '../hats';
 import { wordsOn } from '../lines';
 import { Soundtrack } from './music';
@@ -32,10 +32,12 @@ const LOOK: Record<Shot['kind'], [colour: string, art: Icon, label: string]> = {
   zone: ['#c4161c', 'zone', 'Zone'], endgame: ['#c4161c', 'zone', 'The end is near'], together: ['#00706b', 'pin', 'Rendezvous'], meet: ['#00706b', 'pin', 'Rendezvous'], racing: ['#0f6b34', 'flag', 'Race'], holding: ['#8a5200', 'swap', 'Hot potato'], race: ['#0f6b34', 'flag', 'Race'], potato: ['#8a5200', 'swap', 'Hot potato'], pass: ['#8a5200', 'swap', 'Hot potato'],
   showdown: ['#0f6b34', 'help', 'Showdown'], found: ['#0f6b34', 'tick', 'Showdown'], lost: ['#c4161c', 'help', 'Showdown'], challenge: ['#1b3fa0', 'deck', 'Challenge'], stray: ['#c4161c', 'leave', 'Off the map'],
   bus: ['#dc241f', 'bus', 'Bus'], ride: ['#1b3fa0', 'map', 'Journey'], far: ['#1b3fa0', 'map', 'Furthest away'], close: ['#ffc21a', 'capture', 'So close'], dodge: ['#8a5200', 'warn', 'Lucky escape'], journey: ['#10162b', 'map', 'Meanwhile'], alone: ['#c2410c', 'white', 'The last runner'], trek: ['#c2410c', 'map', 'The head start'],
+  hide: ['#c2410c', 'runner', 'Hiding'], late: ['#1b3fa0', 'clock', 'Too late'], uturn: ['#c2410c', 'swap', 'Doubling back'], vanish: ['#c2410c', 'train', 'Gone'], cross: ['#c2410c', 'capture', 'So close'], trains: ['#10162b', 'train', 'So close'], turned: ['#1b3fa0', 'capture', 'Switching sides'], pack: ['#1b3fa0', 'capture', 'Working together'], sweep: ['#1b3fa0', 'sweep', 'A sweep'],
+  outrun: ['#c4161c', 'zone', 'The edge of the zone'], dare: ['#1b3fa0', 'deck', 'Against the clock'], cursed: ['#6b2fa0', 'deadzone', 'Curse'], choose: ['#0f6b34', 'exit', 'The final escape'], guard: ['#1b3fa0', 'exit', 'The final escape'], swap: ['#0f6b34', 'swap', 'The final escape'],
 };
 /** Saying these any earlier would give them away. */
-const SURPRISE: ReadonlySet<Shot['kind']> = new Set(['caught', 'escaped', 'survived', 'trap', 'lost', 'potato', 'race', 'found', 'pass', 'close', 'meet', 'dodge']);
-const SOUND: Partial<Record<Shot['kind'], keyof typeof CHIMES>> = { caught: 'caught', escaped: 'away', survived: 'away', flag: 'flag', trap: 'trap', exits: 'exits', endgame: 'exits', zone: 'careful', close: 'near', dodge: 'near', lost: 'failed', found: 'coins', race: 'coins' };
+const SURPRISE: ReadonlySet<Shot['kind']> = new Set(['caught', 'escaped', 'survived', 'trap', 'lost', 'potato', 'race', 'found', 'pass', 'close', 'meet', 'dodge', 'hide', 'late', 'uturn', 'vanish', 'cross', 'outrun', 'swap', 'dare']);
+const SOUND: Partial<Record<Shot['kind'], keyof typeof CHIMES>> = { caught: 'caught', escaped: 'away', survived: 'away', flag: 'flag', trap: 'trap', exits: 'exits', endgame: 'exits', zone: 'careful', close: 'near', dodge: 'near', late: 'failed', uturn: 'near', outrun: 'near', lost: 'failed', found: 'coins', race: 'coins' };
 const TITLE_MS = 3_600;
 /** Figures are a bit taller than real people, and never smaller than this many pixels. */
 const TALL_M = 2.8, LEAST_PX = 38;
@@ -64,6 +66,7 @@ export class Film {
   private time = make('strong', 'film-clock');
   private card = make('div', 'film-card');
   private bars = make('div', 'film-bars');
+  private black = make('div', 'film-black');
   private flat = false;
   private paints: { flat: ReturnType<typeof flatPaint>; lit: ReturnType<typeof flatPaint> } = { flat: [], lit: [] };
   private photos = make('div', 'film-photos');
@@ -136,7 +139,7 @@ export class Film {
     }));
     this.bar.append(this.play_, track);
     this.buildEnd();
-    this.el.append(this.stage, this.glow, this.over, this.bars, this.inset.el, top, this.photos, this.card, this.back, this.bar, this.intro, this.end, this.wait);
+    this.el.append(this.stage, this.glow, this.over, this.bars, this.inset.el, this.black, top, this.photos, this.card, this.back, this.bar, this.intro, this.end, this.wait);
     this.photos.hidden = this.card.hidden = this.end.hidden = true;
     this.stage.addEventListener('pointerdown', () => this.wake());
     this.el.addEventListener('keydown', (e) => { if (e.key === 'Escape') { if (this.ranks.classList.contains('down')) this.rank(false); else this.close(); } if (e.key === ' ' && e.target === this.el) { e.preventDefault(); this.play_.click(); } });
@@ -629,6 +632,9 @@ export class Film {
     if (shot.setup) return [];
     const since = (film - this.line.keyOf(x)) / 1000, { who } = shot;
     if (x.style === 'snap') { const at = (film - x.start - x.ms * SHUTTER) / 1000; return at < 2 && at > -3 ? who.slice(0, 1).map((i) => ({ who: i, what: 'photo' as const, since: at })) : []; }
+    // Making themselves small, from just before the chaser gets there. And reading what the challenge is.
+    if (shot.kind === 'hide' && now.shot && since > -3.6) return [{ who: who[0], what: 'duck', since: since + 3.6 }];
+    if (x.style === 'clock' && (film - x.start) / x.ms < CLOCK_UP + 0.06) return [{ who: who[0], what: 'photo', since: -1 }];
     if (since < 0 || (!now.shot && film - now.start > 900)) return [];
     const all = (what: Parameters<typeof act>[0], list = who) => list.map((i) => ({ who: i, what, since })), name = (i: number) => this.r.players[i].name;
     if (shot.scene) return all(shot.scene, shot.kind === 'trap' ? who.slice(0, 1) : who);
@@ -639,6 +645,10 @@ export class Film {
       case 'race': return all('won', who.filter((i) => shot.title.startsWith(name(i))));
       case 'potato': return all('blast');
       case 'lost': return all('gutted');
+      case 'dare': return all(/fails/.test(shot.title) ? 'gutted' : 'glad', who.slice(0, 1));
+      case 'late': return all('gutted');
+      case 'uturn': return all('surprise', who.slice(0, 1));
+      case 'cross': return all('surprise');
       case 'pass': case 'close': return all('surprise', shot.kind === 'pass' ? who.slice(1) : who.slice(0, 1));
       default: return [];
     }
@@ -710,8 +720,9 @@ export class Film {
   /** Whatever can be heard at this moment. */
   private noise(film: number) {
     const x = this.line.pieceAt(film), { shot } = x, { noises, heard } = this, key = this.line.keyOf(x), once = (what: string, at: number, play: () => void) => { const id = `${x.start}${what}`; if (film >= at && film < at + 400 && !heard.has(id)) { heard.add(id); play(); } };
-    if (!shot) once('fly', x.start, () => noises.fly(x.ms / 1000));
-    if (x.hard && shot) once('cut', x.start, () => noises.thud(0.55));
+    if (!shot) { if (x.join !== 'fade') once('fly', x.start, () => noises.fly(x.ms / 1000)); }
+    // A build-up and the moment itself are cut together with a thud.
+    if (x.cut && x.hard && shot) once('cut', x.start, () => noises.thud(0.55));
     if (shot && spotMs(shot)) once('spot', x.start + 980, () => noises.thud(0.7));
     if (x.style === 'snap') { once('snap', x.start + x.ms * SHUTTER, () => noises.shutter()); once('flag', key, () => noises.cloth()); }
     if (shot?.beats && x.style !== 'recall') { const { beat, i } = beatAt(x, film); noises.under(beat.mode === 'walk' || beat.mode === 'rest' ? '' : beat.mode); const from = x.start + shot.beats.slice(0, i).reduce((n, b) => n + b.ms, 0); if (beat.mode === 'bus' || beat.mode === 'train') once(`beat${i}`, from, () => (beat.mode === 'bus' ? noises.bell() : noises.doors())); }
@@ -759,6 +770,7 @@ export class Film {
     this.intro.hidden = this.at >= 0;
     // The black bars are for close-ups, so they wait until the camera is down with everyone.
     this.el.classList.toggle('grand', (['opening', 'closing', 'finale'].includes(x.style) || !!shot?.setup) && !!this.end.hidden && this.line.cameraAt(film).zoom > PEOPLE_BY);
+    this.black.style.opacity = x.join === 'fade' ? String(Math.min(1, 1.35 * (1 - Math.abs(2 * ((film - x.start) / x.ms) - 1)))) : '0';
     this.time.textContent = clock(this.line.gameAt(film));
     this.slide.value = String(film);
     this.slide.style.setProperty('--done', `${(film / this.line.ms) * 100}%`);
@@ -953,7 +965,7 @@ export class Film {
     }
 
     // Trails: where everyone was over the last few seconds of film, fading out behind them.
-    const people = r.players.map((p, i) => ({ p, i, now: whereAt(r.routes[i], at), side: sideAt(r, i, at), star: !shot || shot.who.includes(i) || !shot.who.length }));
+    const people = r.players.map((p, i) => ({ p, i, now: whereAt(r.routes[i], at), side: sideAt(r, i, at), star: x.on !== undefined ? i === x.on : !shot || shot.who.includes(i) || !shot.who.length }));
     if (shot?.beats) { const now = x.style === 'recall' ? recallAt(x, film) : { ...beatAt(x, film), at }; if (now) this.drawTrek(c, see, shot, now.beat, now.i, now.at); }
     if (x.style === 'duel') this.drawDuel(c, see, x, at, street);
     if (x.style === 'ride') this.drawRide(c, see, shot!.trip!, at);
@@ -1044,7 +1056,18 @@ export class Film {
       c.fillStyle = t.colour; c.beginPath(); c.roundRect(t.x - wide / 2, t.y, wide, 21, 5); c.fill();
       c.fillStyle = '#fff'; c.fillText(t.words, t.x, t.y + 4);
     }
+    // Where each of them is going, and every runner lighting up as a sweep finds them.
+    for (const [i, to] of shot?.lines ?? []) {
+      const a = people[i]?.now && see(people[i].now!), b = see(to), p = ease(clamp((film - x.start - 900) / 1_400));
+      if (!a || !b || !p) continue;
+      c.setLineDash([0.1, 12]); c.lineCap = 'round'; for (const [ink, wide] of [['#fff', 9], [people[i].side === 'runner' ? '#ff6a1f' : '#3f6fff', 5.5]] as const) { c.strokeStyle = ink; c.lineWidth = wide; c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(a.x + (b.x - a.x) * p, a.y + (b.y - a.y) * p); c.stroke(); } c.setLineDash([]);
+    }
+    if (shot?.kind === 'sweep' && at > shot.key - 1_000) for (const { side, now } of people) {
+      const s = side === 'runner' && now && !now.gap && see(now);
+      if (s) for (const late of [0, 500, 1_000]) { const q = (film - this.line.keyOf(x) - late) / 1_400; if (q > 0 && q < 1) { c.globalAlpha = 1 - q; c.strokeStyle = '#ff6a1f'; c.lineWidth = 6 * (1 - q) + 1; c.beginPath(); c.arc(s.x, s.y, 12 + 60 * q, 0, Math.PI * 2); c.stroke(); c.globalAlpha = 1; } }
+    }
     // How far apart they are goes over everything else, names and all.
+    if (shot && ((x.style === 'clock' && flatness((film - x.start) / x.ms) > 0.9) || (x.style === 'watch' && ['vanish', 'cursed', 'pack'].includes(shot.kind)))) { const [a, b] = [people[shot.who[0]]?.now, people[shot.who[1]]?.now]; if (a && b) this.measure(c, see, b, a); }
     // How close they came to walking in.
     if (x.style === 'edge' && shot?.place && film > this.line.keyOf(x) - 150 && film < this.line.keyOf(x) + 2_800) {
       const on = this.spots[shot.who[0]] ?? people[shot.who[0]]?.now, trap = r.traps.find((t) => distanceM(t, shot.place!) < 2);
@@ -1081,7 +1104,7 @@ export class Film {
     if (!a || !b || Math.hypot(a.x - b.x, a.y - b.y) < 30) return;
     c.setLineDash([2, 10]); c.lineCap = 'round'; c.strokeStyle = '#10162b'; c.lineWidth = 7; c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(b.x, b.y); c.stroke(); c.strokeStyle = '#ffc21a'; c.lineWidth = 4; c.stroke(); c.setLineDash([]);
     // Above them if there isn't room between them.
-    const words = `${Math.round(m)} m`, mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2 - (Math.abs(a.x - b.x) < 130 ? 62 : 0);
+    const words = m < 950 ? `${Math.round(m)} m` : `${(m / 1_000).toFixed(1)} km`, mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2 - (Math.abs(a.x - b.x) < 130 ? 62 : 0);
     c.font = '900 19px Overpass, sans-serif'; const wide = c.measureText('000 m').width + 20;
     c.fillStyle = '#10162b'; c.beginPath(); c.roundRect(mx - wide / 2, my - 15, wide, 30, 7); c.fill(); c.fillStyle = '#ffc21a'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(words, mx, my + 1);
   }

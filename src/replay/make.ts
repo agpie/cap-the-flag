@@ -119,6 +119,21 @@ export function makeReplay({ game: g, messages, routes, flags, photos, thing, ne
     if (e.kind === 'stray') add(e.at, 'stray', [who], 'Off the map', `${nameOf(who)} lost every coin`);
   }
 
+  /** When each challenge began and ended, from the messages that tell everyone's phone the runner is busy. */
+  const daresOf = (): NonNullable<Replay['dares']> => {
+    const all: NonNullable<Replay['dares']> = [], open = new Map<string, number>();
+    for (const { from, body } of messages) {
+      if (body.type !== 'challenge' || body.game !== g.id || n(from) < 0) continue;
+      const when = t(real(body.sent));
+      if (body.busy) { if (!open.has(from)) open.set(from, when); continue; }
+      const began = open.get(from);
+      open.delete(from);
+      if (began === undefined || when <= began) continue;
+      const won = g.money.find((e) => e.kind === 'earn' && dares.has(e.label) && Math.abs(t(e.at) - when) < 20_000);
+      if (won || body.penaltyUntil > body.sent) all.push({ who: n(from), from: began, to: when, won: !!won, ...(won?.kind === 'earn' ? { coins: won.amount } : {}) });
+    }
+    return all;
+  };
   const zones: Replay['zones'] = [];
   if (g.z) {
     const stages = stagesOf(g);
@@ -230,7 +245,7 @@ export function makeReplay({ game: g, messages, routes, flags, photos, thing, ne
     headMs: g.headStartMs, start: { lat: g.start.lat, lng: g.start.lng, name: g.start.name }, routes: drawn.map(smooth), trips: trips.sort((a, b) => a.from - b.from),
     moments: moments.sort((a, b) => a.at - b.at || (a.title < b.title ? -1 : 1)),
     flags: flags.map((f, i) => ({ lat: f.lat, lng: f.lng, name: f.name, at: g.flags.includes(i) ? t(g.flagTimes[g.flags.indexOf(i)]) : null })),
-    exits: (g.exits ?? []).map(({ lat, lng }) => ({ lat, lng })),
+    exits: (g.exits ?? []).map(({ lat, lng }) => ({ lat, lng })), exitNames: (g.exits ?? []).map((e) => near?.(e) ?? undefined), ...(g.z ? {} : { dares: daresOf() }),
     traps: g.cards.filter((c) => c.deck === 'trap' && c.place && c.setAt).map((c) => ({ lat: c.place!.lat, lng: c.place!.lng, title: CARDS.get(c.id)?.file.title ?? 'Trap', ...(CARDS.get(c.id)?.file.icon ? { icon: CARDS.get(c.id)!.file.icon } : {}), ...(CARDS.get(c.id)?.file.trap?.manual ? { manual: true } : {}), r: CARDS.get(c.id)?.file.trap?.radiusM ?? 100, set: t(c.setAt), at: c.playedAt ? t(c.playedAt) : null, by: n(c.owner ?? c.by), ...(c.playedAt && c.owner && c.owner !== c.by ? { hit: n(c.by) } : {}) })),
     zones, photos, ...(me && n(me) >= 0 ? { me: n(me) } : {}),
   };
