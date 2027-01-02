@@ -201,7 +201,7 @@ function invent(kind: 'zombies' | 'classic', kit: Kit, random: () => number): Ma
     const keep = () => who.map((p) => ({ node: p.node, t: p.t, steps: [...p.steps] })), back = (to: ReturnType<typeof keep>) => who.forEach((p, i) => { Object.assign(p, { node: to[i].node, t: to[i].t, steps: [...to[i].steps] }); });
     const was = keep(), against = people.filter((o) => who.some((p) => p.chaser !== o.chaser));
     let best: { near: number; then: ReturnType<typeof keep>; more: unknown } | null = null;
-    for (let go = 0; go < 5; go++) {
+    for (let go = 0; go < 9; go++) {
       if (go) back(was);
       const more = act();
       let near = Infinity;
@@ -219,7 +219,7 @@ function invent(kind: 'zombies' | 'classic', kit: Kit, random: () => number): Ma
   const chase = (when: number, r: Person, caught: boolean, done?: number) => {
     when = begin(when);
     const c = closestChaser(r.steps.at(-1)!), act = () => pursue(when, r, c, caught, done);
-    const t = caught ? act() : apart([r, c], between(14, 40), Math.min(r.t, c.t), act);
+    const t = caught ? act() : apart([r, c], between(28, 60), Math.min(r.t, c.t), act);
     if (caught) {
       say(r, t, { type: 'caught', game: G, how: 'touch', at: t });
       if (z) { r.chaser = true; for (const p of [r, c]) stand(p, t + between(60, 120) * SEC); }
@@ -234,7 +234,7 @@ function invent(kind: 'zombies' | 'classic', kit: Kit, random: () => number): Ma
     const open = inside(somewhere(r.node, 120, Math.max(300, ((when - r.t) / SEC - long) * WALK * 0.7)), r.node);
     const end = done ?? somewhere(open, long * 1.1, long * 1.6) ?? somewhere(open, 120, 420) ?? inside(null, open);
     const run = streets.path(open, end), secs = (run?.m ?? 200) / (caught ? 1.25 : 1.5);
-    const first = Math.max(r.t + MIN, when - secs * SEC), lag = between(24, 38) * SEC;
+    const first = Math.max(r.t + MIN, when - secs * SEC), lag = (caught ? between(24, 38) : between(34, 52)) * SEC;
     wander(r, first, open); wander(c, Math.max(c.t + 30 * SEC, r.t + lag), open);
     go(r, end, undefined, caught ? 1.25 : 1.5);
     if (caught) {
@@ -243,8 +243,10 @@ function invent(kind: 'zombies' | 'classic', kit: Kit, random: () => number): Ma
     }
     const half = run ? run.nodes[Math.floor(run.nodes.length * 0.55)] : open;
     go(c, half); stand(c, c.t + between(20, 50) * SEC);
-    const safe = somewhere(r.node, 250, 700, (p) => distanceM(p, streets.nodes[half]));
-    if (safe !== null) go(r, safe, undefined, 1.5);
+    // Away from the chaser, and not back past them.
+    const clear = (n: number) => Math.min(...(streets.path(r.node, n)?.nodes ?? [half]).map((k) => distanceM(streets.nodes[k], streets.nodes[half])));
+    const safe = Array.from({ length: 8 }, () => somewhere(r.node, 200, 700)).filter((n) => n !== null).map((n) => ({ n, m: clear(n) })).sort((a, b) => b.m - a.m)[0];
+    if (safe && safe.m > 35) go(r, safe.n, undefined, 1.5); else stand(r, c.t);
     return Math.max(r.t, c.t);
   };
   const setTrap = (when: number, p: Person) => {
@@ -315,6 +317,8 @@ function invent(kind: 'zombies' | 'classic', kit: Kit, random: () => number): Ma
     const late = what === 'race' ? between(35, 70) * SEC : 0;
     apart([b], 90, b.t, () => wander(b, Math.max(when, a.t) + late, spot));
     if (what !== 'race') stand(a, b.t);
+    // A rendezvous isn't over until they're both there.
+    if (what === 'rendezvous') a.t = b.t = Math.max(a.t, b.t);
     if (a.t < from + 11.5 * MIN) zombie(a, a.t, what === 'potato' ? { do: 'pass', n, to: b.id } : { do: 'reach', n });
     if (what !== 'potato' && a.t < from + 11.5 * MIN) { snap(n, a, what, what === 'rendezvous' ? 2 : 1); if (what === 'rendezvous' && random() < 0.5) snap(n, b, what, 2); }
     if (what === 'potato') {

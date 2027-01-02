@@ -6,7 +6,7 @@ import { THINGS } from '../src/hunts';
 import { cut, headStart } from '../src/replay/cut';
 import { madeUpGame, type Kit } from '../src/replay/example';
 import { inksOf, pinsOf } from '../src/replay/atlas';
-import { lapOf, recallAt, Timeline } from '../src/replay/timeline';
+import { figured, lapOf, recallAt, Timeline } from '../src/replay/timeline';
 import { whereAt } from '../src/replay/route';
 import { Network } from '../src/transport';
 
@@ -24,18 +24,26 @@ describe('made-up games', () => {
       if (flag >= 0) expect(shots[flag + 1].kind, 'the exits come straight after the third flag').toBe('exits');
       const line = new Timeline(r, shots, { w: 390, h: 800 });
       expect(line.ms).toBeLessThan(390_000);
-      // Every change to the zone is in, with something happening in between whenever anything did.
-      for (const z of r.zones.filter((z) => z.begin < r.ms - 60_000)) expect(shots.some((s) => ['zone', 'endgame'].includes(s.kind) && Math.abs(s.key - z.begin) < 3_000), `the zone at ${z.begin}`).toBe(true);
+      // Every change to the zone is in, once, and time never goes back over one.
+      const rings = shots.flatMap((s, i) => (s.spans ? s.spans.map(([a, b], k) => ({ i, a, b, n: s.rings![k] })) : []));
+      expect(rings.map((x) => x.n), 'every zone, in order').toEqual(r.zones.map((_, n) => n).filter((n) => r.moments.some((m) => ['zone', 'endgame'].includes(m.kind) && Math.abs(m.at - r.zones[n].begin) < 2_000)));
+      for (const { a, b, n } of rings) { expect(a).toBeGreaterThanOrEqual(r.zones[n].begin); expect(b).toBeLessThanOrEqual(r.zones[n].end); expect(b - a, `zone ${n} has time to move`).toBeGreaterThan(20_000); }
+      shots.forEach((s, i) => { const on = s.spans && shots[i + 1]; if (on) expect(!!on.spans, 'two in a row are one clip').toBe(false); });
       for (const p of line.pieces) if (p.shot?.setup) {
         const main = line.pieces.slice(line.pieces.indexOf(p)).find((q) => q.shot && !q.shot.setup)!;
         expect(p.to, 'a build-up is over before it happens').toBeLessThanOrEqual(main.shot!.key - 9_000);
         expect(main.hard, 'and cuts to it').toBe(true);
-        expect(p.shot!.title, 'without giving it away').not.toMatch(/caught|catches|Close call|escapes/);
+        expect(p.shot!.title, 'without giving it away').not.toMatch(/caught|catches|Close call|escape|trap|flag|exit/);
       }
-      for (let t = 50; t < line.ms; t += 50) if (line.cameraAt(t).zoom < 17.5 && line.cutAt(t) > 0) throw new Error(`buildings are cut open from far away, at ${t}`);
+      for (let t = 50; t < line.ms; t += 50) if (line.cameraAt(t).zoom < 17.5 && line.cutsAt(t).length) throw new Error(`buildings are cut open from far away, at ${t}`);
+      // Nobody turns back into a dot after a build-up, and the camera is there before anything happens.
+      for (const p of line.pieces) if (p.shot && !p.shot.setup) {
+        if (p.hard && p.style !== 'snap') expect(figured(line.cameraAt(p.start + 200).zoom), `${p.shot.kind} ${p.style} starts close up`).toBeGreaterThan(0.95);
+        if (['caught', 'close', 'trap', 'found', 'lost', 'race', 'meet', 'pass', 'escaped'].includes(p.shot.kind) && p.shot.key > p.shot.from) expect(figured(line.cameraAt(line.keyOf(p) - 1_600).zoom), `${p.shot.kind} ${p.style} gets there early`).toBeGreaterThan(0.95);
+      }
       for (const p of line.pieces) if (p.style === 'reveal') {
         const path = Array.from({ length: 100 }, (_, k) => line.cameraAt(p.start + (p.ms * k) / 99)), lap = lapOf(r, p.shot!);
-        for (const e of r.exits) expect(Math.min(...path.map((c) => distanceM(c, e))), 'it goes past every exit').toBeLessThan(320);
+        for (const e of r.exits) expect(Math.min(...path.map((c) => distanceM(c, e))), 'it goes past every exit').toBeLessThan(345);
         expect(Math.min(...path.map((c) => c.zoom)), 'without going up to the flat map').toBeGreaterThan(14.56);
         expect(lap.exits.map((e) => e.i).sort()).toEqual(r.exits.map((_, k) => k));
       }

@@ -6,7 +6,7 @@ import type { Scene } from '../kit/card';
  * (1 is normal). Arms go from 0, by their sides, to 1, straight up. Gait is how big their steps are, from 0 to 1,
  * and stride is where they are in a step. Droop is how far the head and shoulders hang, kick swings one leg out in front,
  * and hold brings both hands up in front of the face, such as to take a photo.
- * Cheer puts one fist in the air and the other hand on their hip, for whoever won.
+ * Cheer puts one fist up and the other hand on their hip.
  */
 export interface Pose { lift: number; spin: number; roll: number; tip: number; squash: number; arms: number; gait: number; stride: number; droop?: number; kick?: number; hold?: number; cheer?: number }
 type V = [number, number, number];
@@ -52,7 +52,7 @@ export const ACT_S = 5;
 export const confetti = (side: 'runner' | 'chaser'): Bits => ({ mode: 6, ink: side === 'runner' ? [1, 0.36, 0.04] : [0.1, 0.34, 0.95] });
 /** `t` is seconds since it happened. */
 
-export function act(scene: Scene | 'caught' | 'won' | 'surprise' | 'photo', t: number): Act {
+export function act(scene: Scene | 'caught' | 'won' | 'surprise' | 'photo' | 'glad' | 'gutted', t: number): Act {
   const shake = (fast: number, far: number) => Math.sin(t * fast) * far, startled = Math.max(0, 1 - t / 4.5);
   switch (scene) {
     // Upended and shaken by the ankles until the money falls out.
@@ -71,6 +71,10 @@ export function act(scene: Scene | 'caught' | 'won' | 'surprise' | 'photo', t: n
     case 'fog': return { pose: { spin: Math.sin(t * 1.6) * 1.8, arms: 0.42 * during(t, 0.2, 4.8), gait: 0.25, stride: t * 4 }, bits: [{ mode: 3, ink: [0.8, 0.83, 0.88] }] };
     // A start, then the head and shoulders drop. They shake their head, and kick at the ground.
     case 'caught': { const k = ease(clamp((t - 0.35) / 0.9)), foot = during(t, 2.9, 3.5, 0.28); return { pose: { lift: hop(t, 0.35, 0.3), tip: -0.1 * k, squash: 1 - 0.045 * k, droop: 1.15 * k + 0.1 * Math.sin(t * 1.7) * k, spin: 0.16 * Math.sin((t - 1.3) * 6.5) * during(t, 1.3, 2.7, 0.3), arms: 0.3 * during(t, 0, 0.5, 0.12), kick: foot * 0.95 - 0.5 * during(t, 2.5, 3.05, 0.22) }, bits: t > 3.05 ? [{ mode: 7, ink: [0.6, 0.55, 0.5], since: 3.05 }] : [] }; }
+    // Finding something in time is only worth a quick fist, and a nod.
+    case 'glad': { const k = during(t, 0.15, 1.7, 0.4); return { pose: { cheer: 0.85 * k, tip: -0.07 * during(t, 1.7, 2.2, 0.22) - 0.07 * during(t, 2.3, 2.8, 0.22) }, bits: [] }; }
+    // Losing is a sigh and a slow shake of the head, with everyone able to see them.
+    case 'gutted': { const k = ease(clamp((t - 0.3) / 1.1)); return { pose: { droop: 0.85 * k, squash: 1 - 0.03 * k, spin: 0.14 * Math.sin((t - 1.5) * 4.2) * during(t, 1.5, 3.2, 0.4) }, bits: [], beam: { ink: [1, 0.9, 0.55], power: 0.5 * during(t, 0, 5) } }; }
     // Phone up, and held still.
     case 'photo': return { pose: { hold: ease(clamp((t + 2.2) / 0.7)) * ease(clamp((1.5 - t) / 0.6)), tip: 0.03 }, bits: [], phone: true };
     case 'won': return { pose: { lift: Math.abs(Math.sin(t * 4.2)) * 1.1, spin: 6.283 * ease(clamp((t % 1.5) / 0.75)), arms: 0.92 }, bits: [] };

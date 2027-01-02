@@ -651,14 +651,11 @@ Whichever is most unusual replaces the second line.
 
 #### Building up to a moment
 
-Short shots before some of the clips above, with the same words for a catch and a close call, so nobody knows which it will be.
+Short shots before some of the clips above, with the same words for a catch and a close call, so nobody knows which it will be. The shots before a trap, a flag or an escape have no words, because they’d spoil it.
 
 | First line | Second line | When it shows |
 | --- | --- | --- |
 | *Theo* is after *Sam* | Getting closer / Not far behind | Before a catch or a close call. From above, it also shows how far apart they are, such as *85 m* |
-| *Zara* is heading for a trap | *Pickpocket* | Before a trap goes off |
-| *Omar* is close to a flag |  | Before a flag |
-| *Rae* heads for an exit |  | Before an escape |
 | *Priya* still has the hot potato |  | Before it’s passed on |
 
 #### The zone, in Zombies
@@ -667,6 +664,15 @@ Short shots before some of the clips above, with the same words for a catch and 
 | --- | --- | --- |
 | Zone *2* | The zone starts closing in | A circle starts moving |
 | Endgame | The last zone starts closing in | The last one does |
+| Zones *2* and *3* / Zones *1* to *3* | They close in one after the other | Nothing happened in between, so they share a clip |
+| Endgame | The last zones close in | The same, when one of them is the last |
+
+#### The last runner, in Zombies
+
+| First line | Second line | When it shows |
+| --- | --- | --- |
+| *Cleo* is the last one left | With *8* people after them | Soon after the last catch but one |
+| Still only *Cleo* | *Finn* is the closest, *270 m* away | Later on, if they last over 9 minutes |
 
 #### Shared challenges, in Zombies
 

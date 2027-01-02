@@ -72,7 +72,11 @@ export class City implements CustomLayerInterface {
   readonly type = 'custom' as const;
   readonly renderingMode = '3d' as const;
   /** How much of the city has risen, how far into the film it is, and what the camera is watching. */
-  grow = 1; time = 0; cut = 0;
+  grow = 1; time = 0;
+  /** Who has to be seen through any buildings in front of them, and how far to open those up. There's room for four. */
+  cuts: (LatLng & { cut: number })[] = [];
+  /** Who trees shouldn't be in front of. */
+  watched: LatLng[] = [];
   /** Whether trees move out of the way. */
   /** How red it is outside the zone. */
   red = 0.6;
@@ -322,11 +326,11 @@ export class City implements CustomLayerInterface {
     // By night the moon does the sun's job.
     const day = this.sun.height > -0.8, height = ((day ? Math.max(this.sun.height, 3) : 42) * Math.PI) / 180, way = ((day ? this.sun.bearing : 140) * Math.PI) / 180;
     const sun: V3 = [Math.sin(way) * Math.cos(height), -Math.cos(way) * Math.cos(height), Math.sin(height)];
-    const { zenith, horizon, sun: glare, night } = this.light, lit = [...this.places].sort((a, b) => b.power - a.power), target = this.local(this.watching);
+    const { zenith, horizon, sun: glare, night } = this.light, lit = [...this.places].sort((a, b) => b.power - a.power), four = (list: (LatLng & { cut: number })[]) => [0, 1, 2, 3].flatMap((i) => (list[i] ? [...this.local(list[i]), list[i].cut, 0] : [0, 0, 0, 0]));
     const common = (p: Program, flat = false) => {
       const s = this.use(p);
       s.m('uView', view); s.v2('uRange', range); s.f('uGrow', this.grow * (1 - this.flatness)); s.f('uTime', this.time); s.f('uFlip', 1); s.v3('uShadow', [0, 0, 0]);
-      s.v3('uEye', eye); s.v2('uTarget', target); s.f('uCut', this.cut); s.f('uGap', Math.min(20, Math.max(7, away * 0.06)));
+      s.v3('uEye', eye); s.f('uGap', Math.min(20, Math.max(7, away * 0.06)));
       if (flat) return s;
       s.v3('uSun', sun); s.v3('uSunColour', glare); s.v3('uZenith', zenith); s.v3('uHorizon', horizon); s.v3('uGroundLight', blend(horizon.map((v) => v * 0.28) as V3, [0.05, 0.045, 0.05], night));
       s.v3('uZone', this.wall ? [...this.local(this.wall), this.wall.r] : [0, 0, 0]); s.f('uRed', this.red); s.f('uNight', night); s.f('uHaze', mix(0.00009, 0.00016, night)); s.f('uLit', 1); s.f('uMirror', 0);
@@ -362,7 +366,7 @@ export class City implements CustomLayerInterface {
       let w = common(programs.water); w.f('uOver', 0); water(w, wet);
       if (this.detail > 1) {
         gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.stencilFunc(gl.EQUAL, 1, 255); gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP);
-        const s = common(programs.building); s.f('uFlip', -1); s.f('uMirror', 1); s.f('uCut', 0);
+        const s = common(programs.building); s.f('uFlip', -1); s.f('uMirror', 1); s.list4('uWho[0]', four([]));
         statues(s);
         walls(s, seen.filter((t) => wet.some((v) => Math.hypot(v.corner[0] - t.corner[0], v.corner[1] - t.corner[1]) < size * 1.1)).slice(0, 5));
         gl.clear(gl.DEPTH_BUFFER_BIT); gl.disable(gl.DEPTH_TEST);
@@ -371,8 +375,8 @@ export class City implements CustomLayerInterface {
     }
     gl.disable(gl.STENCIL_TEST); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.disable(gl.BLEND);
     const solid = common(programs.building);
-    walls(solid, seen); solid.f('uCut', this.under ? this.prune : 0); statues(solid);
-    if (this.detail > 0) { const q = common(programs.tree); q.f('uCut', this.prune); woods(q); }
+    solid.list4('uWho[0]', four(this.cuts)); walls(solid, seen); if (!this.under) solid.list4('uWho[0]', four([])); statues(solid);
+    if (this.detail > 0) { const q = common(programs.tree); q.list4('uWho[0]', four(this.watched.map((p) => ({ ...p, cut: this.prune })))); woods(q); }
     this.folk(common, sun, height, turn, pitch);
     this.signs(lit, common);
 
