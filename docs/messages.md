@@ -695,6 +695,22 @@ A race, a meeting and a showdown are each one clip. It starts with the first of 
 | Nobody found one | Now the chasers can see *Alex and Sam* | Time ran out on everyone. The clip follows all of them |
 | *Alex* escapes on a bus | The *91* to *Hornsey Rise*, *2 stops* for *240* coins. Then “From *Aldwych* to *Kingsway*” | A runner takes a bus from inside the last zone, once it has finished closing in |
 | *Alex* just misses a trap | *Sam*’s *Slippery* was *10 m* away. Within about 5 m, “*Sam*’s *Slippery* was right there” | A chaser comes within 25 m of a trap that’s still set, and doesn’t walk into it |
+| *Alex* keeps still | *Jo* goes by, *60 m* away | A runner stays put while a chaser passes within 120 m |
+| *Jo* is *two minutes* too late | *Alex* is *400 m* away by now | A chaser gets to where a runner was a few minutes before |
+| *Alex* turns back | *Jo* was *80 m* ahead | A runner doubles back with a chaser ahead of them |
+| *Alex* gets away by Tube | *Jo* was *200 m* behind. Now it’s *2.4 km* | They go underground with a chaser close by |
+| *Alex* and *Jo* pass each other underground | Neither of them knew | Their trains pass, going opposite ways |
+| *Alex* and *Sam* nearly bump into each other | Both of them still hiding from everyone else | Two runners in Zombies pass within 24 m |
+| *Sam* is a chaser now | *Alex* is *200 m* away / And after *Alex*, who they *met up with* *20 minutes* ago | The first time someone who’s been caught gets near a runner |
+| *Three* chasers close in on *Alex* / They come at *Alex* from both sides | *Jo* is the closest | Zombies / the classic game |
+| A sweep shows every runner | *Jo and Theo* both turn towards *Alex* | Chasers change direction after a sweep |
+| *Alex* gets back inside / *Alex* just keeps ahead of the zone | Just as the zone was leaving them behind / The edge is *20 m* behind | The edge of the zone almost gets them |
+| *Alex* starts a challenge | The chasers have a few minutes to catch up | The classic game, until it’s over |
+| *Alex* wins *600* coins / *Alex* fails the challenge | *Jo* got within *150 m* / No trains or buses for a while, and *Jo* is *150 m* away | It’s over |
+| *Alex* curses the chasers | They were catching up. Four minutes later, *200 m* is *650 m* | A curse that changed the chase, in the classic game |
+| *Alex* picks an exit | The one near *Bank*, *900 m* away | They start heading for one |
+| *Alex* changes their mind | Now it’s the one near *Bank* | They head for a different one |
+| The chasers make a guess / The chasers split up / *Jo* waits at an exit | *Jo and Theo* head for an exit / Each after a different exit / They only have to be right once | After the exits open |
 
 #### Anyone who isn’t in a bigger moment
 
@@ -702,8 +718,8 @@ Only in Zombies, where everyone gets a clip. “Meanwhile” shows above any cap
 
 | First line | Second line | When it shows |
 | --- | --- | --- |
-| *Jo* | On the run | A runner |
-| *Jo* | On the hunt | A chaser |
+| *Jo* is on the run | *Theo* is *600 m* away | A runner, in a quiet part of the game |
+| *Jo* is still searching | *Alex* is *600 m* away | A chaser, in a quiet part of the game |
 
 #### Captions made up for demos
 

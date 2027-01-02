@@ -1,6 +1,6 @@
 /** Where the film is and where the camera looks, at every moment of it. Nothing here draws anything. */
 import { bearingDeg, distanceM, travel, type LatLng } from '../geo';
-import { SPOT_MS, sideAt, type Beat, type LeadStyle, type Shot } from './cut';
+import { SPOT_MS, WATCHED, sideAt, type Beat, type LeadStyle, type Shot } from './cut';
 import type { Circle, Replay } from './types';
 import { roadAt } from './models';
 import { whereAt } from './route';
@@ -8,7 +8,15 @@ import { diceOf } from './words';
 
 export interface Camera { lat: number; lng: number; zoom: number; pitch: number; bearing: number }
 /** One piece of film: a shot, or the quick trip from one to the next. */
-export interface Piece { start: number; ms: number; shot: Shot | null; from: number; to: number; style: Style; /** Which way it turns, and where it starts from. */ way: number; turn: number; /** Turned this much further round, to see past a building, and this much closer and lower. */ swing: number; closer: number; tilt: number; /** It starts with a cut, and not a glide. */ hard?: boolean }
+export interface Piece { start: number; ms: number; shot: Shot | null; from: number; to: number; style: Style; /** Which way it turns, and where it starts from. */ way: number; turn: number; /** Turned this much further round, to see past a building, and this much closer and lower. */ swing: number; closer: number; tilt: number; /** It starts close up, and not from high up. */ hard?: boolean; /** It starts with a cut, and not a glide. */ cut?: boolean; /** How it gets from one clip to the next. */ join?: Join; /** Who it stays with on the way. */ on?: number }
+/**
+ * Ways to get from one clip to the next, other than a straight cut:
+ * - glide: up over the rooftops and down again
+ * - follow: up to the flat map, along with somebody as time speeds up, and back down when they get there
+ * - fade: to black and back, somewhere else
+ * - low: along the streets, with time standing still, from whoever won a showdown to whoever lost it
+ */
+export type Join = 'glide' | 'follow' | 'fade' | 'low';
 
 /**
  * Ways to film something:
@@ -34,9 +42,11 @@ export interface Piece { start: number; ms: number; shot: Shot | null; from: num
  * - duel: follows everyone in a race or a meeting from above, then comes down for the finish
  * - edge: looks past a chaser at the trap they're about to miss
  * - ride: waits at a bus stop with someone, follows their bus from above, and is there when they get off
+ * - watch: from high up, or the flat map, with everyone in it and anywhere they're heading
+ * - clock: close up on someone starting a challenge, then high up as the chasers come, and back down for how it ends
  * - snap: right beside someone taking a photo, then up and away to see the flag
  */
-export type Style = 'orbit' | 'chase' | 'hunter' | 'side' | 'drop' | 'pull' | 'tripod' | 'sweep' | 'finale' | 'opening' | 'closing' | 'map' | 'trek' | 'snap' | 'reveal' | 'recall' | 'duel' | 'ring' | 'line' | 'facing' | 'round' | 'ride' | 'edge' | LeadStyle;
+export type Style = 'orbit' | 'chase' | 'hunter' | 'side' | 'drop' | 'pull' | 'tripod' | 'sweep' | 'finale' | 'opening' | 'closing' | 'map' | 'trek' | 'snap' | 'reveal' | 'recall' | 'duel' | 'ring' | 'line' | 'facing' | 'round' | 'ride' | 'edge' | 'watch' | 'clock' | LeadStyle;
 /** These turn to wherever there's a clear view by themselves. */
 const LINED: ReadonlySet<Style> = new Set(['opening', 'snap', 'recall']);
 const PEOPLE: readonly Style[] = ['chase', 'hunter', 'side'];
@@ -47,7 +57,12 @@ const STYLES: Partial<Record<Shot['kind'], readonly Style[]>> = {
   race: ['duel'], potato: ['chase', 'orbit', 'drop'], pass: ['tripod', 'side', 'drop', 'orbit'], showdown: ['sweep', 'pull', 'orbit'], found: ['side', 'drop', 'chase'], lost: ['drop', 'side', 'orbit'],
   racing: ['pull', 'drop', 'orbit'], together: ['pull', 'drop'], holding: ['chase', 'orbit'],
   alone: ['shoulder', 'round'], stray: ['drop', 'chase'], close: ['hunter', 'chase', 'side', 'tripod', 'drop'], journey: ['side', 'chase', 'sweep'],
+  hide: ['facing'], late: ['tripod', 'side', 'orbit'], uturn: ['chase', 'side', 'drop'], cross: ['tripod', 'drop', 'orbit'], turned: ['chase', 'side', 'drop'], outrun: ['chase', 'side', 'tripod'], dare: ['clock'],
+  ...Object.fromEntries([...WATCHED].map((k) => [k, ['watch']])),
 };
+/** How far through a clip about a challenge the camera goes up, and comes back down. */
+export const CLOCK_UP = 0.24, CLOCK_DOWN = 0.7;
+const FADE_MS = 900;
 /** How far through a clip about a bus it sets off, and how far through it gets there. */
 export const BUS_GO = 0.31, BUS_THERE = 0.74;
 /** How much of a zone closing in is seen from down by its edge, and how long that is in the game. */
@@ -68,9 +83,9 @@ const keyAt = (shot: Shot) => { const extra = spotMs(shot); return (extra + keyO
 export const spotMs = (shot: Shot) => ((shot.kind === 'race' || shot.kind === 'meet') && shot.place && !shot.setup ? SPOT_MS : 0);
 /** When everyone in a race, a meeting or a showdown sets off. */
 export const holdMs = (shot: Shot) => (spotMs(shot) ? SPOT_MS + 900 : HOLD_MS);
-const keyOf_ = (shot: Shot) => shot.kind === 'zone' || shot.kind === 'endgame' ? 0.002 : ((shot.setup ? 0.999 : (shot.kind === 'found' || shot.kind === 'lost') && shot.began !== undefined ? 0.76 : ['trap', 'potato', 'lost'].includes(shot.kind) ? 0.46 : shot.kind === 'bus' ? BUS_GO : shot.kind === 'race' || shot.kind === 'meet' ? 0.76 : shot.kind === 'flag' ? 0.68 : shot.kind === 'ride' || shot.kind === 'far' ? 0.3 : 0.62) * (shot.ms - (shot.photoMs ?? 0))) / shot.ms;
+const keyOf_ = (shot: Shot) => shot.kind === 'zone' || shot.kind === 'endgame' ? 0.002 : ((shot.setup ? 0.999 : (shot.kind === 'found' || shot.kind === 'lost') && shot.began !== undefined ? 0.76 : ['trap', 'potato', 'lost'].includes(shot.kind) ? 0.46 : shot.kind === 'dare' ? 0.84 : shot.kind === 'bus' ? BUS_GO : shot.kind === 'race' || shot.kind === 'meet' ? 0.76 : shot.kind === 'flag' ? 0.68 : shot.kind === 'ride' || shot.kind === 'far' ? 0.3 : 0.62) * (shot.ms - (shot.photoMs ?? 0))) / shot.ms;
 /** These come right down to the street. Flags begin there, then go up to where they look best. */
-const TIGHT: ReadonlySet<Shot['kind']> = new Set(['caught', 'escaped', 'survived', 'trap', 'meet', 'race', 'pass', 'potato', 'found', 'lost', 'close', 'stray']);
+const TIGHT: ReadonlySet<Shot['kind']> = new Set(['caught', 'escaped', 'survived', 'trap', 'meet', 'race', 'pass', 'potato', 'found', 'lost', 'close', 'stray', 'hide', 'late', 'uturn', 'cross', 'turned', 'outrun']);
 /** As close as it comes, on an ordinary phone, and how long the opening spends with everyone at the start. */
 /** People turn from dots into figures between these zooms. Buildings only ever open up to show a figure, so they start and finish together. */
 export const PEOPLE_FROM = 17.5, PEOPLE_BY = 18.1;
@@ -98,6 +113,8 @@ function dive(high: { lat: number; lng: number; zoom: number }, low: { lat: numb
   const zoom = mix(high.zoom, low.zoom, q), off = (1 - q) * 2 ** (high.zoom - zoom);
   return { lat: low.lat + (high.lat - low.lat) * off, lng: low.lng + (high.lng - low.lng) * off, zoom };
 }
+/** How far up the camera is in a clip about a challenge: 0 in the street, and 1 once it can see the chasers. */
+export const flatness = (p: number) => ease(clamp((p - CLOCK_UP) / 0.11)) * (1 - ease(clamp((p - CLOCK_DOWN) / 0.12)));
 /** Which stretch of the head start is on screen, and how far through it is. */
 export function beatAt(x: Piece, film: number): { beat: Beat; p: number; i: number } {
   const beats = x.shot!.beats!;
@@ -137,6 +154,8 @@ export class Timeline {
   readonly ms: number;
   private path: Camera[] = [];
   private parts: number[] = [];
+  /** Every moment of the film where the picture changes at once. */
+  cuts: number[] = [];
 
   constructor(readonly r: Replay, readonly shots: readonly Shot[], private size: { w: number; h: number }, private calm = false) {
     let start = 0;
@@ -145,26 +164,25 @@ export class Timeline {
     let before: Style | null = null;
     shots.forEach((shot, i) => {
       const last = shots[i - 1], lead = shot.lead ?? [], from = lead[0]?.from ?? shot.from;
+      let cut = false;
       if (last) {
-        const skip = Math.abs(from - last.to);
-        const ms = shot.kind === 'exits' ? 300 : Math.round(Math.min(2_800, 1_500 + (skip / 60_000) * 90));
-        this.pieces.push({ start, ms, shot: null, from: last.to, to: shot.meanwhile || last.kind === 'zone' || last.kind === 'endgame' ? from : Math.max(last.to, from), style: 'orbit', way: roll() < 0.5 ? -1 : 1, turn: roll() * 360, swing: 0, closer: 0, tilt: 0, ...(last.kind === 'alone' ? { hard: true } : {}) });
-        start += ms;
+        const join = this.joining(last, shot, from, i), base = { start, shot: null, from: last.to, to: shot.meanwhile || last.rings ? from : Math.max(last.to, from), style: 'orbit' as const, way: roll() < 0.5 ? -1 : 1, turn: roll() * 360, swing: 0, closer: 0, tilt: 0 };
+        if (join) { this.pieces.push({ ...base, ...join, ...(last.kind === 'alone' && join.join !== 'fade' ? { cut: true } : {}) }); start += join.ms; } else cut = true;
       }
       // The build-up, one straight after another, and then the moment itself.
       lead.forEach((l, k) => {
-        const way = roll() < 0.5 ? -1 : 1, setup: Shot = { from: l.from, key: l.to, to: l.to, ms: l.ms, who: shot.who, kind: shot.kind, title: l.title, words: l.words, fact: '', setup: true, ...(l.place ? { place: l.place } : {}), ...(shot.meanwhile ? { meanwhile: true } : {}), ...(shot.alone ? { alone: true } : {}) };
-        this.pieces.push({ start, ms: l.ms, shot: setup, from: l.from, to: l.to, style: l.style, way, turn: 0, swing: 0, closer: 0, tilt: 0, ...(k ? { hard: true } : {}) });
+        const way = roll() < 0.5 ? -1 : 1, setup: Shot = { from: l.from, key: l.to, to: l.to, ms: l.ms, who: l.who ?? shot.who, kind: shot.kind, title: l.title, words: l.words, fact: '', setup: true, ...(l.place ? { place: l.place } : {}), ...(shot.meanwhile ? { meanwhile: true } : {}), ...(shot.alone ? { alone: true } : {}) };
+        this.pieces.push({ start, ms: l.ms, shot: setup, from: l.from, to: l.to, style: l.style, way, turn: 0, swing: 0, closer: 0, tilt: 0, ...(k ? { hard: true } : {}), ...(k || cut ? { cut: true } : {}) });
         start += l.ms;
       });
       const won = i === shots.length - 1 && ['caught', 'escaped', 'survived'].includes(shot.kind);
       let style: Style = won ? 'finale' : hunt(shot) || (shot.kind === 'lost' && shot.began !== undefined) ? 'duel' : [...(STYLES[shot.kind] ?? ['orbit'])].filter((s, _, list) => ((s !== before && s !== lead.at(-1)?.style) || list.length === 1) && this.suits(shot, s)).map((s) => ({ s, n: (used.get(s) ?? 0) * 1.5 + roll() * 2 })).sort((a, b) => a.n - b.n)[0]?.s ?? 'orbit';
       // From one end, two people who never got very close still fit in a close-up.
-      const ends = shot.kind === 'close' || shot.kind === 'pass' ? shot.who.slice(0, 2).map((k) => whereAt(r.routes[k], shot.key)) : [];
-      if (ends[0] && ends[1] && !ends[0].gap && !ends[1].gap && distanceM(ends[0], ends[1]) > 22) style = before === 'line' ? 'facing' : before === 'facing' || roll() < 0.6 ? 'line' : 'facing';
+      const ends = ['close', 'pass', 'hide', 'uturn', 'turned'].includes(shot.kind) ? shot.who.slice(0, 2).map((k) => whereAt(r.routes[k], shot.key)) : [];
+      if (ends[0] && ends[1] && !ends[0].gap && !ends[1].gap && distanceM(ends[0], ends[1]) > 22 && distanceM(ends[0], ends[1]) < 130) style = shot.kind === 'hide' ? 'facing' : before === 'line' ? 'facing' : before === 'facing' || roll() < 0.6 ? 'line' : 'facing';
       used.set(style, (used.get(style) ?? 0) + 1);
       before = style;
-      const way = roll() < 0.5 ? -1 : 1, x: Piece = { start, ms: shot.ms, shot, from: shot.from, to: shot.to, style, way, turn: roll() * 360, swing: 0, closer: 0, tilt: 0, ...(lead.length ? { hard: true } : {}) };
+      const way = roll() < 0.5 ? -1 : 1, x: Piece = { start, ms: shot.ms, shot, from: shot.from, to: shot.to, style, way, turn: roll() * 360, swing: 0, closer: 0, tilt: 0, ...(lead.length || shot.next ? { hard: true } : {}), ...(lead.length || cut ? { cut: true } : {}) };
       // Down in the street, looking along it means there's nothing in the way.
       const first = shot.kind === 'start' ? r.players.findIndex((p, k) => p.side === 'runner' && r.routes[k].length > 1) : TIGHT.has(shot.kind) ? shot.who[0] ?? -1 : -1;
       if (first >= 0) {
@@ -175,12 +193,40 @@ export class Timeline {
       start += shot.ms;
     });
     this.ms = start;
+    let seen = -1;
+    this.pieces.forEach((x, k) => { const on = x.shot ?? (x.join === 'fade' ? null : this.pieces[k + 1]?.shot); if (on?.rings) seen = on.rings[0]; if (r.zones.length) this.skipped.set(x, seen); });
     this.frame(size);
   }
+  /** How to get from one clip to the next. Null is a straight cut. */
+  private joining(last: Shot, shot: Shot, from: number, i: number): { ms: number; join: Join; on?: number } | null {
+    const skip = Math.abs(from - last.to), glide = (ms = Math.round(Math.min(2_800, 1_500 + (skip / 60_000) * 90))) => ({ ms, join: 'glide' as const });
+    if (shot.kind === 'exits') return glide(300);
+    if (last.kind === 'start' || shot.beats || this.calm) return glide();
+    const where = (s: Shot, k: number, at: number) => { const p = whereAt(this.r.routes[k] ?? [], at); return p ?? s.place ?? null; };
+    if (shot.next) { const [a, b] = [where(last, last.who[0], last.to), where(shot, shot.who[0], from)], m = a && b ? distanceM(a, b) : 0; return { ms: Math.round(Math.min(4_600, 2_200 + m * 2.2)), join: 'low' }; }
+    // The zone is about the whole city, so it's a break from whatever was going on.
+    if (shot.rings) return { ms: FADE_MS, join: 'fade' };
+    if (last.rings) return null;
+    const first = shot.lead?.[0]?.who ?? shot.who, both = last.who.filter((k) => first.includes(k)), on = both.includes(first[0]) ? first[0] : both[0];
+    if (on !== undefined && !shot.meanwhile && from >= last.to - 2_000) {
+      const [a, b] = [where(last, on, last.to), where(shot, on, from)];
+      if (a && b) {
+        const gone = this.went(on, last.to, from);
+        // Hardly anything happened in between, so there's nothing to follow.
+        if (gone < 70 && skip < 90_000) return i % 2 ? null : glide(1_300);
+        return { ms: Math.round(Math.min(5_400, 2_700 + gone * 1.1)), join: 'follow', on };
+      }
+    }
+    // Somebody else, at about the same time, is a cut. A long way off, or going back, takes a moment.
+    return shot.meanwhile || skip > 4 * 60_000 || last.kind === 'flag' ? { ms: FADE_MS, join: 'fade' } : null;
+  }
+  /** How far someone went between two moments. */
+  private went(i: number, a: number, b: number): number { const all = [whereAt(this.r.routes[i], a), ...this.r.routes[i].filter((s) => s.at > a && s.at < b), whereAt(this.r.routes[i], b)].filter((p) => p !== null); return all.reduce((m, p, k) => m + (k ? distanceM(all[k - 1], p) : 0), 0); }
   /** Who a clip can't do without at this moment, if it's close up. Whoever matters most comes last. */
   private stars(x: Piece, film: number): number[] {
     const { shot } = x;
-    if (!shot || this.calm || !shot.who.length || ['opening', 'reveal', 'ring', 'closing', 'map', 'trek', 'snap', 'above', 'ride'].includes(x.style)) return [];
+    if (!shot || this.calm || !shot.who.length || ['opening', 'reveal', 'ring', 'closing', 'map', 'trek', 'snap', 'above', 'ride', 'watch'].includes(x.style)) return [];
+    if (x.style === 'clock' && flatness((film - x.start) / x.ms) > 0) return [];
     if (x.style === 'duel' && (shot.kind === 'lost' || (film - x.start) / x.ms < downAt(shot))) return [];
     const [a, b] = shot.who;
     if (x.style === 'stalk') return b === undefined ? [a] : [b];
@@ -192,7 +238,7 @@ export class Timeline {
   /** Keeps whoever it's about well inside the picture, however sharply they turn. */
   private follow() {
     const { w, h } = this.size, { path } = this, n = path.length;
-    const at = path.map((_, i) => { const film = i * EVERY_MS, now = this.pieceAt(film), x = !now.shot && film - now.start < 700 ? this.pieces[this.pieces.indexOf(now) - 1] : now; return path[i].zoom > PEOPLE_FROM ? { who: this.stars(x, film), game: this.gameAt(film) } : null; });
+    const at = path.map((_, i) => { const film = i * EVERY_MS, now = this.pieceAt(film), n_ = now.join === 'fade' ? (film - now.start < now.ms / 2 ? -1 : 1) : film - now.start < 700 ? -1 : 0, x = !now.shot && n_ ? this.pieces[this.pieces.indexOf(now) + n_] : now; return path[i].zoom > PEOPLE_FROM ? { who: this.stars(x, film), game: this.gameAt(film) } : null; });
     // Gently at first, and then whatever is left over, so that nothing is ever out of sight.
     for (const [side, up, down, soft] of [[0.24, 0.24, 0.2, 7], [0.26, 0.26, 0.22, 4], [0.32, 0.31, 0.26, 2], [0.36, 0.35, 0.3, 1]] as const) {
       const push = path.map((c, i): [number, number] => {
@@ -239,7 +285,7 @@ export class Timeline {
     this.size = size;
     const raw = Array.from({ length: Math.ceil(this.ms / EVERY_MS) + 1 }, (_, i) => this.aim(i * EVERY_MS));
     // Which stretch each moment belongs to. There's a cut between one and the next.
-    const cuts = this.pieces.filter((p) => p.hard).map((p) => p.start), part = this.parts = raw.map((_, i) => cuts.filter((c) => c <= i * EVERY_MS).length);
+    const cuts = this.cuts = this.pieces.flatMap((p) => (p.join === 'fade' ? [p.start + p.ms / 2] : p.cut ? [p.start] : [])), part = this.parts = raw.map((_, i) => cuts.filter((c) => c <= i * EVERY_MS).length);
     // On a bridge, people are higher up, so look a little further on.
     raw.forEach((c) => { if (c.zoom <= 17) return; const up = roadAt(c); if (up) Object.assign(c, travel(c, c.bearing, up * Math.tan(Math.min(78, c.pitch) * RAD))); });
     // Going from 350 to 10 degrees is a small turn, not nearly all the way round.
@@ -272,6 +318,9 @@ export class Timeline {
   /** When in the game this moment of the film is. It slows down towards the thing worth seeing. */
   gameAt(film: number): number {
     const x = this.pieceAt(film), p = clamp((film - x.start) / x.ms);
+    if (x.join === 'fade') return p < 0.5 ? x.from : x.to;
+    // On the map, time goes by while it's up there.
+    if (x.join === 'follow') return mix(x.from, x.to, ease(clamp((p - 0.2) / 0.62)));
     if (!x.shot) return mix(x.from, x.to, ease(p));
     const { from, key, to } = x.shot, k = keyAt(x.shot);
     if (x.shot.setup) return mix(from, to, p);
@@ -279,8 +328,10 @@ export class Timeline {
     if (x.style === 'opening') return p < TOGETHER ? mix(from, from + 4_000, p / TOGETHER) : mix(from + 4_000, to, ((p - TOGETHER) / (1 - TOGETHER)) ** 1.7);
     if (x.style === 'ride') { const there = x.shot.trip!.to; return p < BUS_GO ? mix(from, key, p / BUS_GO) : p < BUS_THERE ? mix(key, there, glide((p - BUS_GO) / (BUS_THERE - BUS_GO))) : mix(there, to, (p - BUS_THERE) / (1 - BUS_THERE)); }
     // Down by the edge for a minute and a half while it sweeps past, and then the rest of it from high up.
-    if (x.style === 'ring') { const low = key + sweepOf(x.shot), down = lowUntil(x.shot); if (x.shot.rings!.length > 1) return mix(key, to, this.shrunk(x, p)); return p < down ? mix(key, low, p / down) : mix(low, to, ((p - down) / (1 - down)) ** 1.4); }
+    if (x.style === 'ring') { const low = key + sweepOf(x.shot), down = lowUntil(x.shot); if (x.shot.was) return mix(key, to, this.shrunk(x, p)); return p < down ? mix(key, low, p / down) : mix(low, to, ((p - down) / (1 - down)) ** 1.4); }
     if (x.style === 'closing') return mix(key, to, p);
+    if (x.style === 'watch') return p < k ? mix(from, key, p / k) : mix(key, to, (p - k) / (1 - k));
+    if (x.style === 'clock') return p < CLOCK_UP ? mix(from, from + 5_000, p / CLOCK_UP) : p < k ? mix(from + 5_000, key, 1 - (1 - (p - CLOCK_UP) / (k - CLOCK_UP)) ** 1.3) : mix(key, to, ((p - k) / (1 - k)) ** 1.5);
     // Then time stops.
     if (x.style === 'recall') return p < STOP ? mix(from, key, 1 - (1 - p / STOP) ** 2) : key;
     if (x.shot.beats) { const b = beatAt(x, film); return mix(b.beat.from, b.beat.to, b.p); }
@@ -293,16 +344,24 @@ export class Timeline {
   /** How much of several zones closing in has been shown, as if they were one. */
   private shrunk(x: Piece, p: number): number {
     if (x.style === 'closing') return ease(clamp(p * 1.1));
-    const shot = x.shot!, down = lowUntil(shot), far = Math.max(1, (zoneOf(this.r, shot.key)?.r ?? 0) - (zoneOf(this.r, shot.to)?.r ?? 0)), low = Math.min(0.5, SWEEP_M / far);
+    const shot = x.shot!, down = lowUntil(shot), far = Math.max(1, shot.was!.r - (zoneOf(this.r, shot.to)?.r ?? 0)), low = Math.min(0.5, SWEEP_M / far);
     return p < down ? (low * p) / down : mix(low, 1, ease(clamp((p - down) / (0.94 - down))));
   }
   /** The zone as it's shown, and what it's closing in on. When several close in one after another, it goes straight to the last. */
   wallAt(film: number): { now: Circle | null; aim: Circle | null } {
     const x = this.pieceAt(film), { shot } = x, at = this.gameAt(film);
-    if (!shot?.rings || shot.rings.length < 2) return { now: zoneOf(this.r, at), aim: nextZone(this.r, at) };
-    const a = zoneOf(this.r, shot.key)!, b = zoneOf(this.r, shot.to)!, u = this.shrunk(x, clamp((film - x.start) / x.ms));
+    if (!shot?.rings) {
+      // If it has closed in since without being shown, it stays the size it was, until it is.
+      const real = this.r.zones.filter((z) => z.begin <= at).length - 1, skipped = this.skipped.get(x);
+      if (skipped !== undefined && real > skipped) return { now: skipped < 0 ? null : this.r.zones[skipped], aim: null };
+      return { now: zoneOf(this.r, at), aim: nextZone(this.r, at) };
+    }
+    if (!shot.was) return { now: zoneOf(this.r, at), aim: nextZone(this.r, at) };
+    const a = shot.was, b = zoneOf(this.r, shot.to)!, u = this.shrunk(x, clamp((film - x.start) / x.ms));
     return { now: { lat: mix(a.lat, b.lat, u), lng: mix(a.lng, b.lng, u), r: mix(a.r, b.r, u) }, aim: this.r.zones[shot.rings.at(-1)!] };
   }
+  /** The last zone that had been shown by each piece of film, for a film that leaves any out. */
+  private skipped = new Map<Piece, number>();
   /** When everyone in a race or a meeting was nearly there, so that their routes are finished before the camera comes down. Only the winner matters in a race. */
   private nearlyAt(shot: Shot): number {
     const one = shot.kind === 'race' || hunt(shot), who = one ? shot.who.slice(0, 1) : shot.who, there = who.map((i) => whereAt(this.r.routes[i], shot.key));
@@ -317,7 +376,7 @@ export class Timeline {
     const at = Math.min(this.path.length - 1, Math.max(0, film / EVERY_MS)), i = Math.floor(at), p = at - i;
     let a = this.path[i], b = this.path[Math.min(this.path.length - 1, i + 1)];
     // On either side of a cut, it stays on its own side.
-    if (this.parts[i] !== this.parts[i + 1] && i + 1 < this.path.length) { if (this.pieceAt(film).hard && this.pieceAt(film).start > i * EVERY_MS) a = b; else b = a; }
+    if (this.parts[i] !== this.parts[i + 1] && i + 1 < this.path.length) { if (this.cuts.some((c) => c > i * EVERY_MS && c <= film)) a = b; else b = a; }
     return { lat: mix(a.lat, b.lat, p), lng: mix(a.lng, b.lng, p), zoom: mix(a.zoom, b.zoom, p), pitch: mix(a.pitch, b.pitch, p), bearing: mix(a.bearing, b.bearing, p) };
   }
 
@@ -327,6 +386,21 @@ export class Timeline {
     const x = this.pieceAt(film), p = clamp((film - x.start) / x.ms);
     if (x.shot) return this.point(x, p);
     const i = this.pieces.indexOf(x), was = this.pieces[i - 1], end = this.point(was, 1);
+    if (x.join === 'fade') return p < 0.5 ? end : this.point(this.pieces[i + 1], 0);
+    if (x.join === 'low') {
+      const b = this.point(this.pieces[i + 1], 0), way = bearingDeg(end, b), far = distanceM(end, b), q = glide(p), up = Math.sin(Math.PI * p) ** 0.8;
+      // Never so high that either of them is out of reach.
+      const over = Math.min(17.9, this.fit([end, b], 17.9).zoom + 0.9), face = far > 40 ? way : end.bearing, turning = ease(clamp(p / 0.35)), then = ease(clamp((p - 0.65) / 0.35)), mid = end.bearing + turnTo(end.bearing, face) * turning;
+      return { lat: mix(end.lat, b.lat, q), lng: mix(end.lng, b.lng, q), zoom: mix(mix(end.zoom, b.zoom, q), Math.min(over, end.zoom, b.zoom), up), pitch: mix(mix(end.pitch, b.pitch, q), 62, up), bearing: mid + turnTo(mid, b.bearing) * then };
+    }
+    if (x.join === 'follow') {
+      const a = { ...end, ...(was.style === 'shoulder' || was.style === 'round' ? { ...this.steady(was.shot!.who[0], was.shot!.to), zoom: 18.4, pitch: 58 } : {}) }, b = this.point(this.pieces[i + 1], 0), route = this.r.routes[x.on!];
+      const way = [whereAt(route, x.from), ...route.filter((s) => s.at > x.from && s.at < x.to), whereAt(route, x.to)].filter((v) => v !== null), all = this.fit([...way, a, b], this.went(x.on!, x.from, x.to) < 220 ? 15.9 : 14, 160), now = whereAt(route, this.gameAt(film)) ?? all;
+      // All of it at once if it's not far, and otherwise along with them.
+      const high = all.zoom > 12.9 ? { lat: mix(all.lat, now.lat, 0.25), lng: mix(all.lng, now.lng, 0.25), zoom: all.zoom } : { lat: now.lat, lng: now.lng, zoom: 12.9 };
+      const up = ease(clamp(p / 0.3)), down = ease(clamp((p - 0.7) / 0.3)), low = p < 0.5 ? a : b, q = p < 0.5 ? up : 1 - down, c = dive(high, low, 1 - q);
+      return { ...c, pitch: mix(low.pitch, 0, ease(clamp(q * 1.15))), bearing: p < 0.5 ? a.bearing + turnTo(a.bearing, 0) * up : turnTo(0, b.bearing) * down };
+    }
     // From right behind someone, it cuts to above them first. Going straight up would take it through a wall.
     const a = was.style === 'shoulder' || was.style === 'round' ? { ...end, ...this.steady(was.shot!.who[0], was.shot!.to), zoom: 18.4, pitch: 58 } : end, b = this.point(this.pieces[i + 1], 0);
     // The exits follow straight on from the last flag.
@@ -354,6 +428,7 @@ export class Timeline {
     const c = this.plain(x, p), near = x.style === 'snap' || x.shot!.setup ? 1 : ease(clamp(p / (x.style === 'opening' ? TOGETHER * 0.7 : arriveAt(x.shot!))));
     // The opening and the photo have already turned, because people line up to face them.
     if (x.style === 'recall') return c;
+    if (x.style === 'clock') { const low = 1 - flatness(p); return { ...c, zoom: c.zoom + x.closer * low, pitch: c.pitch + x.tilt * low, bearing: c.bearing + x.swing * low }; }
     // It's only turned for the end, once it's on its way down from the flat map.
     if (x.style === 'duel' && spotMs(x.shot!)) { const DOWN = downAt(x.shot!), q = ease(clamp((p - DOWN) / (arriveAt(x.shot!) - DOWN))); return { ...c, zoom: c.zoom + x.closer * q, pitch: c.pitch + x.tilt * q }; }
     return { ...c, zoom: c.zoom + x.closer * near, pitch: c.pitch + x.tilt * near, bearing: c.bearing + (LINED.has(x.style) ? 0 : x.swing) };
@@ -413,7 +488,7 @@ export class Timeline {
         if (x.style === 'round') { x.style = 'shoulder'; if ([0.05, 0.35, 0.65, 0.95].every((p) => { const c = this.point(x, p), on = whereAt(this.r.routes[x.shot!.who[0]], this.gameAt(x.start + p * x.ms)) ?? c; return this.hidden!(c, { away: (1.5 * this.size.h * (78_271.517 * Math.cos(c.lat * RAD))) / 2 ** c.zoom, pitch: c.pitch, bearing: c.bearing }, on, 1.8 + roadAt(on)) <= 2; })) continue; }
         x.style = x.shot.setup ? 'prey' : 'chase';
       }
-      if (!x.shot || this.calm || ['map', 'ring', 'trek', 'closing', 'reveal', 'above', 'wait'].includes(x.style)) continue;
+      if (!x.shot || this.calm || ['map', 'ring', 'trek', 'closing', 'reveal', 'above', 'wait', 'watch'].includes(x.style)) continue;
       const { shot } = x, main = this.pieces.filter((p) => p.shot && !p.shot.setup), k = main.indexOf(x), before = main[k - 1]?.style, after = main[k + 1]?.style;
       const first = { style: x.style, way: x.way, swing: 0, closer: 0, tilt: 0 };
       let best = this.best(x);
@@ -563,6 +638,16 @@ export class Timeline {
       const t = (p * x.ms) / spot, up = ease(clamp((t - 0.68) / 0.5)), first = this.onSpot(shot, turn, way, t), flat = high.zoom + 0.1 * p;
       if (up < 1) return { ...dive({ ...high, zoom: flat }, first, 1 - up), pitch: mix(first.pitch, 0, ease(clamp(up * 1.15))), bearing: first.bearing + turnTo(first.bearing, 0) * up };
       return { ...to, zoom: to.zoom - 0.5 * ease(after), pitch: mix(0, 73, q), bearing: turnTo(0, turn + x.swing) * q + way * 14 * after };
+    }
+    if (x.style === 'watch') {
+      // Everywhere they go while it's watching, so that it hardly has to move.
+      const all = [0, 0.33, 0.66, 1].flatMap((q) => shot.who.flatMap((i) => whereAt(this.r.routes[i], mix(shot.from, shot.to, q)) ?? [])), c = this.fit([...all, ...(shot.watch ?? [])], 16.7, 110), flat = c.zoom < 14.05;
+      return { ...c, zoom: (flat ? Math.min(13.8, c.zoom + 0.25) : Math.max(14.65, c.zoom + 0.25)) + 0.16 * p, pitch: flat ? 0 : 42, bearing: flat ? 0 : way * (14 * p - 7) };
+    }
+    if (x.style === 'clock') {
+      const all = [0, 0.33, 0.66, 1].flatMap((q) => shot.who.flatMap((i) => whereAt(this.r.routes[i], mix(shot.from, shot.key, q)) ?? [])), c = this.fit(all, 16.4, 90), q = flatness(p), on = this.steady(shot.who[0], p < 0.5 ? shot.from : Math.max(at, shot.key - 4_000));
+      const low = { ...on, zoom: close(p < 0.5 ? mix(19.3, 19.9, clamp(p / CLOCK_UP)) : STREET - 0.1 - 0.4 * ease(after)) }, flat = c.zoom < 14.5, facing = turn + way * 16 * p;
+      return { ...dive({ ...c, zoom: c.zoom + 0.1 * p }, low, 1 - q), pitch: mix(73, flat ? 0 : 40, q), bearing: facing + turnTo(facing, flat ? 0 : way * 8) * q };
     }
     if (x.style === 'snap' && shot.place) {
       const q = ease(clamp((p - SNAP) / (k - SNAP + 0.02))), c = shot.place, low = travel(c, snapAt(x) - 90, 1.3);
