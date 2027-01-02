@@ -11,10 +11,10 @@ import { body, PROP_NUMBERS, props } from './props';
 import { limbs, type Bits, type Pose } from './scenes';
 import { STREETS } from './inset';
 import { nearestOpen } from './streetwise';
-import { beside, BUS, BUS_SCALE, busParts, FINE, SHELTER, standStop, type Part, type Stood, type StopAt } from './buses';
+import { backArt, beside, BLINDS, BUS_SCALE, busParts, discArt, FINE, frontArt, SHELTER, SIGN, standStop, stopArt, type Part, type Stood, type StopAt } from './buses';
 import { buildMesh, SQUARES, STRIDE, WALLS, type Mesh } from './mesh';
 import { models, roadAt, type Model } from './models';
-import { BITS_FRAG, BITS_VERT, BUILDING_FRAG, BUILDING_VERT, FIGURE_FRAG, FIGURE_VERT, PARTS, PROP_FRAG, PROP_VERT, SHADOW_FRAG, SIGN_FRAG, SIGN_VERT, TREE_FRAG, TREE_VERT, WATER_FRAG, WATER_VERT } from './shaders';
+import { BITS_FRAG, BITS_VERT, BUILDING_FRAG, BUILDING_VERT, CARD_FRAG, CARD_VERT, FIGURE_FRAG, FIGURE_VERT, PARTS, PROP_FRAG, PROP_VERT, SHADOW_FRAG, SIGN_FRAG, SIGN_VERT, TREE_FRAG, TREE_VERT, WATER_FRAG, WATER_VERT } from './shaders';
 
 type V3 = [number, number, number];
 /** A place to light up: how wide, what colour, and how strongly from 0 to 1. */
@@ -24,7 +24,7 @@ export interface Figure extends LatLng, Pose { /** How high the ground is, such 
 /** Something flying about: where, how long ago it began in seconds, and how big. */
 export interface Burst extends LatLng, Bits { ground: number; age: number; big: number }
 /** A bus on the road. It can be drawn bigger than it is, to be seen from high up. */
-export interface Bus { x: number; y: number; way: [number, number]; route: string; big: number; ground: number }
+export interface Bus { x: number; y: number; way: [number, number]; route: string; /** Where it says it's going. */ sign: string; big: number; ground: number }
 export interface Post extends LatLng { ground: number; high: number; ink: V3 }
 interface Tile { vao: WebGLVertexArrayObject; faces: number; wet: WebGLVertexArrayObject | null; drops: number; wood: WebGLVertexArrayObject | null; trees: number; /** Its top left corner, and when it was last in view. */ corner: [number, number]; used: number; buffers: WebGLBuffer[] }
 interface Program { p: WebGLProgram; at: Map<string, WebGLUniformLocation | null> }
@@ -115,7 +115,7 @@ export class City implements CustomLayerInterface {
   /** Each square metre with a shelter on it. */
   private sheltered = new Set<number>();
   private parts!: { vao: WebGLVertexArrayObject; where: ReturnType<typeof busParts>['where'] };
-  private programs: Record<'building' | 'shadow' | 'water' | 'tree' | 'treeShadow' | 'sign' | 'figure' | 'prop' | 'bits', Program> | null = null;
+  private programs: Record<'building' | 'shadow' | 'water' | 'tree' | 'treeShadow' | 'sign' | 'figure' | 'prop' | 'bits' | 'card', Program> | null = null;
   private ball!: { buffer: WebGLBuffer; faces: WebGLBuffer; n: number };
   private body!: { vao: WebGLVertexArrayObject; n: number };
   private things!: { vao: WebGLVertexArrayObject; where: ReturnType<typeof props>['where'] };
@@ -151,7 +151,7 @@ export class City implements CustomLayerInterface {
     try {
       if (!(gl instanceof WebGL2RenderingContext)) throw new Error('needs WebGL 2');
       this.programs = {
-        building: this.program(BUILDING_VERT, BUILDING_FRAG), shadow: this.program(BUILDING_VERT, SHADOW_FRAG), water: this.program(WATER_VERT, WATER_FRAG),
+        building: this.program(BUILDING_VERT, BUILDING_FRAG), card: this.program(CARD_VERT, CARD_FRAG), shadow: this.program(BUILDING_VERT, SHADOW_FRAG), water: this.program(WATER_VERT, WATER_FRAG),
         tree: this.program(TREE_VERT, TREE_FRAG), treeShadow: this.program(TREE_VERT, SHADOW_FRAG), sign: this.program(SIGN_VERT, SIGN_FRAG), figure: this.program(FIGURE_VERT, FIGURE_FRAG), prop: this.program(PROP_VERT, PROP_FRAG), bits: this.program(BITS_VERT, BITS_FRAG),
       };
       this.shapes();
@@ -230,13 +230,39 @@ export class City implements CustomLayerInterface {
     for (const stop of this.stopList) {
       const [x, y] = this.local(stop);
       if (x < a || y < b || x >= a + size || y >= b + size) continue;
-      const k = standStop(x, y, stop.letter ?? '', this.roads(x, y, 30), (u, v) => this.isWall(u, v));
+      const k = standStop(x, y, stop, this.roads(x, y, 30), (u, v) => this.isWall(u, v));
       // Some are listed twice, a few steps apart.
       if (!k || out.some((o) => Math.hypot(o.x - k.x, o.y - k.y) < 5)) continue;
       out.push(k);
       if (k.shelter) for (let s = SHELTER.from; s <= SHELTER.to; s += 0.5) for (let w = SHELTER.back; w <= SHELTER.front - 0.3; w += 0.5) this.sheltered.add(cell(...beside(k, s * BUS_SCALE, w * BUS_SCALE)));
     }
     this.stood.set(key, out);
+  }
+  /** Everything with writing on that's in view, and the pictures made for them so far. */
+  private cards: { key: string; make: () => HTMLCanvasElement; at: [number, number]; way: [number, number]; big: number; up: number; size: [number, number] }[] = [];
+  private art = new Map<string, WebGLTexture>();
+  private write(s: ReturnType<City['use']>, back: ReturnType<City['use']>) {
+    const { gl } = this, [first, count] = this.parts.where.get('card')!, unit = gl.getParameter(gl.ACTIVE_TEXTURE) as number, was = gl.getParameter(gl.TEXTURE_BINDING_2D) as WebGLTexture | null;
+    gl.uniform1i(s.at('uArt'), unit - gl.TEXTURE0); s.list4('uWho[0]', new Array(16).fill(0));
+    for (const k of this.cards) {
+      let made = this.art.get(k.key);
+      if (made) { this.art.delete(k.key); gl.bindTexture(gl.TEXTURE_2D, made); }
+      else {
+        made = gl.createTexture()!; gl.bindTexture(gl.TEXTURE_2D, made);
+        const flip = gl.getParameter(gl.UNPACK_FLIP_Y_WEBGL) as boolean, mult = gl.getParameter(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL) as boolean;
+        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, k.make()); gl.generateMipmap(gl.TEXTURE_2D);
+        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, flip); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, mult);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+        const sharp = gl.getExtension('EXT_texture_filter_anisotropic'); if (sharp) gl.texParameterf(gl.TEXTURE_2D, sharp.TEXTURE_MAX_ANISOTROPY_EXT, 4);
+      }
+      // The ones seen longest ago go first.
+      this.art.set(k.key, made);
+      s.v2('uShift', k.at); s.v4('uTurn', [...k.way, k.big * FINE, k.up]); s.v2('uCard', k.size);
+      gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_INT, first * 4);
+    }
+    for (const [key, old] of this.art) { if (this.art.size <= Math.max(50, this.cards.length)) break; gl.deleteTexture(old); this.art.delete(key); }
+    gl.bindTexture(gl.TEXTURE_2D, was); back.again();
   }
   /** The closest stop to a place, if there is one near enough. */
   stopNear(p: LatLng, within: number): Stood | null {
@@ -358,6 +384,7 @@ export class City implements CustomLayerInterface {
     gl.useProgram(which.p);
     const at = (name: string) => { let u = which.at.get(name); if (u === undefined) which.at.set(name, (u = gl.getUniformLocation(which.p, name))); return u; };
     return {
+      at, again: () => gl.useProgram(which.p),
       f: (name: string, v: number) => gl.uniform1f(at(name), v), v2: (name: string, v: readonly number[]) => gl.uniform2f(at(name), v[0], v[1]), v3: (name: string, v: readonly number[]) => gl.uniform3f(at(name), v[0], v[1], v[2]),
       v4: (name: string, v: readonly number[]) => gl.uniform4f(at(name), v[0], v[1], v[2], v[3]), list4: (name: string, v: number[]) => gl.uniform4fv(at(name), v), list3: (name: string, v: number[]) => gl.uniform3fv(at(name), v), m: (name: string, v: Float32Array) => gl.uniformMatrix4fv(at(name), false, v),
     };
@@ -422,25 +449,30 @@ export class City implements CustomLayerInterface {
       gl.bindVertexArray(this.parts.vao);
       const part = (name: Part) => { const at = this.parts.where.get(name); if (at) { this.drawn += at[1] / 3; gl.drawElements(gl.TRIANGLES, at[1], gl.UNSIGNED_INT, at[0] * 4); } };
       const turn = (x: number, y: number, way: readonly [number, number], big: number, up: number) => { s.v2('uShift', [x, y]); s.v4('uTurn', [way[0], way[1], big * FINE, up]); };
-      /** Words facing along a road, or back along it, this far from the middle of whatever they're on. */
-      const write = (words: string, ink: 'w' | 'a', x: number, y: number, way: [number, number], big: number, [out, side, up]: [number, number, number], high: number, back: boolean) => {
-        const look: [number, number] = back ? [-way[0], -way[1]] : way, wide = high * 0.86, all = words.toUpperCase().slice(0, 4);
-        [...all].forEach((ch, i) => { const along = (i - (all.length - 1) / 2) * wide * (back ? -1 : 1), w = side + along, [u, v] = way; turn(x + (out * u - w * v) * big, y + (out * v + w * u) * big, look, big * high, ground_ + up * big); part(`${ink}${ch}` as Part); });
-      };
+      const plain = s, put = this.cards; put.length = shadows ? put.length : 0;
+      /** Something with writing on, this far from the middle of whatever it's on, for anyone looking along the road or back along it. */
+      const card = (key: string, make: () => HTMLCanvasElement, x: number, y: number, way: [number, number], big: number, [out, side, up]: [number, number, number], size: [number, number], back: boolean) => { const [u, v] = way; put.push({ key, make, at: [x + (out * u - side * v) * big, y + (out * v + side * u) * big], way: back ? [-u, -v] : way, big, up: ground_ + up * big, size }); };
       let ground_ = 0;
       for (const k of stood) {
-        const far = Math.hypot(k.x - c[0], k.y - c[1]);
+        const far = Math.hypot(k.x - c[0], k.y - c[1]), { letter } = k.stop;
         if (shadows && far > 260) continue;
         ground_ = ground(k); turn(k.x, k.y, k.way, BUS_SCALE, ground_);
-        part('post'); if (!shadows && k.edge !== null) { const [x, y] = beside(k, 0, k.edge); turn(x, y, k.way, BUS_SCALE, ground_); part('bay'); turn(k.x, k.y, k.way, BUS_SCALE, ground_); }
+        part('post'); if (letter) part('disc'); if (!shadows && k.edge !== null) { const [x, y] = beside(k, 0, k.edge); turn(x, y, k.way, BUS_SCALE, ground_); part('bay'); turn(k.x, k.y, k.way, BUS_SCALE, ground_); }
         if (k.shelter) { part('shelter'); if (!shadows) part('glass'); }
-        if (!shadows && k.letter && far < 170 && away < 500) for (const back of [false, true]) write(k.letter, 'w', k.x, k.y, k.way, BUS_SCALE, [back ? 0.04 : -0.04, -0.35, 3.12], k.letter.length > 1 ? 0.17 : 0.27, back);
+        if (!shadows && far < 130 && away < 420) for (const back of [false, true]) {
+          const out = back ? 0.034 : -0.034;
+          card(`stop ${k.stop.lat} ${k.stop.lng}`, () => stopArt(k.stop), k.x, k.y, k.way, BUS_SCALE, [out, SIGN.side, SIGN.up], [SIGN.wide, SIGN.high], back);
+          if (letter) card(`disc ${letter}`, () => discArt(letter), k.x, k.y, k.way, BUS_SCALE, [out * 1.2, 0, SIGN.top], [SIGN.disc * 0.66, SIGN.disc * 0.66], back);
+        }
       }
       for (const b of this.buses) {
-        const big = b.big * BUS_SCALE;
+        const big = b.big * BUS_SCALE, { front, back } = BLINDS;
         ground_ = b.ground; turn(b.x, b.y, b.way, big, ground_); part('bus');
-        if (!shadows) { write(b.route, 'a', b.x, b.y, b.way, big, [BUS.long / 2 + 0.03, 0, 2.57], 0.4, true); write(b.route, 'a', b.x, b.y, b.way, big, [-BUS.long / 2 - 0.03, 0.42, 1.95], 0.26, false); }
+        if (shadows) continue;
+        card(`front ${b.route} ${b.sign}`, () => frontArt(b.route, b.sign), b.x, b.y, b.way, big, [front.out, 0, front.up], [front.wide, front.high], true);
+        card(`back ${b.route}`, () => backArt(b.route), b.x, b.y, b.way, big, [back.out - 0.03, back.side, back.up], [back.wide, back.high], false);
       }
+      if (!shadows && put.length) this.write(common(this.programs!.card), plain);
       s.v4('uTurn', [1, 0, 1, 0]);
     };
     const walls = (s: Set, ts: Tile[]) => { for (const t of ts) { s.v2('uShift', t.corner); this.drawn += t.faces / 3; gl.bindVertexArray(t.vao); gl.drawElements(gl.TRIANGLES, t.faces, gl.UNSIGNED_INT, 0); } };

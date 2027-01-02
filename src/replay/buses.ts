@@ -14,7 +14,7 @@ type Ink = readonly [r: number, g: number, b: number, glow?: number, glass?: boo
 export const BUS_SCALE = 1.35;
 /** How much finer these are than buildings. */
 export const FINE = 1 / 8;
-const RED: Ink = [214, 24, 30], DEEP: Ink = [150, 14, 20], BLUE: Ink = [20, 50, 140], WHITE: Ink = [240, 240, 236, 0.35], STEEL: Ink = [120, 126, 134], DARK: Ink = [44, 48, 56], TYRE: Ink = [26, 27, 30], GLASS: Ink = [158, 190, 206, 0.1, true], PANE: Ink = [40, 54, 68, 0.9], LAMP: Ink = [255, 240, 200, 1.6];
+const RED: Ink = [214, 24, 30], DEEP: Ink = [150, 14, 20], WHITE: Ink = [240, 240, 236, 0.35], PALE: Ink = [214, 214, 208], BLACK: Ink = [22, 24, 28], PAPER: Ink = [250, 250, 248, 0.9], BLIND: Ink = [14, 15, 18], AMBER: Ink = [255, 150, 30, 0.8], STEEL: Ink = [120, 126, 134], DARK: Ink = [44, 48, 56], TYRE: Ink = [26, 27, 30], GLASS: Ink = [158, 190, 206, 0.1, true], PANE: Ink = [40, 54, 68, 0.9], LAMP: Ink = [255, 240, 200, 1.6];
 
 class Kit {
   readonly at: { p: P3; n: P3; c: Ink }[] = [];
@@ -43,20 +43,16 @@ class Kit {
   }
 }
 
-/** The post, with the sign hanging over the pavement. */
-function post(k: Kit) {
-  k.box(-0.05, 0.05, -0.05, 0.05, 0, 3.05, STEEL).box(-0.14, 0.14, -0.14, 0.14, 0, 0.06, DARK);
-  k.box(-0.035, 0.035, -0.64, -0.06, 2.1, 2.9, WHITE);
-  for (const s of [-0.045, 0.045]) {
-    k.ring(s, -0.35, 2.58, 0.13, 0.205, RED);
-    const q = s * 1.35; k.quad([q, -0.61, 2.535], [q, -0.09, 2.535], [q, -0.09, 2.625], [q, -0.61, 2.625], RED);
-    // Route numbers, too small to read.
-    for (let i = 0; i < 3; i++) for (const [z, c] of [[2.22, BLUE], [2.13, RED]] as const) k.quad([q, -0.6 + i * 0.18, z], [q, -0.45 + i * 0.18, z], [q, -0.45 + i * 0.18, z + 0.06], [q, -0.6 + i * 0.18, z + 0.06], c);
-  }
-  // The letter goes on here.
-  for (const s of [-0.03, 0.03]) k.ring(s, -0.35, 3.12, 0, 0.22, RED, 22);
-  // Timetables.
-  k.box(-0.08, 0.08, -0.25, 0.25, 1.15, 1.75, DARK); for (const s of [-0.09, 0.09]) k.quad([s, -0.21, 1.2], [s, 0.21, 1.2], [s, 0.21, 1.7], [s, -0.21, 1.7], WHITE);
+/** Where the writing on a stop goes: how wide and high it is, and where its middle is. */
+export const SIGN = { wide: 0.54, high: 1.34, side: -0.39, up: 2.52, disc: 0.5, top: 3.48 };
+/** The post, with the sign hanging over the pavement and a disc on top for the letter. */
+function post(k: Kit, letter: boolean) {
+  const { wide, high, side, up, disc, top } = SIGN;
+  if (letter) { for (const s of [-0.03, 0.03]) k.ring(s, 0, top, 0, disc / 2, RED, 26); k.box(-0.06, 0.06, -0.06, 0.06, top - disc / 2 - 0.08, top - disc / 2 + 0.03, RED); return; }
+  k.box(-0.055, 0.055, -0.055, 0.055, 0, top - disc / 2 - 0.08, STEEL).box(-0.13, 0.13, -0.13, 0.13, 0, 0.05, DARK);
+  k.box(-0.025, 0.025, side - wide / 2, side + wide / 2, up - high / 2, up + high / 2, PALE);
+  for (const z of [-0.5, 0, 0.5]) k.box(-0.02, 0.02, side + wide / 2, -0.04, up + z - 0.03, up + z + 0.03, DARK);
+  k.box(-0.07, 0.07, -0.09, 0.09, 1.3, 1.62, DARK);
 }
 /** Where the shelter is, measured from the post. It's behind it, for people to wait in. */
 export const SHELTER = { from: -6.3, to: -2.3, front: -0.75, back: -2.15 };
@@ -73,9 +69,9 @@ function shelter(k: Kit, glass: boolean) {
   // The roof, with a red edge and a light under it.
   k.box(a - 0.15, b + 0.25, r - 0.15, f + 0.15, 2.32, 2.42, DARK).box(a - 0.17, b + 0.27, f + 0.12, f + 0.2, 2.26, 2.5, RED).box(a + 0.3, b - 0.3, (f + r) / 2 - 0.06, (f + r) / 2 + 0.06, 2.28, 2.32, LAMP);
   k.box(a + 0.45, b - 0.35, r + 0.12, r + 0.5, 0.52, 0.6, RED); for (const s of [a + 0.8, b - 0.7]) k.box(s - 0.04, s + 0.04, r + 0.2, r + 0.4, 0, 0.52, DARK);
-  // A lit poster at the far end, which is nobody's in particular.
+  // A blank sheet of white paper at the far end, where there would be a poster.
   k.box(a - 0.1, a + 0.1, r + 0.05, f - 0.05, 0.25, 2.2, DARK);
-  for (const s of [a - 0.11, a + 0.11]) { const q = (w0: number, w1: number, z0: number, z1: number, c: Ink, out = 1) => { const x = a + (s - a) * (1 + 0.1 * out); k.quad([x, w0, z0], [x, w1, z0], [x, w1, z1], [x, w0, z1], c); }; q(r + 0.13, f - 0.13, 0.4, 2.1, [250, 196, 60, 1.1]); q(r + 0.13, f - 0.13, 0.4, 0.95, [20, 110, 120, 1.1], 2); k.ring(a + (s - a) * 1.3, (r + f) / 2, 1.35, 0, 0.3, [226, 84, 60, 1.1], 18); }
+  for (const s of [a - 0.112, a + 0.112]) k.quad([s, r + 0.14, 0.38], [s, f - 0.14, 0.38], [s, f - 0.14, 2.08], [s, r + 0.14, 2.08], PAPER);
 }
 /** A yellow box on the road for buses to stop in, painted on the ground. */
 function bay(k: Kit) {
@@ -85,55 +81,92 @@ function bay(k: Kit) {
 }
 
 /** How long a bus is, and how wide, and how high. Its front door is this far behind its front. */
-export const BUS = { long: 10.6, wide: 2.55, high: 4.35, door: 1.5 };
-/** A double-decker, with its middle at 0. */
+export const BUS = { long: 11.2, wide: 2.52, high: 4.4, door: 1.45 };
+/** Where the writing on a bus goes: the screen on the front, and the number on the back. */
+export const BLINDS = { front: { wide: 1.86, high: 0.47, up: 2.6, out: BUS.long / 2 + 0.005 }, back: { wide: 0.6, high: 0.35, side: 0.2, up: 2.4, out: -BUS.long / 2 - 0.03 } };
+/**
+ * A double-decker in the style of the newest ones in London, with its middle at 0. It's all curves: a front that leans
+ * back towards a domed roof, and a back that's rounder still. Glass sweeps up each staircase, one on the driver's side
+ * and one around the back corner, and there are three sets of doors on the pavement side.
+ */
 function bus(k: Kit) {
-  const L = BUS.long / 2, W = BUS.wide / 2, H = BUS.high, body = (z0: number, z1: number, cut: number, c: Ink) => {
-    // Its corners are cut off, so it isn't a box.
-    const at: [number, number][] = [[-L, -W + cut], [-L + cut, -W], [L - cut * 1.6, -W], [L, -W + cut * 1.3], [L, W - cut * 1.3], [L - cut * 1.6, W], [-L + cut, W], [-L, W - cut]];
-    at.forEach(([s, w], i) => { const [q, v] = at[(i + 1) % 8]; k.quad([s, w, z0], [q, v, z0], [q, v, z1], [s, w, z1], c); });
-    k.quad([-L, -W + cut, z1], [L, -W + cut * 1.3, z1], [L, W - cut * 1.3, z1], [-L, W - cut, z1], c).quad([-L + cut, -W, z1], [L - cut * 1.6, -W, z1], [L, -W + cut * 1.3, z1], [-L, -W + cut, z1], c).quad([-L, W - cut, z1], [L, W - cut * 1.3, z1], [L - cut * 1.6, W, z1], [-L + cut, W, z1], c);
+  const L = BUS.long / 2, W = BUS.wide / 2, clamp = (v: number) => Math.min(1, Math.max(0, v)), dome = (z: number) => { const q = clamp((z - 3.72) / (BUS.high - 3.72)); return 1 - Math.sqrt(1 - q * q); };
+  // How far it reaches at each height: to the sides, to the front, and to the back. Then how round its corners are.
+  const wide = (z: number) => W - 0.05 * clamp((z - 2.3) / 1.4) - 0.42 * dome(z), front = (z: number) => L - 0.06 * clamp((0.9 - z) / 0.6) - 0.05 * clamp((z - 2.3) / 0.5) - 0.24 * clamp((z - 2.85) / 0.9) ** 1.5 - 1.25 * dome(z), rear = (z: number) => L - 0.75 * clamp((z - 2.5) / 1.3) ** 2 - 1.1 * dome(z);
+  const round = (w: number, deep: number) => deep * (1 - (1 - Math.abs(clamp(Math.abs(w))) ** 3.1) ** (1 / 3.1)), FRONT = 0.62, BACK = 0.78;
+  // w goes from -1 to 1 across the bus. A little is added so that glass sits just proud of the red.
+  const at = (end: 1 | -1, w: number, z: number, out = 0): P3 => [end * ((end > 0 ? front(z) : rear(z)) + out - round(w, end > 0 ? FRONT : BACK)), w * (wide(z) + out), z];
+  const ACROSS = [-1, -0.985, -0.95, -0.89, -0.8, -0.66, -0.45, -0.2, 0, 0.2, 0.45, 0.66, 0.8, 0.89, 0.95, 0.985, 1], ups = [0.3, 0.9, 2.3, 2.85, 3.3, 3.72, 3.9, 4.06, 4.19, 4.29, 4.36, 4.395];
+  const ring = (z: number) => [...ACROSS.map((w) => at(1, w, z)), ...[...ACROSS].reverse().map((w) => at(-1, w, z))];
+  ups.slice(1).forEach((z, n) => { const a = ring(ups[n]), b = ring(z); a.forEach((p, i) => { const j = (i + 1) % a.length; k.quad(p, a[j], b[j], b[i], RED); }); });
+  ACROSS.slice(1).forEach((w, i) => { const z = ups.at(-1)!; k.quad(at(1, ACROSS[i], z), at(1, w, z), at(-1, w, z), at(-1, ACROSS[i], z), RED); });
+  k.box(-L + 0.5, L - 0.5, -W + 0.12, W - 0.12, 0.17, 0.32, DARK);
+  // The pale hump on the roof.
+  k.box(-2.6, 0.6, -0.55, 0.55, 4.36, 4.45, PALE);
+
+  /** Glass that follows the curve of the front or the back, between two lines that can slope. */
+  const wrap = (end: 1 | -1, from: number, to: number, low: (w: number) => number, high: (w: number) => number, c: Ink, out = 0.014) => {
+    const ws = [from, ...Array.from({ length: 41 }, (_, i) => -1 + i / 20).filter((w) => w > from && w < to), to], N = 4;
+    for (let i = 1; i < ws.length; i++) { const [a, b] = [ws[i - 1], ws[i]]; if (high(a) <= low(a) && high(b) <= low(b)) continue; for (let n = 0; n < N; n++) { const z = (w: number, q: number) => low(w) + Math.max(0, high(w) - low(w)) * (q / N); k.quad(at(end, a, z(a, n), out), at(end, b, z(b, n), out), at(end, b, z(b, n + 1), out), at(end, a, z(a, n + 1), out), c); } }
   };
-  body(0.3, H - 0.14, 0.28, RED);
-  // The roof is a little smaller.
-  k.quad([-L + 0.3, -W + 0.3, H], [L - 0.5, -W + 0.3, H], [L - 0.5, W - 0.3, H], [-L + 0.3, W - 0.3, H], [232, 230, 224]);
-  for (const q of [-1, 1]) { k.quad([-L + 0.3, q * (W - 0.3), H], [L - 0.5, q * (W - 0.3), H], [L - 0.5, q * W, H - 0.14], [-L + 0.3, q * W, H - 0.14], RED); }
-  k.quad([L - 0.5, -W + 0.3, H], [L - 0.5, W - 0.3, H], [L, W - 0.4, H - 0.14], [L, -W + 0.4, H - 0.14], RED).quad([-L + 0.3, -W + 0.3, H], [-L + 0.3, W - 0.3, H], [-L, W - 0.3, H - 0.14], [-L, -W + 0.3, H - 0.14], RED);
-  k.box(-L + 0.2, L - 0.2, -W + 0.1, W - 0.1, 0.16, 0.32, DARK);
-  for (const q of [-1, 1]) {
-    const w = q * (W + 0.012), pane = (s0: number, s1: number, z0: number, z1: number, c: Ink = PANE) => k.quad([s0, w, z0], [s1, w, z0], [s1, w, z1], [s0, w, z1], c);
-    for (let i = 0; i < 6; i++) { const s = -L + 0.45 + i * 1.6; pane(s, s + 1.48, 2.72, 3.62); if (q > 0 || (i !== 3 && i < 5)) pane(s, s + 1.48, 1.3, 2.18); }
-    k.quad([-L + 0.3, w, 2.38], [L - 0.5, w, 2.38], [L - 0.5, w, 2.44], [-L + 0.3, w, 2.44], DEEP);
-    for (const s of [L - 2.6, -L + 2.4]) k.wheel(s, q > 0 ? W - 0.3 : -W - 0.02, 0.5, 0.32);
+  /** Glass on one side, as four corners: along the bus and up it. */
+  const pane = (side: 1 | -1, pts: [s: number, z: number][], c: Ink = PANE, out = 0.014) => { const [p, q, u, v] = pts.map(([s, z]): P3 => [s, side * (wide(z) + out), z]); k.quad(p, q, u, v, c); };
+  const bar = (side: 1 | -1, s: number, z0: number, z1: number, lean = 0) => pane(side, [[s - 0.025, z0], [s + 0.025, z0], [s + 0.025 + lean, z1], [s - 0.025 + lean, z1]], BLACK, 0.02);
+
+  // The front. The top window runs right round the corners. The bottom one dips down towards the pavement, over black.
+  const dip = (w: number) => 1.22 - 0.3 * (1 - w) ** 1.15, [HIGH0, HIGH1] = [2.94, 3.68];
+  wrap(1, -1, 1, () => HIGH0, () => HIGH1, PANE);
+  wrap(1, -1, 1, (w) => Math.max(0.42, dip(w) - 0.18 - 0.1 * (1 - w)), () => 2.24, BLACK, 0.03); wrap(1, -0.93, 0.93, (w) => dip(w) + 0.06, () => 2.18, PANE, 0.042);
+  for (const w of [-0.86, 0.86]) wrap(1, w - 0.012, w + 0.012, () => HIGH0, () => HIGH1, BLACK, 0.02);
+  k.box(L - 0.16, BLINDS.front.out - 0.008, -BLINDS.front.wide / 2, BLINDS.front.wide / 2, BLINDS.front.up - BLINDS.front.high / 2, BLINDS.front.up + BLINDS.front.high / 2, BLIND);
+  for (const q of [-1, 1]) { const s = at(1, q * 0.68, 0.72)[0] + 0.05; k.ring(s, q * 0.78 * W, 0.72, 0, 0.17, BLACK, 18).ring(s + 0.012, q * 0.78 * W, 0.72, 0, 0.135, LAMP, 18); }
+  k.box(L - 0.1, L + 0.02, -0.26, 0.26, 0.44, 0.55, WHITE);
+  // Mirrors, on arms.
+  for (const q of [-1, 1]) k.box(L - 0.32, L - 0.26, q > 0 ? W - 0.1 : -W - 0.2, q > 0 ? W + 0.2 : -W + 0.1, 2.3, 2.34, BLACK).box(L - 0.35, L - 0.22, q * (W + 0.2) - 0.09, q * (W + 0.2) + 0.09, 1.9, 2.3, BLACK);
+
+  // Where the curves at each end start.
+  const F = L - FRONT, R = -L + BACK, T0 = HIGH0, T1 = HIGH1, B0 = 1.15, B1 = 2.12;
+  // The driver's side. One sweep of glass runs from the bottom windows up the stairs to the front of the top deck.
+  const lean = (z: number, from: number) => from + (z - B0) * 0.8;
+  pane(1, [[-3.9, B0], [lean(B0, 0.75), B0], [lean(B1, 0.75), B1], [-3.9, B1]]);
+  pane(1, [[lean(B1, -0.45), B1], [lean(B1, 0.75), B1], [lean(T0, 0.75), T0], [lean(T0, -0.45), T0]]); pane(1, [[lean(T0, -0.45), T0], [lean(T0, 0.75), T0], [lean(T1, 0.75), T1], [lean(T1, -0.45) + 0.12, T1]]);
+  pane(1, [[lean(T0, 0.75), T0], [F, T0], [F - 0.1, T1], [lean(T1, 0.75), T1]]);
+  pane(1, [[R + 0.05, T0], [lean(T0, -1), T0], [lean(T1, -1), T1], [R + 0.35, T1]]);
+  // The driver's own window has the same slope.
+  pane(1, [[lean(0.95, 2.25), 0.95], [F, 0.95], [F, 2.24], [lean(2.24, 2.25), 2.24]], BLACK); pane(1, [[lean(1.3, 2.75), 1.3], [F, 1.3], [F, 2.14], [lean(2.14, 2.75), 2.14]], PANE, 0.02);
+  for (const s of [-2.75, -1.6, -0.45]) { bar(1, s, B0, B1); bar(1, s - 0.1, T0, T1); } bar(1, -3.95, T0, T1); bar(1, 0.75, B0, B1, 0.78); bar(1, lean(T0, 0.75), T0, T1, 0.6); bar(1, F - 0.75, T0, T1);
+
+  // The pavement side. The top deck has windows all the way along, and the bottom has doors at the front, middle and back.
+  pane(-1, [[R + 0.05, T0], [F, T0], [F - 0.1, T1], [R + 0.35, T1]]);
+  for (let s = -3.95; s < F; s += 1.15) bar(-1, s, T0, T1);
+  const doors = [[L - BUS.door - 0.62, L - BUS.door + 0.62], [-1.15, 0.1]] as const;
+  pane(-1, [[0.16, B0], [doors[0][0] - 0.06, B0], [doors[0][0] - 0.06, B1], [0.16, B1]]); pane(-1, [[-3.5, B0], [-1.21, B0], [-1.21, B1], [-3.5, B1]]);
+  for (const s of [1.25, 2.4]) bar(-1, s, B0, B1); bar(-1, -2.35, B0, B1);
+  for (const [a, b] of doors) { pane(-1, [[a, 0.36], [b, 0.36], [b, 2.24], [a, 2.24]], BLACK); const m = (a + b) / 2; for (const [p, q] of [[a + 0.06, m - 0.03], [m + 0.03, b - 0.06]]) pane(-1, [[p, 0.5], [q, 0.5], [q, 2.16], [p, 2.16]], PANE, 0.02); }
+
+  // The back. Its door wraps around the corner, and the glass climbs from there to the top deck on the other side.
+  const climb = (w: number) => w < -0.25 ? 0.44 : 0.44 + 2.5 * ((w + 0.25) / 1.25) ** 1.15, brow = (w: number) => 2.34 + 1.34 * clamp((w + 0.35) / 1.35) ** 1.5;
+  wrap(-1, -1, 1, climb, brow, BLACK, 0.03); wrap(-1, -0.98, -0.5, () => 0.56, () => 2.2, PANE, 0.042); wrap(-1, -0.42, 0.98, (w) => Math.max(climb(w) + 0.1, 1.05), (w) => brow(w) - 0.07, PANE, 0.042);
+  pane(-1, [[R - 0.02, 0.44], [R + 0.95, 0.44], [R + 0.95, 2.3], [R - 0.02, 2.3]], BLACK); pane(-1, [[R + 0.02, 0.56], [R + 0.87, 0.56], [R + 0.87, 2.2], [R + 0.02, 2.2]], PANE, 0.02);
+  wrap(-1, -0.97, -0.3, () => 0.34, () => 0.42, [214, 180, 90], 0.03);
+  // Slats, lights and a number plate.
+  for (let i = 0; i < 5; i++) { const z = 2.72 + i * 0.13; wrap(-1, -0.62, -0.08, () => z, () => z + 0.07, DEEP, 0.016); }
+  for (const w of [-0.36, 0.86]) for (const [z, c] of [[1.12, AMBER], [0.94, [255, 30, 24, 1.4] as Ink], [0.76, [255, 30, 24, 1.4] as Ink]] as const) { const s = at(-1, w, z)[0] - 0.03; k.ring(s, w * W, z, 0, 0.07, c, 12); }
+  wrap(-1, 0.1, 0.5, () => 0.46, () => 0.57, [240, 200, 40, 0.4], 0.03);
+
+  for (const q of [-1, 1] as const) for (const s of [L - 2.75, -L + 2.55]) {
+    const N = 14, w = q * (W + 0.008);
+    for (let i = 0; i < N; i++) { const [a, b] = [i, i + 1].map((v) => (v / N) * Math.PI), p = (v: number): P3 => [s + 0.64 * Math.cos(v), w, 0.42 + 0.66 * Math.sin(v)]; k.quad([s, w, 0.3], p(a), p(b), [s, w, 0.3], BLACK); }
+    k.wheel(s, q > 0 ? W - 0.27 : -W - 0.03, 0.5, 0.3);
   }
-  // Two sets of doors, on the side with the pavement.
-  for (const s of [L - 1.5, -L + 6]) for (const d of [-0.62, 0.02]) k.quad([s + d, -W - 0.02, 0.42], [s + d + 0.6, -W - 0.02, 0.42], [s + d + 0.6, -W - 0.02, 2.3], [s + d, -W - 0.02, 2.3], PANE);
-  // The front: two decks of window, the number, and lights. The back has an engine.
-  const f = L + 0.015, face = (s: number, w0: number, w1: number, z0: number, z1: number, c: Ink) => k.quad([s, w0, z0], [s, w1, z0], [s, w1, z1], [s, w0, z1], c);
-  face(f, -0.86, 0.86, 1.05, 2.22, PANE); face(f, -0.86, 0.86, 2.95, 3.95, PANE); face(f, -0.8, 0.8, 2.32, 2.82, [16, 17, 20]);
-  for (const q of [-1, 1]) { face(f, q * 0.84 - 0.13, q * 0.84 + 0.05, 0.62, 0.84, LAMP); face(-L - 0.015, q * 0.84 - 0.08, q * 0.84 + 0.08, 0.7, 1.1, [255, 40, 30, 1.3]); }
-  face(f, -0.35, 0.35, 0.5, 0.62, WHITE); face(-L - 0.015, -0.8, 0.8, 2.8, 3.7, PANE); face(-L - 0.015, -0.7, 0.7, 0.6, 1.5, DEEP); face(-L - 0.015, 0.1, 0.75, 1.75, 2.15, [16, 17, 20]);
 }
 
-/** Letters and numbers, five dots wide and seven high, one row to a number. */
-const DOTS: Record<string, number[]> = {
-  A: [14, 17, 17, 31, 17, 17, 17], B: [30, 17, 17, 30, 17, 17, 30], C: [14, 17, 16, 16, 16, 17, 14], D: [30, 17, 17, 17, 17, 17, 30], E: [31, 16, 16, 30, 16, 16, 31], F: [31, 16, 16, 30, 16, 16, 16], G: [14, 17, 16, 23, 17, 17, 14], H: [17, 17, 17, 31, 17, 17, 17], I: [14, 4, 4, 4, 4, 4, 14],
-  J: [7, 2, 2, 2, 2, 18, 12], K: [17, 18, 20, 24, 20, 18, 17], L: [16, 16, 16, 16, 16, 16, 31], M: [17, 27, 21, 21, 17, 17, 17], N: [17, 25, 21, 19, 17, 17, 17], O: [14, 17, 17, 17, 17, 17, 14], P: [30, 17, 17, 30, 16, 16, 16], Q: [14, 17, 17, 17, 21, 18, 13], R: [30, 17, 17, 30, 20, 18, 17],
-  S: [15, 16, 16, 14, 1, 1, 30], T: [31, 4, 4, 4, 4, 4, 4], U: [17, 17, 17, 17, 17, 17, 14], V: [17, 17, 17, 17, 17, 10, 4], W: [17, 17, 17, 21, 21, 27, 17], X: [17, 17, 10, 4, 10, 17, 17], Y: [17, 17, 10, 4, 4, 4, 4], Z: [31, 1, 2, 4, 8, 16, 31],
-  0: [14, 17, 19, 21, 25, 17, 14], 1: [4, 12, 4, 4, 4, 4, 14], 2: [14, 17, 1, 6, 8, 16, 31], 3: [30, 1, 1, 14, 1, 1, 30], 4: [2, 6, 10, 18, 31, 2, 2], 5: [31, 16, 30, 1, 1, 17, 14], 6: [14, 16, 16, 30, 17, 17, 14], 7: [31, 1, 2, 4, 8, 8, 8], 8: [14, 17, 17, 14, 17, 17, 14], 9: [14, 17, 17, 15, 1, 1, 14],
-};
-/** One letter, 1 high and centred, for someone looking the way the traffic goes. Shared dots are joined, so it's only a few shapes. */
-function glyph(k: Kit, rows: number[], ink: Ink) {
-  const d = 1 / 7;
-  rows.forEach((row, y) => { for (let x = 0; x < 5; x++) { if (!(row & (16 >> x))) continue; let to = x; while (to < 4 && row & (16 >> (to + 1))) to++; const z = 0.5 - (y + 1) * d; k.quad([0, (x - 2.5) * d, z], [0, (to - 1.5) * d, z], [0, (to - 1.5) * d, z + d], [0, (x - 2.5) * d, z + d], ink); x = to; } });
-}
-
-export type Part = 'post' | 'shelter' | 'glass' | 'bay' | 'bus' | `${'w' | 'a'}${string}`;
-/** Every part in one list, with where each one begins. Letters come in white for stops, and amber for the front of a bus. */
+export type Part = 'post' | 'disc' | 'shelter' | 'glass' | 'bay' | 'bus' | 'card';
+/** Every part in one list, with where each one begins. A card is a square 1 across, facing along the road, for anything with writing on. */
 export function busParts(): { corners: ArrayBuffer; faces: Uint32Array<ArrayBuffer>; where: Map<Part, [first: number, count: number]> } {
   const k = new Kit(), where = new Map<Part, [number, number]>(), add = (name: Part, make: () => void) => { const first = k.faces.length; make(); where.set(name, [first, k.faces.length - first]); };
-  add('post', () => post(k)); add('shelter', () => shelter(k, false)); add('glass', () => shelter(k, true)); add('bay', () => bay(k)); add('bus', () => bus(k));
-  for (const [c, rows] of Object.entries(DOTS)) { add(`w${c}`, () => glyph(k, rows, [250, 250, 250, 0.9])); add(`a${c}`, () => glyph(k, rows, [255, 176, 20, 3])); }
+  add('post', () => post(k, false)); add('disc', () => post(k, true)); add('shelter', () => shelter(k, false)); add('glass', () => shelter(k, true)); add('bay', () => bay(k)); add('bus', () => bus(k));
+  add('card', () => k.quad([0, -0.5, -0.5], [0, 0.5, -0.5], [0, 0.5, 0.5], [0, -0.5, 0.5], [255, 255, 255, 0.5]));
   const corners = new ArrayBuffer(k.at.length * STRIDE), i16 = new Int16Array(corners), u16 = new Uint16Array(corners), i8 = new Int8Array(corners), u8 = new Uint8Array(corners);
   k.at.forEach(({ p, n, c }, i) => {
     const s = (i * STRIDE) / 2, b = i * STRIDE;
@@ -145,15 +178,39 @@ export function busParts(): { corners: ArrayBuffer; faces: Uint32Array<ArrayBuff
 }
 
 /** Where a stop stands, in metres east and south of the middle, and which way its buses go. */
-export interface Stood { x: number; y: number; /** Which way traffic goes, as a direction 1 long. */ way: [number, number]; letter: string; shelter: boolean; /** How far the middle of a bus is from the post, when it has stopped. */ lane: number; /** How far the post is from the edge of the road, if the road is wide enough to have a box painted on it. */ edge: number | null }
-export interface StopAt extends LatLng { letter?: string }
+export interface Stood { x: number; y: number; /** Which way traffic goes, as a direction 1 long. */ way: [number, number]; stop: StopAt; shelter: boolean; /** How far the middle of a bus is from the post, when it has stopped. */ lane: number; /** How far the post is from the edge of the road, if the road is wide enough to have a box painted on it. */ edge: number | null }
+export interface StopAt extends LatLng { letter?: string; name?: string; /** Where its buses go, and their numbers. */ towards?: string; routes?: readonly string[] }
+
+// ---------- Writing ----------
+
+const FONT = 'Overpass, sans-serif', fit = (c: CanvasRenderingContext2D, words: string, size: number, weight: number, most: number) => { c.font = `${weight} ${size}px ${FONT}`; const w = c.measureText(words).width; if (w > most) c.font = `${weight} ${Math.max(10, (size * most) / w)}px ${FONT}`; return Math.min(w, most); };
+/** Writes one line with its capitals centred on y. Overpass sits a little high. */
+const line = (c: CanvasRenderingContext2D, words: string, x: number, y: number, size: number, weight: number, most: number, align: CanvasTextAlign = 'center') => { c.textAlign = align; c.textBaseline = 'alphabetic'; const w = fit(c, words, size, weight, most), high = c.measureText('H').actualBoundingBoxAscent; c.fillText(words, x, y + high / 2); return w; };
+const sheet = (w: number, h: number, back: string, draw: (c: CanvasRenderingContext2D) => void) => { const el = document.createElement('canvas'); el.width = w; el.height = h; const c = el.getContext('2d')!; c.fillStyle = back; c.fillRect(0, 0, w, h); draw(c); return el; };
+/** The letter for the top of a stop, in white on red. */
+export const discArt = (letter: string) => sheet(128, 128, '#d6181e', (c) => { c.fillStyle = '#fff'; line(c, letter, 64, 64, letter.length > 1 ? 72 : 98, 700, 100); });
+/** The sign itself: a plain picture of a bus, the name of the stop, where its buses go, and their numbers. */
+export const stopArt = ({ name = '', towards = '', routes = [] }: StopAt) => sheet(256, 636, '#eceae4', (c) => {
+  // A bus from the front, in red.
+  c.fillStyle = '#d6181e'; c.beginPath(); c.roundRect(83, 26, 90, 114, 15); c.fill(); for (const x of [93, 145]) c.fillRect(x, 134, 18, 16);
+  c.fillStyle = '#eceae4'; c.beginPath(); c.roundRect(93, 40, 70, 26, 4); c.roundRect(93, 82, 70, 32, 4); c.fill(); for (const x of [102, 154]) { c.beginPath(); c.arc(x, 126, 5, 0, 7); c.fill(); }
+  c.fillStyle = '#d6181e'; c.fillRect(0, 168, 256, 38); c.fillStyle = '#fff'; line(c, 'BUS STOP', 128, 188, 25, 700, 220);
+  c.fillStyle = '#272d38'; c.fillRect(0, 206, 256, 62); c.fillStyle = '#fff'; line(c, name, 128, 237, 32, 600, 232);
+  c.fillStyle = '#20242c'; if (towards) line(c, `towards ${towards}`, 128, 300, 27, 600, 232);
+  const day = routes.filter((r) => !/^N\d/.test(r)), all = [...day, ...routes.filter((r) => !day.includes(r))].slice(0, 12), wide = 256 / 3, high = 76;
+  for (let i = 0; i < 12; i++) { const x = (i % 3) * wide, y = 332 + Math.floor(i / 3) * high, r = all[i]; c.fillStyle = r && /^N\d/.test(r) ? '#b3c2d3' : '#e4e1d8'; c.fillRect(x, y, wide, high); c.strokeStyle = '#8f8d86'; c.lineWidth = 2; c.strokeRect(x, y, wide, high); if (r) { c.fillStyle = '#15181d'; line(c, r, x + wide / 2, y + high / 2 + 1, 36, 700, wide - 12); } }
+});
+/** The front of a bus: where it's going in small letters on the left, and its number on the right. */
+export const frontArt = (route: string, to: string) => sheet(768, 194, '#0e0f12', (c) => { c.fillStyle = '#fff'; const w = line(c, route, 742, 99, 138, 600, 300, 'right'); if (to) line(c, to, 28, 99, 74, 600, 742 - w - 28 - 34, 'left'); });
+export const backArt = (route: string) => sheet(256, 148, '#14161a', (c) => { c.fillStyle = '#fff'; line(c, route, 128, 76, 118, 600, 236); });
+
 interface Road { wide: number; line: Float32Array }
 
 /**
  * Stands a stop at the edge of the nearest road, with the traffic going the right way past it. People drive on the left here,
  * so that's whichever way has the stop on its left.
  */
-export function standStop(x: number, y: number, letter: string, roads: readonly Road[], wall: (x: number, y: number) => boolean): Stood | null {
+export function standStop(x: number, y: number, stop: StopAt, roads: readonly Road[], wall: (x: number, y: number) => boolean): Stood | null {
   let best: { off: number; cost: number; px: number; py: number; ux: number; uy: number; wide: number } | null = null;
   for (const { wide, line } of roads) {
     if (wide < 5) continue;
@@ -166,7 +223,7 @@ export function standStop(x: number, y: number, letter: string, roads: readonly 
       if (off < 30 && (!best || cost < best.cost)) best = { off, cost, px, py, ux: dx / l, uy: dy / l, wide };
     }
   }
-  if (!best) return wall(x, y) ? null : { x, y, way: [1, 0], letter, shelter: false, lane: 2.5, edge: null };
+  if (!best) return wall(x, y) ? null : { x, y, way: [1, 0], stop, shelter: false, lane: 2.5, edge: null };
   let { ux, uy } = best;
   const { px, py, wide } = best;
   // y is south, so left of (ux, uy) is (uy, -ux).
@@ -178,7 +235,7 @@ export function standStop(x: number, y: number, letter: string, roads: readonly 
     const k = { x: px + uy * out + ux * along, y: py - ux * out + uy * along };
     if ([[0, 0], [0, -0.6], [0.5, 0], [-0.5, 0]].some(([s, w]) => wall(...spot(s, w, k)))) continue;
     const { from: a, to: b, front, back } = SHELTER, room = [a - 0.2, (a + b) / 2, b + 0.2, (a * 3 + b) / 4, (a + b * 3) / 4].every((s) => [front, (front + back) / 2, back, back - 0.9].every((w) => !wall(...spot(s, w, k))));
-    return { ...k, way: [ux, uy], letter, shelter: room, lane: lane(out), edge: wide >= 13 ? out - wide / 2 : null };
+    return { ...k, way: [ux, uy], stop, shelter: room, lane: lane(out), edge: wide >= 13 ? out - wide / 2 : null };
   }
   return null;
 }

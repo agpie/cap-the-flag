@@ -32,7 +32,7 @@ export interface KeeperHost {
   near(p: LatLng): string | null;
   rail(label: string, cost: number): RailLeg[];
   guess(a: LatLng, b: LatLng): RailLeg[];
-  ends(route: string, a: LatLng, b: LatLng, stops: number): [BusEnd, BusEnd] | null;
+  ends(route: string, a: LatLng, b: LatLng, stops: number): { ends: [BusEnd, BusEnd]; sign: string } | null;
   watch(r: Replay): void;
 }
 /** A photo kept on this phone until the game is over. */

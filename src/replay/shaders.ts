@@ -168,6 +168,10 @@ void main() {
   o = vec4(film(c), 1.);
 }`;
 
+/** The same as a building, but with writing on: for signs at bus stops, and the front of a bus. */
+export const CARD_VERT = BUILDING_VERT.replace('out vec3 vAt;', 'uniform vec2 uCard; out vec2 vArt;\nout vec3 vAt;')
+  .replace('* .05 * uTurn.z;', '* .05 * uTurn.z;\n  vArt = vec2(aCorner.y, -aCorner.z) * .05 * .125 + .5;\n  aAt.yz *= uCard;');
+export const CARD_FRAG = BUILDING_FRAG.replace('in vec3 vAt;', 'uniform sampler2D uArt; in vec2 vArt;\nin vec3 vAt;').replace('if (plain) base = pow(vColour.rgb, vec3(2.2)) * (.9 + .15 * noise(vAt.xy * .7 + z * 1.3));', 'base = pow(texture(uArt, vArt).rgb, vec3(2.2)) * .97;');
 export const WATER_VERT = `${HEAD}${DEPTH}
 layout(location = 0) in vec2 aAt;
 uniform mat4 uView; uniform vec2 uShift;

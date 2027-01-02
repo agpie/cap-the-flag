@@ -9,6 +9,7 @@ import type { Wearing } from '../hats';
 import { BUS_RED, lineColour, lineName } from '../lines';
 import { RULES } from '../settings';
 import type { RailLeg } from '../transport';
+import { shortStop } from '../transport';
 import { stagesOf } from '../zombies';
 import type { BusEnd, Moment, Player, Replay, Ride, Trip } from './types';
 import { lengthM, markGaps, smooth, whereAt, type Step } from './route';
@@ -34,7 +35,7 @@ export interface Parts {
   /** The likeliest train between two places, for anyone who didn't pay for one. */
   guess?: (a: LatLng, b: LatLng) => RailLeg[];
   /** Which stops a bus picked someone up from and put them down at. */
-  ends?: (route: string, a: LatLng, b: LatLng, stops: number) => [BusEnd, BusEnd] | null;
+  ends?: (route: string, a: LatLng, b: LatLng, stops: number) => { ends: [BusEnd, BusEnd]; sign: string } | null;
   /** Photos from shared challenges: which one, and who took it. */
   snaps?: readonly { n: number; from: string; jpeg: string; caption: string }[];
   now: number;
@@ -188,7 +189,7 @@ export function makeReplay({ game: g, messages, routes, flags, photos, thing, ne
       // Long enough to be a train, and not a phone that was off for half an hour.
       if (s.at - was.at < 40 * 60_000 && distanceM(was, s) > 900) longest({ mode: 'train', from: was.at, to: s.at, words: trip?.label ?? (ends[0] && ends[1] && ends[0] !== ends[1] ? `${ends[0]} to ${ends[1]}` : `${(distanceM(was, s) / 1000).toFixed(1)} km underground`) });
     });
-    for (const b of paid) if (b.mode === 'bus') { const stops = Number(/(\d+) stop/.exec(b.label)?.[1] ?? 1), [from, to] = busTimes(paths[i], t(b.at), stops, Math.min(length0, caughtAt(id) - 5_000)); if (to <= from) continue; longest({ mode: 'bus', from, to, words: b.label }); const [name, words = ''] = b.label.split(', '), route = name.replace(/^Bus /, ''), on = whereAt(paths[i], from), off = whereAt(paths[i], to), known = on && off && stopsOf?.(route, on, off, stops); trips.push({ who: i, mode: 'bus', from, to, cost: b.cost - (b.off ?? 0), route, ...(known ? { ends: known.map(({ lat, lng, name: n, letter }) => ({ lat, lng, name: n.split(/ +\/ /)[0].replace(/ +/g, ' '), ...(letter ? { letter } : {}) })) as [BusEnd, BusEnd] } : {}), parts: [{ name, colour: BUS_RED, words, from, to }] }); }
+    for (const b of paid) if (b.mode === 'bus') { const stops = Number(/(\d+) stop/.exec(b.label)?.[1] ?? 1), [from, to] = busTimes(paths[i], t(b.at), stops, Math.min(length0, caughtAt(id) - 5_000)); if (to <= from) continue; longest({ mode: 'bus', from, to, words: b.label }); const [name, words = ''] = b.label.split(', '), route = name.replace(/^Bus /, ''), on = whereAt(paths[i], from), off = whereAt(paths[i], to), known = on && off && stopsOf?.(route, on, off, stops); trips.push({ who: i, mode: 'bus', from, to, cost: b.cost - (b.off ?? 0), route, ...(known ? { sign: known.sign, ends: known.ends.map(({ lat, lng, name: n, letter }) => ({ lat, lng, name: shortStop(n), ...(letter ? { letter } : {}) })) as [BusEnd, BusEnd] } : {}), parts: [{ name, colour: BUS_RED, words, from, to }] }); }
     drawn[i] = made;
     return { buses: paid.filter((p) => p.mode === 'bus').length, trains: paid.filter((p) => p.mode === 'train').length, hiddenMs, ...(ride ? { ride } : {}) };
   };
@@ -211,12 +212,13 @@ export function makeReplay({ game: g, messages, routes, flags, photos, thing, ne
       ...(side === 'runner' ? { ms: out ? Math.max(0, t(out.at)) : g.z ? length : scoreOf(g, now) } : {}), ...(out ? { caught: t(out.at) } : {}), ...(won ? { won } : {}),
     };
   });
-  // Hardly anyone takes a bus once the last circle is closing in, because that's when they cost the most.
-  const endgame = moments.find((m) => m.kind === 'endgame')?.at ?? Infinity;
+  // Once the last circle has finished closing in, a bus from inside it is a real escape. Hardly anyone takes one, because that's when they cost the most.
+  const final = g.z && stagesOf(g).length === zones.length ? zones.at(-1) : undefined;
   for (const x of trips) {
-    if (!g.z || x.mode !== 'bus' || x.from < endgame || players[x.who].side !== 'runner') continue;
+    const on = x.mode === 'bus' && final && x.from >= final.end && players[x.who].side === 'runner' ? whereAt(paths[x.who], x.from) : null;
+    if (!on || distanceM(on, final!) > final!.r) continue;
     const [{ words }] = x.parts, who = players[x.who].name;
-    moments.push({ at: x.from, kind: 'bus', who: [x.who], title: `${who} takes the ${x.route}`, words: [words, x.cost ? `for ${x.cost.toLocaleString('en-GB')} coins` : ''].filter(Boolean).join(' '), ...(x.ends ? { place: { lat: x.ends[0].lat, lng: x.ends[0].lng } } : {}) });
+    moments.push({ at: x.from, kind: 'bus', who: [x.who], title: `${who} escapes on a bus`, words: [`The ${x.route}${x.sign ? ` to ${x.sign}` : ''},`, words, x.cost ? `for ${x.cost.toLocaleString('en-GB')} coins` : ''].filter(Boolean).join(' '), ...(x.ends ? { place: { lat: x.ends[0].lat, lng: x.ends[0].lng } } : {}) });
   }
   const winners = players.filter((p) => p.won && p.side === 'runner').map((p) => p.name);
   const result = end.how === 'cancelled' ? 'Game cancelled' : g.z ? (winners.length === 1 ? `${winners[0]} wins` : winners.length ? 'The runners got away' : 'Everyone was caught')

@@ -13,7 +13,7 @@ export interface TransportData {
   /** The same, then the letter on top of the stop, or ''. */
   stops: [string, number, number, string?][];
   /** Each direction of each route, as stops in order. */
-  buses: { route: string; stops: number[] }[];
+  buses: { route: string; stops: number[]; /** Where it says it's going, which can be off the map. */ to?: string }[];
 }
 
 /** One line's part of a train trip. */
@@ -235,26 +235,38 @@ export class Network {
     return best && { route: best.route, stops: best.stops, bus: best.bus, from: best.from, to: best.to };
   }
 
+  /** Every stop, with what's written on it. It says where most of its buses go. */
+  signs(): (LatLng & { name: string; letter: string; towards: string; routes: string[] })[] {
+    return this.stops.map((s, i) => {
+      const to = new Map<string, number>();
+      for (const { bus } of this.routesAt.get(i) ?? []) { const b = this.data.buses[bus]; if (b.to) to.set(b.to, (to.get(b.to) ?? 0) + (/^N\d/.test(b.route) ? 0.1 : 1)); }
+      const name = shortStop(s.name), towards = [...to].sort((a, b) => b[1] - a[1]).find(([t]) => t !== name)?.[0] ?? '';
+      return { ...s, name, towards, routes: this.routesOf(i).sort((a, b) => a.localeCompare(b, undefined, { numeric: true })) };
+    });
+  }
   /** Every ride of up to this many stops from one stop, as the stops along it. */
   ridesFrom(stop: number, most: number): ((LatLng & { name: string })[] & { route: string })[] {
     return (this.routesAt.get(stop) ?? []).flatMap(({ bus, at }) => { const { route, stops } = this.data.buses[bus]; return Array.from({ length: Math.min(most, stops.length - 1 - at) }, (_, n) => Object.assign(stops.slice(at, at + n + 2).map((s) => this.stops[s]), { route })); });
   }
   /** The stops where someone got on and off a bus, from its number, how many stops they went, and roughly where they were. Null if it doesn't go that way. */
-  busEnds(route: string, a: LatLng, b: LatLng, stops: number, within = 110): [LatLng & { name: string; letter: string }, LatLng & { name: string; letter: string }] | null {
-    let best: { m: number; from: number; to: number } | null = null;
+  busEnds(route: string, a: LatLng, b: LatLng, stops: number, within = 110): { ends: [LatLng & { name: string; letter: string }, LatLng & { name: string; letter: string }]; sign: string } | null {
+    let best: { m: number; from: number; to: number; sign: string } | null = null;
     for (const bus of this.data.buses) {
       if (bus.route !== route) continue;
       const near = (p: LatLng) => bus.stops.flatMap((s, at) => { const m = distanceM(this.stops[s], p); return m < within ? [{ s, at, m }] : []; }), ons = near(a), offs = near(b);
       for (const on of ons) for (const off of offs) {
         const m = on.m + off.m + Math.abs(off.at - on.at - stops) * 60;
-        if (off.at > on.at && (!best || m < best.m)) best = { m, from: on.s, to: off.s };
+        if (off.at > on.at && (!best || m < best.m)) best = { m, from: on.s, to: off.s, sign: bus.to ?? '' };
       }
     }
-    return best && [this.stops[best.from], this.stops[best.to]];
+    return best && { ends: [this.stops[best.from], this.stops[best.to]], sign: best.sign };
   }
 
   insideZone(p: LatLng): boolean { return inLoop(this.edge, p); }
 }
+
+/** TfL's names for stops can have a landmark after them, and stray spaces. */
+export const shortStop = (name: string) => name.split(/ +\/ /)[0].replace(/ +/g, ' ');
 
 export function inLoop(edge: readonly LatLng[], p: LatLng): boolean {
   let inside = false;
