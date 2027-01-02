@@ -14,7 +14,7 @@ import type { Deck } from '../kit/card';
 import type { Body, Message } from '../net/room';
 import type { Place } from '../places';
 import type { Network } from '../transport';
-import { dueShowdown, eventAllowed, groundFor, isEndgame, nextCentre, radiiFor, reachOf, zoneDue, zoneNext, zoneNow } from '../zombies';
+import { dueShowdown, eventAllowed, groundFor, isEndgame, nextCentre, radiiFor, reachOf, stagesOf, zoneDue, zoneNext, zoneNow } from '../zombies';
 import { cut } from './cut';
 import { makeReplay } from './make';
 import { thin, whereAt, type Step } from './route';
@@ -291,24 +291,26 @@ function invent(kind: 'zombies' | 'classic', kit: Kit, random: () => number): Ma
     // It slows them down for a while.
     stand(c, when + between(60, 150) * SEC);
   };
-  /** A few stops on a real bus, with the last circle closing in. */
+  /** A few stops on a real bus, out of the last circle, with a chaser just too late to stop them. */
   const hop = (when: number, p: Person) => {
     when = begin(when);
     // Their streets are for walking, so it's only somewhere that those go the same way as the road.
     const direct = (w: LatLng[]) => w.slice(1).every((s, i) => { const path = streets.path(streets.nearest(w[i]), streets.nearest(s)); return !!path && path.m < distanceM(w[i], s) * 1.35 + 30; });
-    const ways = net.stops.flatMap((s, i) => (distanceM(s, p.steps.at(-1)!) < 600 ? net.ridesFrom(i, 4).filter((w) => distanceM(s, w.at(-1)!) > 330 && fits(w.at(-1)!, 0.97) && !w.route.startsWith('N') && direct(w)) : []));
+    const ways = net.stops.flatMap((s, i) => (fits(s, 0.9) ? net.ridesFrom(i, 4).filter((w) => distanceM(s, w.at(-1)!) > 330 && distanceM(room!, w.at(-1)!) < room!.r + 500 && !w.route.startsWith('N') && [w[0], w.at(-1)!].every((q) => distanceM(q, streets.nodes[streets.nearest(q)]) < 60) && direct(w)) : []));
     // With stops close together, it can't stray far from the road that the real one takes.
     const gap = (w: LatLng[]) => Math.max(...w.slice(1).map((s, i) => distanceM(s, w[i]))), way = shuffle(ways).sort((a, b) => gap(a) - gap(b))[0];
     if (!way) return false;
     apart([p], 90, p.t, () => walkUp(p, when, streets.nearest(way[0])));
     stand(p, p.t + between(30, 70) * SEC);
-    const from = p.t;
+    const from = p.t, c = closestChaser(way[0]);
+    apart([c], 55, c.t, () => { const close = somewhere(streets.nearest(way[0]), 80, 190, undefined, () => true); if (close !== null) { riding = true; go(c, close, Math.max(from + 15 * SEC, c.t)); riding = false; } });
     riding = true;
     for (const stop of way.slice(1)) { go(p, streets.nearest(stop), undefined, 4.4); if (stop !== way.at(-1)) stand(p, p.t + between(10, 18) * SEC); }
     riding = false;
     const stops = way.length - 1;
     say(p, p.t, { type: 'trip', game: G, trip: `e${messages.length}`, mode: 'bus', label: `Bus ${way.route}, ${stops} ${stops === 1 ? 'stop' : 'stops'}`, cost: stops * 120, undone: false, at: from, sent: p.t });
-    const off = somewhere(p.node, 40, 200); if (off !== null) go(p, off);
+    // Then back inside, before it costs too much.
+    stand(p, p.t + 20 * SEC); go(p, inside(inward(), p.node));
     others(p.t, p);
     return true;
   };
@@ -410,8 +412,8 @@ function invent(kind: 'zombies' | 'classic', kit: Kit, random: () => number): Ma
       if (k % 2) t = chase(later(3, 5), anyone(), false); else (small.pop() ?? dare)(later(3, 4), anyone());
       t = Math.max(t, ...people.map((p) => p.t)); zoneTo(t);
     }
-    // Now and then, someone pays for a bus with the last circle closing in.
-    if (isEndgame(game(t), t) && random() < 0.6 && hop(t + 20 * SEC, anyone())) t = Math.max(t, ...people.map((p) => p.t));
+    // Now and then, someone pays for a bus once the last circle has closed in.
+    if (isEndgame(game(t), t) && random() < 0.75 && hop(Math.max(t, began + stagesOf(game(t)).at(-1)!.endAt) + 20 * SEC, anyone())) t = Math.max(t, ...people.map((p) => p.t));
     const g = game(t), last = zoneNext(g, t) ?? zoneNow(g, t);
     if (last && isEndgame(g, t)) {
       let n: number | null = null;

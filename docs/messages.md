@@ -694,7 +694,7 @@ A race, a meeting and a showdown are each one clip. It starts with the first of 
 | *Sam* found one | Safe for now | Someone finds one. It can end with “Near *Holborn*” |
 | *Alex* lost the showdown | Now the chasers can see them | It ends |
 | Nobody found one | Now the chasers can see *Alex and Sam* | Time ran out on everyone. The clip follows all of them |
-| *Alex* takes the *91* | *2 stops* for *240* coins. Then “From *Kingsway* to *Aldwych*” | A runner takes a bus in the endgame |
+| *Alex* escapes on a bus | The *91* to *Hornsey Rise*, *2 stops* for *240* coins. Then “From *Aldwych* to *Kingsway*” | A runner takes a bus from inside the last zone, once it has finished closing in |
 
 #### Anyone who isn’t in a bigger moment
 

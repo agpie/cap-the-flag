@@ -413,7 +413,7 @@ export class Timeline {
     if (start < 0.01) return { ...all, bad: start };
     const tries: { way: number; swing: number; closer: number; tilt: number; cost: number; bad: number }[] = [];
     // Turning less, or the other way, counts as well: a slow turn can stay in the gap between two buildings.
-    for (const turning of fixed ? [1] : [1, 0.25, -1]) for (const tilt of [0, -9, -18]) for (const closer of shot.setup ? [0, 0.5] : [0, 0.6, 1.1]) for (let s = 0; s < 24; s++) {
+    for (const turning of fixed ? [1] : [1, 0.25, -1]) for (const tilt of [0, -9, -18]) for (const closer of style === 'ride' ? [0] : shot.setup ? [0, 0.5] : [0, 0.6, 1.1]) for (let s = 0; s < 24; s++) {
       // The line between two people is only worth looking along from one end.
       if ((style === 'line' || style === 'facing') && s > 2) break;
       // From the other side of the road, the bus would hide whoever is waiting for it.
@@ -484,7 +484,12 @@ export class Timeline {
       const trip = shot.trip!, who = shot.who[0], spot = (t: number): LatLng => { const q = whereAt(this.r.routes[who], t); return q ? { lat: q.lat, lng: q.lng } : this.r.start; }, [a, b] = trip.ends ?? [spot(trip.from), spot(trip.to)];
       // Seen from the pavement, looking back at the bus as it comes, so that it never hides whoever is waiting.
       const ways = this.kerbs?.(shot), face = (k: 0 | 1, one: number, two: number) => (ways?.[k] ?? bearingDeg(spot(one), spot(two))) + 180 - 24, first = face(0, trip.from + 2_000, trip.from + 22_000), second = face(1, trip.to - 24_000, trip.to - 3_000);
-      const u = clamp((p - BUS_GO) / (BUS_THERE - BUS_GO)), up = ease(clamp(u / 0.3)) * ease(clamp((1 - u) / 0.3)), far = Math.max(120, distanceM(a, b)), low = close(20.05), high = Math.min(17.2, close(17.35 - Math.log2(far / 320))), along = bearingDeg(a, b) + way * 16;
+      const u = clamp((p - BUS_GO) / (BUS_THERE - BUS_GO)), up = ease(clamp(u / 0.3)) * ease(clamp((1 - u) / 0.3)), far = Math.max(120, distanceM(a, b)), low = close(20.05), close_ = this.r.players.flatMap((_, i) => {
+        // Far enough out to see any chasers who were near them as it left, or on the way.
+        if (i === who || sideAt(this.r, i, trip.from) !== 'chaser') return [];
+        const gaps = [0, 0.15, 0.3, 0.45, 0.6].map((q) => { const t = mix(trip.from, trip.to, q), c = whereAt(this.r.routes[i], t); return c ? distanceM(c, spot(t)) : Infinity; }), m = Math.min(...gaps);
+        return m < 450 ? [m] : [];
+      }), high = Math.min(17.2, close(17.35 - Math.log2(far / 320)), close(17.2 - Math.log2(Math.max(0, ...close_, 120) / 120))), along = bearingDeg(a, b) + way * 16;
       const on = this.shown?.(who, film) ?? spot(at), zoom = p < BUS_GO ? low + 0.35 * (p / BUS_GO) : p > BUS_THERE ? low + 0.35 - 0.1 * after : low + 0.35;
       return { lat: on.lat, lng: on.lng, zoom: mix(zoom, high, up), pitch: mix(75, 40, up), bearing: u < 0.5 ? first + 9 * (p / BUS_GO) * Number(u <= 0) + 9 * Number(u > 0) + turnTo(first + 9, along) * ease(clamp(u / 0.4)) : along + turnTo(along, second) * ease(clamp((u - 0.6) / 0.4)) + 9 * after };
     }

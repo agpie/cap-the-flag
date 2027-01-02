@@ -549,7 +549,7 @@ function pickNetwork() {
   if (!network && session) void getNetwork(wide);
 }
 /** Every bus stop in Zones 1 and 2, for replays. */
-const everyStop = async () => { const all = networks.get(true) ?? (await loadNetwork(true)); networks.set(true, all); return all.stops; };
+const everyStop = async () => { const all = networks.get(true) ?? (await loadNetwork(true)); networks.set(true, all); return all.signs(); };
 async function getNetwork(wide = false) {
   if (fetching.has(wide)) return;
   fetching.add(wide);

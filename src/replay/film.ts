@@ -376,6 +376,8 @@ export class Film {
         if (!got.ok) throw new Error(String(got.status));
         return got.arrayBuffer();
       });
+      // Signs are drawn once, so the letters have to be here first.
+      await Promise.all(['600 20px Overpass', '700 20px Overpass'].map((f) => document.fonts.load(f))).catch(() => {});
       const stops = this.host.stops?.().then((list) => this.city?.stops(list)).catch((e) => console.warn('No bus stops:', e));
       map.on('style.load', () => { this.addCity(); this.addZone(); });
       map.on('render', () => this.draw());
@@ -570,12 +572,12 @@ export class Film {
     if (!now || (!star && (at < t.from || at >= t.to)) || (star && p < 0.02)) return null;
     const [first, last] = this.stopsOf(t), behind = -(BUS.long / 2 - BUS.door) * S, [x0, y0] = city.local(now);
     const open = (k: Stood, way: number, most: number) => { let d = 0; while (d < most && !city.isWall(...beside(k, behind + way * (d + 9), k.lane))) d += 3; return d; };
-    const done = (k: Stood, s: number): Bus => { const [u, v] = beside(k, behind + s, k.lane); return { x: u, y: v, way: k.way, route: t.route ?? '', big: 1, ground: 0 }; };
+    const done = (k: Stood, s: number): Bus => { const [u, v] = beside(k, behind + s, k.lane); return { x: u, y: v, way: k.way, route: t.route ?? '', sign: t.sign ?? '', big: 1, ground: 0 }; };
     if (phase === 'before') { if (!first) return null; const far = open(first, -1, 42), v = clamp((p - 0.02) / 0.15); return done(first, -far * (1 - v) ** 2); }
     if (phase === 'after') { if (!last) return null; const far = open(last, 1, 70), v = clamp((p - 0.92) / 0.08); return done(last, 0.3 * far * v * v); }
     let way: [number, number] = first?.way ?? [1, 0];
     for (const s of [3, 7, 15, 40]) { const a = whereAt(route, Math.max(t.from, at - s * 1_000)), b = whereAt(route, Math.min(t.to, at + s * 1_000)); if (a && b && distanceM(a, b) > 4) { const [ax, ay] = city.local(a), [bx, by] = city.local(b), l = Math.hypot(bx - ax, by - ay); way = [(bx - ax) / l, (by - ay) / l]; break; } }
-    let out: Bus = { x: x0 + way[1] * 2.3, y: y0 - way[0] * 2.3, way, route: t.route ?? '', big: 1, ground: 0 };
+    let out: Bus = { x: x0 + way[1] * 2.3, y: y0 - way[0] * 2.3, way, route: t.route ?? '', sign: t.sign ?? '', big: 1, ground: 0 };
     // Away from one stop and up to the next without jumping across the road.
     for (const [k, when] of [[first, t.from], [last, t.to]] as const) {
       const from = k && whereAt(route, when), gone = from ? distanceM(from, now) : Infinity, near = 1 - ease(clamp((gone - 4) / 42));
@@ -836,7 +838,7 @@ export class Film {
     for (const t of r.traps) if (t.set <= at && (t.at === null || at < t.at + 180_000)) { const sprung = t.at !== null && at >= t.at; out.push({ ...t, r: t.r, colour: sprung ? [1, 0.1, 0.06] : [1, 0.6, 0.08], power: (near(t) ? Math.max(0.35, swell) : 0.3) * (1 - 0.8 * street), dome: true }); }
     const opened = this.opened(film);
     if (at >= opened) for (const e of r.exits) out.push({ ...e, r: 60, colour: [0.1, 1, 0.4], power: 0.6, beam: true });
-    if (shot?.place && !['flag', 'trap'].includes(shot.kind)) out.push({ ...shot.place, r: 60, colour: TINT[shot.kind] ?? [0.1, 0.75, 0.7], power: (shot.kind === 'start' ? 0.4 : swell) * (1 - 0.7 * street), beam: shot.kind !== 'start' && street < 0.5 });
+    if (shot?.place && !['flag', 'trap', 'bus'].includes(shot.kind)) out.push({ ...shot.place, r: 60, colour: TINT[shot.kind] ?? [0.1, 0.75, 0.7], power: (shot.kind === 'start' ? 0.4 : swell) * (1 - 0.7 * street), beam: shot.kind !== 'start' && street < 0.5 });
     return out;
   }
   /** Bright things spill light, and a low sun throws rays. It's done small and blurred, so it costs very little. */
@@ -986,8 +988,11 @@ export class Film {
       // Side by side rather than on top of each other, such as when someone is caught.
       if (s && star && !head && shot?.kind !== 'start') { while (spots.some((o) => Math.hypot(o.x - s.x, o.y - s.y) < 26)) s.x += 27; spots.push({ x: s.x, y: s.y }); }
       if (!s || s.x < -30 || s.y < -30 || s.x > w + 30 || s.y > h + 30) continue;
-      const size = star ? 11 : 7.5, colour = side === 'runner' ? '#c2410c' : '#1b3fa0';
-      c.globalAlpha = this.aboard[i] ? 0 : (star ? 1 : 0.8) * (1 - street);
+      // Chasers stand out more as someone gets away on a bus, and more still if they're close.
+      const hunting = x.style === 'ride' && side === 'chaser' && now, bus = hunting ? this.spots[shot!.who[0]] ?? people[shot!.who[0]].now : null, gap = hunting && bus ? distanceM(hunting, bus) : Infinity;
+      const size = star ? 11 : hunting ? 10 : 7.5, colour = side === 'runner' ? '#c2410c' : '#1b3fa0';
+      if (gap < 350 && street < 1) { const q = (film / 1_100) % 1; c.globalAlpha = (1 - q) * 0.8 * (1 - street); c.strokeStyle = '#3f6fff'; c.lineWidth = 4; c.beginPath(); c.arc(s.x, s.y, size + 4 + 24 * q, 0, Math.PI * 2); c.stroke(); }
+      c.globalAlpha = this.aboard[i] ? 0 : (star || hunting ? 1 : 0.8) * (1 - street);
       c.shadowColor = '#0006'; c.shadowBlur = 8; c.shadowOffsetY = 3;
       c.fillStyle = '#fff'; c.beginPath();
       if (side === 'runner') c.roundRect(s.x - size - 3, s.y - size - 3, size * 2 + 6, size * 2 + 6, 7); else c.arc(s.x, s.y, size + 3, 0, Math.PI * 2);
@@ -1064,7 +1069,7 @@ export class Film {
   private drawRide(c: CanvasRenderingContext2D, see: (p: LatLng) => { x: number; y: number } | null, t: Trip, at: number) {
     const route = this.r.routes[t.who], now = whereAt(route, Math.min(at, t.to)), back = (this.aboard[t.who]?.big ?? 1) * 8, faint = 1 - this.street;
     if (at <= t.from || !now) return;
-    const pts = [whereAt(route, t.from), ...route.filter((s) => s.at > t.from && s.at < at && s.at < t.to)].flatMap((p) => { const s = p && distanceM(p, now) > back && see(p); return s ? [s] : []; });
+    const pts = [t.ends?.[0] ?? null, whereAt(route, t.from), ...route.filter((s) => s.at > t.from && s.at < at && s.at < t.to)].flatMap((p) => { const s = p && distanceM(p, now) > back && see(p); return s ? [s] : []; });
     c.lineCap = 'round'; c.lineJoin = 'round'; c.globalAlpha = faint;
     if (pts.length > 1) for (const [ink, wide] of [['#fff', 10.5], ['#dc241f', 6.5]] as const) { c.strokeStyle = ink; c.lineWidth = wide; c.beginPath(); pts.forEach((p, n) => (n ? c.lineTo(p.x, p.y) : c.moveTo(p.x, p.y))); c.stroke(); }
     for (const end of t.ends ?? []) { const s = see(end); if (s) { c.fillStyle = '#fff'; c.strokeStyle = '#dc241f'; c.lineWidth = 4; c.beginPath(); c.arc(s.x, s.y, 6, 0, Math.PI * 2); c.fill(); c.stroke(); } }
