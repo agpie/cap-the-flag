@@ -125,6 +125,7 @@ describe('a replay', () => {
       const busy = { ...r, moments: [...r.moments, ...[0, 1, 2, 3, 4].map((i) => ({ at: (12 + i * 1.4 + n) * MIN, kind: 'challenge' as const, who: [i % 3], title: `Dare ${i}`, words: '' }))].sort((a, b) => a.at - b.at) };
       const shots = cut(busy), caught = shots.filter((s) => s.kind === 'caught').map((s) => s.key);
       expect(caught).toEqual([...caught].sort((a, b) => a - b));
+      shots.forEach((s, i) => { if (!s.rings) expect(s.key, 'never to before a catch that has been shown').toBeGreaterThanOrEqual(Math.max(-Infinity, ...shots.slice(0, i).filter((o) => o.kind === 'caught').map((o) => o.key))); });
       expect(shots.at(-1)!.key).toBe(Math.max(...shots.map((s) => s.key)));
       shots.forEach((s, i) => { if (i && s.key < shots[i - 1].key) { expect(s.meanwhile).toBe(true); expect(shots[i - 1].key - s.key).toBeLessThan(6 * MIN + 1); } });
     }

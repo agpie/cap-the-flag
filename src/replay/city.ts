@@ -291,16 +291,6 @@ export class City implements CustomLayerInterface {
   private lines(x: number, y: number, reach: number) { return this.around(x, y, reach).flatMap((t) => t.roads.filter(({ box: [a, b, c, d] }) => a < x + reach && c > x - reach && b < y + reach && d > y - reach)); }
   roads(x: number, y: number, reach: number) { return this.lines(x, y, reach).filter((r) => !r.name); }
   names(x: number, y: number, reach: number): { wide: number; name: string; line: Float32Array }[] { return this.lines(x, y, reach).flatMap(({ wide, name, line }) => (name ? [{ wide, name, line }] : [])); }
-  /** The street someone is on, or '' if they aren't near one. It doesn't change its mind unless another is clearly closer. */
-  streetAt(p: LatLng, was = ''): string {
-    const [x, y] = this.local(p);
-    let best = { m: 24, name: '' };
-    for (const { name, line, wide } of this.names(x, y, 40)) for (let i = 0; i + 3 < line.length; i += 2) {
-      const ax = line[i], ay = line[i + 1], dx = line[i + 2] - ax, dy = line[i + 3] - ay, t = Math.min(1, Math.max(0, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1))), m = Math.hypot(ax + dx * t - x, ay + dy * t - y) - wide / 4 - (name === was ? 5 : 0);
-      if (m < best.m) best = { m, name };
-    }
-    return best.name;
-  }
   /** Back from metres to a place. */
   place(x: number, y: number): LatLng { const u = x * this.unit + this.origin.x, v = y * this.unit + this.origin.y; return { lat: (Math.atan(Math.sinh(Math.PI * (1 - 2 * v))) * 180) / Math.PI, lng: u * 360 - 180 }; }
   tall(p: LatLng): number { return this.heightAt(...this.local(p)); }

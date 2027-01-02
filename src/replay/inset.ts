@@ -10,22 +10,22 @@ export const STREETS: Record<string, number> = { motorway: 20, trunk: 18, primar
 export interface Dot extends LatLng { runner: boolean; star: boolean; trail: LatLng[] }
 
 const ink = { ground: '#eef1f5', block: '#d3dae4', grass: '#cfe6bd', water: '#a9cdea', edge: '#c3ccd8', road: '#ffffff', words: '#10162b' };
-const same = (a: string, b: string) => a === b;
 
 export class Inset {
   readonly el = Object.assign(document.createElement('div'), { className: 'film-inset' });
   private canvas = Object.assign(document.createElement('canvas'), { ariaHidden: 'true' });
-  private name = document.createElement('b');
   private sheet = document.createElement('canvas');
+  /** Street names, on their own, because they're too small to read when the whole thing shrinks. */
+  private words = document.createElement('canvas');
+  private tiny = 0;
   /** The middle of what's been drawn, and how many tiles it was drawn from. */
   private at: [number, number] | null = null;
   private drawn = 0;
-  private street = '';
-  constructor() { this.el.append(this.canvas, this.name); }
+  constructor() { this.el.append(this.canvas); }
 
   hide() { this.el.classList.remove('on'); }
 
-  show(city: City, middle: LatLng, eye: { bearing: number; away: number }, dots: readonly Dot[]) {
+  show(city: City, middle: LatLng, eye: { bearing: number; away: number }, dots: readonly Dot[], small = false) {
     const size = this.el.clientWidth || 124, k = Math.min(2, devicePixelRatio || 1), scale = (size * k) / SPAN_M, [x, y] = city.local(middle);
     if (!city.roads(x, y, SPAN_M / 2).length) return this.hide();
     this.el.classList.add('on');
@@ -35,6 +35,10 @@ export class Inset {
     const c = this.canvas.getContext('2d')!, px = (v: number) => v * k, to = (p: LatLng) => { const [a, b] = city.local(p); return { x: (a - x + SPAN_M / 2) * scale, y: (b - y + SPAN_M / 2) * scale }; };
     c.globalAlpha = 1;
     c.drawImage(this.sheet, (this.at[0] - x - (SHEET_M - SPAN_M) / 2) * scale, (this.at[1] - y - (SHEET_M - SPAN_M) / 2) * scale);
+    // Bigger dots make up for it being smaller.
+    this.tiny += ((small ? 1 : 0) - this.tiny) * 0.08;
+    c.globalAlpha = 1 - this.tiny; c.drawImage(this.words, (this.at[0] - x - (SHEET_M - SPAN_M) / 2) * scale, (this.at[1] - y - (SHEET_M - SPAN_M) / 2) * scale); c.globalAlpha = 1;
+    const big = 1 + 0.9 * this.tiny;
     // What the camera can see.
     const turn = (eye.bearing * Math.PI) / 180, back = Math.min(90, eye.away), from = { x: (SPAN_M / 2 - Math.sin(turn) * back) * scale, y: (SPAN_M / 2 + Math.cos(turn) * back) * scale }, long = (back + 70) * scale;
     const cone = c.createRadialGradient(from.x, from.y, 0, from.x, from.y, long);
@@ -42,22 +46,19 @@ export class Inset {
     c.fillStyle = cone; c.beginPath(); c.moveTo(from.x, from.y); c.arc(from.x, from.y, long, turn - Math.PI / 2 - 0.24, turn - Math.PI / 2 + 0.24); c.closePath(); c.fill();
     c.lineCap = c.lineJoin = 'round';
     for (const d of [...dots].sort((a, b) => Number(a.star) - Number(b.star))) {
-      const p = to(d), r = px(d.star ? 5 : 3.5), colour = d.runner ? '#c2410c' : '#1b3fa0';
+      const p = to(d), r = px(d.star ? 5 : 3.5) * big, colour = d.runner ? '#c2410c' : '#1b3fa0';
       if (p.x < -r || p.y < -r || p.x > this.canvas.width + r || p.y > this.canvas.height + r) continue;
-      if (d.star && d.trail.length > 1) { c.globalAlpha = 0.6; c.strokeStyle = colour; c.lineWidth = px(3); c.beginPath(); d.trail.forEach((q, i) => { const s = to(q); if (i) c.lineTo(s.x, s.y); else c.moveTo(s.x, s.y); }); c.stroke(); }
+      if (d.star && d.trail.length > 1) { c.globalAlpha = 0.6; c.strokeStyle = colour; c.lineWidth = px(3) * big; c.beginPath(); d.trail.forEach((q, i) => { const s = to(q); if (i) c.lineTo(s.x, s.y); else c.moveTo(s.x, s.y); }); c.stroke(); }
       c.globalAlpha = d.star ? 1 : 0.75;
       const shape = (w: number) => { c.beginPath(); if (d.runner) c.roundRect(p.x - w, p.y - w, w * 2, w * 2, w * 0.45); else c.arc(p.x, p.y, w, 0, Math.PI * 2); c.fill(); };
-      c.fillStyle = '#fff'; shape(r + px(1.8)); c.fillStyle = colour; shape(r);
+      c.fillStyle = '#fff'; shape(r + px(1.8) * big); c.fillStyle = colour; shape(r);
     }
     c.globalAlpha = 1;
-    const star = dots.find((d) => d.star), now = star ? city.streetAt(star, this.street) : '';
-    if (now && !same(now, this.street)) { this.street = now; this.name.textContent = now; }
-    this.name.hidden = !now && !this.street;
   }
 
   /** Draws everything that doesn't move, over a bigger area than is ever showing. */
   private paint(city: City, scale: number) {
-    const { sheet } = this, [mx, my] = this.at!, n = Math.round(SHEET_M * scale), c = sheet.getContext('2d')!, x0 = mx - SHEET_M / 2, y0 = my - SHEET_M / 2, px = (this.canvas.width / (this.el.clientWidth || 124));
+    const { sheet, words } = this, [mx, my] = this.at!, n = Math.round(SHEET_M * scale), c = sheet.getContext('2d')!, x0 = mx - SHEET_M / 2, y0 = my - SHEET_M / 2, px = (this.canvas.width / (this.el.clientWidth || 124));
     sheet.width = sheet.height = n;
     c.fillStyle = ink.ground; c.fillRect(0, 0, n, n);
     const fill = (flat: Float32Array, cx: number, cy: number, colour: string) => { c.fillStyle = c.strokeStyle = colour; c.lineWidth = 1; c.beginPath(); for (let i = 0; i < flat.length; i += 6) { const at = (j: number) => [(flat[i + j] + cx - x0) * scale, (flat[i + j + 1] + cy - y0) * scale] as const, [a, b, d] = [at(0), at(2), at(4)]; if (Math.max(a[0], b[0], d[0]) < 0 || Math.min(a[0], b[0], d[0]) > n || Math.max(a[1], b[1], d[1]) < 0 || Math.min(a[1], b[1], d[1]) > n) continue; c.moveTo(...a); c.lineTo(...b); c.lineTo(...d); c.closePath(); } c.fill(); c.stroke(); };
@@ -75,7 +76,11 @@ export class Inset {
       c.beginPath(); for (let i = 0; i < r.line.length; i += 2) { const p = [(r.line[i] - x0) * scale, (r.line[i + 1] - y0) * scale] as const; if (i) c.lineTo(...p); else c.moveTo(...p); } c.stroke();
     }
     // Names go along their streets, every so often, wherever there's room.
-    const taken: { x: number; y: number; r: number }[] = [];
+    const taken: { x: number; y: number; r: number }[] = [], t = words.getContext('2d')!;
+    words.width = words.height = n;
+    this.label(t, city, { mx, my, x0, y0, n, px, scale }, taken);
+  }
+  private label(c: CanvasRenderingContext2D, city: City, { mx, my, x0, y0, n, px, scale }: Record<'mx' | 'my' | 'x0' | 'y0' | 'n' | 'px' | 'scale', number>, taken: { x: number; y: number; r: number }[]) {
     c.font = `900 ${9 * px}px Overpass, sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineWidth = 3 * px;
     for (const { name, line, wide } of city.names(mx, my, SHEET_M / 2).sort((a, b) => b.wide - a.wide)) {
       if (wide < 9) continue;

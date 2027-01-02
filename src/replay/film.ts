@@ -523,7 +523,7 @@ export class Film {
       const star = !!shot?.who.includes(i), from = at - 45_000, first = star ? whereAt(r.routes[i], from) : null;
       return [{ ...(this.spots[i] ?? p), star, runner: sideAt(r, i, at) === 'runner', trail: first && !first.gap && !r.routes[i].some((s) => s.gap && s.at > from && s.at <= at) ? [first, ...r.routes[i].filter((s) => s.at > from && s.at < at), p] : [] }];
     });
-    this.inset.show(city, middle, { bearing: map.getBearing(), away: (1.5 * this.el.clientHeight * 78_271.517 * Math.cos((c.lat * Math.PI) / 180) * Math.sin((map.getPitch() * Math.PI) / 180)) / 2 ** zoom }, dots);
+    this.inset.show(city, middle, { bearing: map.getBearing(), away: (1.5 * this.el.clientHeight * 78_271.517 * Math.cos((c.lat * Math.PI) / 180) * Math.sin((map.getPitch() * Math.PI) / 180)) / 2 ** zoom }, dots, this.el.classList.contains('grand'));
   }
 
   private stageCity(film: number) {
