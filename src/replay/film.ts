@@ -11,10 +11,12 @@ import { badgesOf, type Badge } from './awards';
 import { City, paint, type Burst, type Figure, type Lit, type Post } from './city';
 import { closeCalls, cut, sideAt, type Beat, type Shot } from './cut';
 import type { Replay } from './types';
-import { seenAt, whereAt } from './route';
+import { Inset } from './inset';
+import { seenAt, whereAt, type Step } from './route';
+import { keepOut } from './streetwise';
 import { roadAt, underBridge } from './models';
 import { act, confetti, type Act } from './scenes';
-import { beatAt, figured, lapOf, lineUp, recallAt, SHUTTER, SNAP, snapAt, Timeline, type Piece } from './timeline';
+import { beatAt, figured, HOLD_MS, lapOf, lineUp, PEOPLE_FROM, recallAt, SHUTTER, SNAP, snapAt, Timeline, type Piece } from './timeline';
 import { hatPicture, type Hat, type Wearing } from '../hats';
 import { wordsOn } from '../lines';
 import { Soundtrack } from './music';
@@ -55,6 +57,7 @@ export class Film {
   private glow = Object.assign(make('canvas', 'film-glow') as HTMLCanvasElement, { ariaHidden: 'true', width: 96, height: 192 });
   private slow = { ms: 0, n: 0 };
   private stage = make('div', 'film-map');
+  private inset = new Inset();
   private over = Object.assign(make('canvas', 'film-over') as HTMLCanvasElement, { ariaHidden: 'true' });
   private time = make('strong', 'film-clock');
   private card = make('div', 'film-card');
@@ -131,7 +134,7 @@ export class Film {
     }));
     this.bar.append(this.play_, track);
     this.buildEnd();
-    this.el.append(this.stage, this.glow, this.over, this.bars, top, this.photos, this.card, this.back, this.bar, this.intro, this.end, this.wait);
+    this.el.append(this.stage, this.glow, this.over, this.bars, this.inset.el, top, this.photos, this.card, this.back, this.bar, this.intro, this.end, this.wait);
     this.photos.hidden = this.card.hidden = this.end.hidden = true;
     this.stage.addEventListener('pointerdown', () => this.wake());
     this.el.addEventListener('keydown', (e) => { if (e.key === 'Escape') { if (this.ranks.classList.contains('down')) this.rank(false); else this.close(); } if (e.key === ' ' && e.target === this.el) { e.preventDefault(); this.play_.click(); } });
@@ -394,6 +397,7 @@ export class Film {
     if (city && !city.broken) {
       await Promise.race([Promise.all([this.r.start, ...close].map((c) => city.prepare(c, 350))), new Promise((done) => setTimeout(done, 6_000))]);
       if (this.dead) return;
+      this.steer();
       this.line.look((c, eye, p, up) => city.hidden(c, eye, p, up));
     }
     for (const [i, at] of stops.entries()) {
@@ -404,6 +408,49 @@ export class Film {
       line.style.width = `${((i + 1) / stops.length) * 100}%`;
       await idle(1_200);
     }
+    // Anything that came too late to be looked at before.
+    if (!this.dead && this.steer()) this.line.frame({ w: this.el.clientWidth, h: this.el.clientHeight });
+  }
+  private steered = new Set<Piece>();
+  /** Wherever people are big enough to see, moves their routes out of any buildings. Says whether anything changed. */
+  private steer(): boolean {
+    const { city, r, line } = this;
+    if (!city || city.broken) return false;
+    let any = false;
+    // A flag is often pinned to the middle of whatever it's named after, so it stands outside instead.
+    for (const flag of r.flags) {
+      const to = city.outside(flag);
+      if (to === flag) continue;
+      for (const x of line.pieces) if (x.shot?.place && distanceM(x.shot.place, flag) < 1) (x.shot as { place: LatLng }).place = { lat: to.lat, lng: to.lng };
+      Object.assign(flag, { lat: to.lat, lng: to.lng }); any = true;
+    }
+    for (const x of line.pieces) {
+      if (this.steered.has(x)) continue;
+      // Only the part of the clip that's close up.
+      const films = Array.from({ length: 41 }, (_, k) => x.start + (x.ms * k) / 40).filter((f) => line.cameraAt(f).zoom > PEOPLE_FROM - 0.5);
+      if (!films.length) { this.steered.add(x); continue; }
+      const middle = line.cameraAt(films.at(-1)!), from = line.gameAt(films[0]) - 12_000, to = line.gameAt(films.at(-1)!) + 12_000, [mx, my] = city.local(middle);
+      if (!city.ready(mx, my, 10)) continue;
+      this.steered.add(x);
+      if (to - from > 20 * 60_000) continue;
+      r.routes.forEach((route, i) => {
+        const close = [from, (from + to) / 2, to].some((t) => { const p = whereAt(route, t); return !!p && distanceM(p, middle) < 260; });
+        if (!close || route.length < 2) return;
+        // A second at a time, and a stretch at a time if they went underground.
+        let run: { x: number; y: number; at: number }[] = [];
+        const done = () => {
+          if (run.length > 2 && run.some((p) => city.isWall(p.x, p.y))) {
+            const a = run[0].at, b = run.at(-1)!.at, kept = (r.routes as Step[][])[i], fixed = keepOut(run, (u, v) => city.isWall(u, v)).map((p): Step => ({ ...city.place(p.x, p.y), at: p.at }));
+            (r.routes as Step[][])[i] = [...kept.filter((s) => s.at < a || (s.at === a && s.gap)), ...fixed.filter((s) => s.at !== a || !kept.some((k) => k.at === a && k.gap)), ...kept.filter((s) => s.at > b)];
+            any = true;
+          }
+          run = [];
+        };
+        for (let at = Math.max(from, route[0].at); at <= Math.min(to, route.at(-1)!.at); at += 1_000) { const p = whereAt(route, at)!; if (p.gap) { done(); continue; } const [u, v] = city.local(p); run.push({ x: u, y: v, at }); }
+        done();
+      });
+    }
+    return any;
   }
 
   private play() {
@@ -452,16 +499,31 @@ export class Film {
 
   private step() {
     const film = Math.max(0, this.at);
-    if (!this.end.hidden && this.city && this.ring) { this.stageEnd(); this.map!.triggerRepaint(); return; }
+    if (!this.end.hidden && this.city && this.ring) { this.inset.hide(); this.stageEnd(); this.map!.triggerRepaint(); return; }
     this.stageCity(film);
     if (this.map && !this.free) {
       const c = this.line.cameraAt(film);
       this.map.jumpTo({ center: [c.lng, c.lat], zoom: c.zoom, pitch: c.pitch, bearing: c.bearing, padding: { top: 0, left: 0, right: 0, bottom: 0 } });
     }
     this.map?.triggerRepaint();
+    this.drawInset(film);
     if (this.playing && !this.quiet) this.noise(film);
     if (!this.map) this.draw();
     this.words(film);
+  }
+
+  /** A little map with street names, whenever the camera is down among them. */
+  private drawInset(film: number) {
+    const { map, city, r } = this, zoom = map?.getZoom() ?? 0;
+    if (!map || !city || city.broken || figured(zoom) < 0.5 || this.at < 0 || !this.photos.hidden) { this.inset.hide(); return; }
+    const c = map.getCenter(), at = this.line.gameAt(film), { shot } = this.line.pieceAt(film), middle = { lat: c.lat, lng: c.lng };
+    const dots = r.players.flatMap((_, i) => {
+      const p = seenAt(r.routes[i], at);
+      if (!p) return [];
+      const star = !!shot?.who.includes(i), from = at - 45_000, first = star ? whereAt(r.routes[i], from) : null;
+      return [{ ...(this.spots[i] ?? p), star, runner: sideAt(r, i, at) === 'runner', trail: first && !first.gap && !r.routes[i].some((s) => s.gap && s.at > from && s.at <= at) ? [first, ...r.routes[i].filter((s) => s.at > from && s.at < at), p] : [] }];
+    });
+    this.inset.show(city, middle, { bearing: map.getBearing(), away: (1.5 * this.el.clientHeight * 78_271.517 * Math.cos((c.lat * Math.PI) / 180) * Math.sin((map.getPitch() * Math.PI) / 180)) / 2 ** zoom }, dots);
   }
 
   private stageCity(film: number) {
@@ -508,7 +570,7 @@ export class Film {
     switch (shot.kind) {
       case 'caught': { const last = x === pieces.at(-1), runners = who.filter((i) => this.r.players[i].side === 'runner' && !(this.r.players[i].caught! < shot.key)), by = who.filter((i) => !runners.includes(i)); return last && this.r.game === 'zombies' ? all('won', runners) : [...all('caught', runners), ...(last ? all('won', by) : all('surprise', by))]; }
       case 'escaped': case 'survived': case 'meet': case 'challenge': return all('won');
-      case 'found': return all('glad');
+      case 'found': return all('glad', who.slice(0, 1));
       case 'race': return all('won', who.filter((i) => shot.title.startsWith(name(i))));
       case 'potato': return all('blast');
       case 'lost': return all('gutted');
@@ -532,16 +594,18 @@ export class Film {
       // Everyone has their own spot when they're together, so nobody stands inside anyone else.
       const near = Math.min(...r.players.map((_, k) => { const q = k === i ? null : whereAt(r.routes[k], at); return q && !q.gap ? distanceM(q, now) : Infinity; }));
       let spot = travel(now, i * 137.5, 0.85 * Math.sqrt(i + 0.6) * big * clamp((8 - near) / 4));
+      const clear = (to: LatLng, base: LatLng): LatLng => { for (const k of [1, 0.75, 0.5, 0.25]) { const q = { lat: base.lat + (to.lat - base.lat) * k, lng: base.lng + (to.lng - base.lng) * k }; if (!city.isWall(...city.local(q))) return q; } return city.outside(base); };
+      spot = clear(spot, now);
       if (x.style === 'opening') {
         // Lined up for the camera, runners in front and chasers behind, until they set off.
         const gone = clamp((distanceM(now, r.start) - 6) / 25), side = r.players.map((p, k) => ({ p, k })).filter(({ p }) => p.side === r.players[i].side), n = side.findIndex(({ k }) => k === i), way = lineUp(x), row = Math.floor(n / 4), inRow = Math.min(4, side.length - row * 4);
         // No more than four across, or the ends of the line would be inside the buildings on either side.
         const place = travel(travel(r.start, way + 90, ((n % 4) - (inRow - 1) / 2 + (row % 2) * 0.5) * 2.3 * big), way, (row * 2 + (r.players[i].side === 'chaser' ? 2.6 + 2 * Math.floor((r.players.filter((p) => p.side === 'runner').length - 1) / 4) : 0)) * big);
-        spot = { lat: place.lat + (spot.lat - place.lat) * gone, lng: place.lng + (spot.lng - place.lng) * gone };
+        spot = clear({ lat: place.lat + (spot.lat - place.lat) * gone, lng: place.lng + (spot.lng - place.lng) * gone }, gone < 1 ? r.start : now);
       }
       // Beside the flag, looking up at it.
       const posing = x.style === 'snap' && i === shot!.who[0] && film < this.line.keyOf(x);
-      if (posing) spot = travel(shot!.place!, snapAt(x) - 90, 3);
+      if (posing) spot = clear(travel(shot!.place!, snapAt(x) - 90, 3), shot!.place!);
       const ground = roadAt(spot);
       this.spots[i] = spot;
       const mine = acts.find((a) => a.who === i), step = next && faint === 1 ? distanceM(now, next) : 0;
@@ -604,11 +668,13 @@ export class Film {
 
   private words(film: number) {
     const x = this.line.pieceAt(film), { shot } = x, key = this.line.keyOf(x);
-    const on = !!shot && this.at >= 0 && (shot.setup ? !!shot.title : !SURPRISE.has(shot.kind) || shot.key <= shot.from || film >= key - 120);
+    // What a race or a meeting is about, until somebody gets there.
+    const intro = shot?.intro && this.at >= 0 && film < key - 120 ? shot.intro : null;
+    const on = !!shot && this.at >= 0 && (!!intro || shot.setup ? !!shot.title : !SURPRISE.has(shot.kind) || shot.key <= shot.from || film >= key - 120);
     // The fact comes in once there's been time to read the rest.
-    const later = on && !!shot.fact && film > Math.max(x.start, SURPRISE.has(shot.kind) ? key : 0) + 2_600;
+    const later = on && !intro && !!shot!.fact && film > Math.max(x.start, SURPRISE.has(shot.kind) ? key : 0) + 2_600;
     const beat = !shot?.beats ? null : x.style === 'recall' ? recallAt(x, film) : beatAt(x, film);
-    const name = !on ? '' : shot.setup || shot.kind === 'alone' ? `setup ${shot.title}` : `${x.start}${later ? 'b' : ''}${beat ? `,${beat.i}` : ''}`;
+    const name = !on ? '' : intro ? `intro ${x.start}` : shot.setup || shot.kind === 'alone' ? `setup ${shot.title}` : `${x.start}${later ? 'b' : ''}${beat ? `,${beat.i}` : ''}`;
     this.intro.hidden = this.at >= 0;
     this.el.classList.toggle('grand', (['opening', 'closing', 'finale'].includes(x.style) || !!shot?.setup) && !!this.end.hidden);
     this.time.textContent = clock(this.line.gameAt(film));
@@ -625,9 +691,9 @@ export class Film {
     const [colour, , label] = shot.setup ? ['#ffc21a', 'pin', 'Building up'] : LOOK[shot.kind] ?? LOOK.power;
     this.card.style.setProperty('--tone', colour);
     const [small, strong, span] = this.card.children;
-    small.textContent = shot.meanwhile ? 'Meanwhile' : label; small.classList.toggle('sr', !shot.meanwhile);
-    strong.replaceChildren(...this.named(shot.title, this.line.gameAt(film)));
-    span.replaceChildren(...this.named(later ? shot.fact : shot.words, this.line.gameAt(film)));
+    small.textContent = shot.meanwhile && !intro ? 'Meanwhile' : label; small.classList.toggle('sr', !shot.meanwhile && !intro);
+    strong.replaceChildren(...this.named(intro?.title ?? shot.title, this.line.gameAt(film)));
+    span.replaceChildren(...this.named(intro?.words ?? (later ? shot.fact : shot.words), this.line.gameAt(film)));
     this.legs.hidden = !beat;
     if (beat) {
       // Each ride is added to the row as it happens.
@@ -640,7 +706,7 @@ export class Film {
     }
     if (same && beat) return;
     if (same) { span.getAnimations().forEach((a) => a.cancel()); if (!this.calm) span.animate([{ opacity: 0 }, { opacity: 1 }], 350); return; }
-    if (this.playing && !this.quiet && !shot.setup && this.chimed !== x.start) {
+    if (this.playing && !this.quiet && !shot.setup && !intro && this.chimed !== x.start) {
       this.chimed = x.start;
       const tune = SOUND[shot.kind];
       if (tune) this.host.sounds.play(CHIMES[tune], []);
@@ -792,7 +858,7 @@ export class Film {
       if (!now || (star && (shot?.beats || x.style === 'duel' || (x.style === 'snap' && street > 0.3)))) continue;
       const colour = side === 'runner' ? '#ff6a1f' : '#3f6fff';
       const from = Math.min(back, at - 60_000), pts: { x: number; y: number; gap: boolean; at: number }[] = [];
-      const push = (q: LatLng, gap: boolean, when: number) => { const s = see(q); if (s) pts.push({ ...s, gap, at: when }); else pts.length = 0; };
+      const push = (q: LatLng, gap: boolean, when: number) => { const s = see(q), last = pts.at(-1); if (!s) pts.length = 0; else if (!last || gap || when === at || Math.hypot(s.x - last.x, s.y - last.y) > 5) pts.push({ ...s, gap, at: when }); };
       const first = whereAt(r.routes[i], from);
       if (first) push(first, false, from);
       for (const s of r.routes[i]) if (s.at > from && s.at < at) push(s, !!s.gap, s.at);
@@ -801,6 +867,8 @@ export class Film {
       for (let j = 1; j < pts.length; j++) {
         const a = pts[j - 1], b = pts[j], age = (b.at - from) / Math.max(1, at - from);
         c.globalAlpha = (star ? 0.95 : 0.45) * (0.15 + 0.85 * age) * (1 - 0.72 * street);
+        // Round ends on see-through lines would show as a string of beads.
+        c.lineCap = b.gap || street < 0.05 ? 'round' : 'butt';
         c.setLineDash(b.gap ? [2, 10] : []);
         c.strokeStyle = '#fff'; c.lineWidth = (star ? 9 : 6) * (0.4 + 0.6 * age); c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(b.x, b.y); c.stroke();
         c.strokeStyle = colour; c.lineWidth = (star ? 5.5 : 3.5) * (0.4 + 0.6 * age); c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(b.x, b.y); c.stroke();
@@ -819,8 +887,14 @@ export class Film {
       }
     }
 
-    // A ring bursts out from the moment itself.
-    if (shot && !shot.setup && !['start', 'ride', 'far', 'trek', 'exits'].includes(shot.kind) && street < 1) {
+    // Before a race, a meeting or a showdown gets going, rings go out from everyone in it, and from where they have to be.
+    if (x.style === 'duel' && film - x.start < HOLD_MS + 300) for (const [k, p] of [...shot!.who.map((i) => people[i]?.now), shot!.place].entries()) {
+      const s = p && see(p), q = ((film - x.start) % 1_100) / 1_100;
+      if (!s) continue;
+      c.globalAlpha = (1 - q) * 0.9; c.strokeStyle = k < shot!.who.length ? '#ff6a1f' : LOOK[shot!.kind][0]; c.lineWidth = 6 * (1 - q) + 1; c.beginPath(); c.arc(s.x, s.y, 14 + 46 * q, 0, Math.PI * 2); c.stroke(); c.globalAlpha = 1;
+    }
+    // A ring bursts out from the moment itself. Not in a showdown, where it would say who's going to win.
+    if (shot && !shot.setup && !['start', 'ride', 'far', 'trek', 'exits', 'showdown', 'found'].includes(shot.kind) && street < 1) {
       const since = film - this.line.keyOf(x), from = shot.who.length ? people[shot.who[0]]?.now : shot.place;
       const s = from && see(from);
       if (s && since >= 0 && since < 1_300) for (const late of [0, 220]) {

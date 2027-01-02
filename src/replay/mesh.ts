@@ -9,7 +9,7 @@ import { PbfReader } from 'pbf';
  * and its colour. Lengths are in twentieths of a metre.
  */
 export const STRIDE = 20, UNIT = 0.05;
-export interface Mesh { corners: ArrayBuffer; count: number; faces: Uint32Array; water: Float32Array; trees: Float32Array; /** How tall things are across the tile, in squares this many to a side, in units of 2 metres. */ heights: Uint8Array }
+export interface Mesh { corners: ArrayBuffer; count: number; faces: Uint32Array; water: Float32Array; trees: Float32Array; /** How tall things are across the tile, in squares this many to a side, in units of 2 metres. */ heights: Uint8Array; /** Where there's a wall or anything behind one, a bit for each square, WALLS to a side. */ walls: Uint8Array; /** Grass and parks, as triangles. */ grass: Float32Array; /** Streets, each with a kind, and a line as pairs of numbers. */ roads: { kind: string; name?: string; line: Float32Array }[] }
 
 type Ring = { x: number; y: number }[];
 const signed = (r: Ring) => r.reduce((a, p, i) => { const q = r[(i + 1) % r.length]; return a + p.x * q.y - q.x * p.y; }, 0);
@@ -53,15 +53,27 @@ function raise(heights: Uint8Array, shape: Ring[], size: number, high: number) {
   }
 }
 
+/** Finer squares, for keeping people out of buildings. They're about a metre across. */
+export const WALLS = 1_536;
+function fillIn(walls: Uint8Array, shape: Ring[], size: number) {
+  const k = WALLS / size, ys = shape[0].map((p) => p.y * k);
+  for (let y = Math.max(0, Math.floor(Math.min(...ys))); y < Math.min(WALLS, Math.ceil(Math.max(...ys))); y++) {
+    const at = (y + 0.5) / k, xs: number[] = [];
+    for (const r of shape) for (let i = 0, j = r.length - 1; i < r.length; j = i++) if (r[i].y > at !== r[j].y > at) xs.push((((r[j].x - r[i].x) * (at - r[i].y)) / (r[j].y - r[i].y) + r[i].x) * k);
+    xs.sort((a, b) => a - b);
+    for (let i = 0; i + 1 < xs.length; i += 2) for (let x = Math.max(0, Math.round(xs[i])); x < Math.min(WALLS, Math.round(xs[i + 1])); x++) { const n = y * WALLS + x; walls[n >> 3] |= 1 << (n & 7); }
+  }
+}
+
 /** `across` is how wide the tile is, in metres. `plots` are strips of ground where something better is standing, as five numbers each: its two ends, and half its width. */
 export function buildMesh(data: ArrayBuffer, across: number, plots: readonly number[] = [], mostTrees = 700): Mesh {
   const place = (x: number, y: number): [number, number] => [x * across, y * across];
   const tile = new VectorTile(new PbfReader(new Uint8Array(data)));
-  const { building, water, landcover, park } = tile.layers;
+  const { building, water, landcover, park, transportation, transportation_name: names } = tile.layers;
   // Count first, so everything fits in one block of memory.
   const blocks: { shape: Ring[]; low: number; high: number; colour: [number, number, number] | null; small: boolean }[] = [];
   let corners = 0;
-  const heights = new Uint8Array(SQUARES * SQUARES);
+  const heights = new Uint8Array(SQUARES * SQUARES), walls = new Uint8Array((WALLS * WALLS) / 8);
   const taken = (ring: Ring, size: number) => {
     const xs = ring.map((p) => p.x), ys = ring.map((p) => p.y), [x, y] = place((Math.min(...xs) + Math.max(...xs)) / 2 / size, (Math.min(...ys) + Math.max(...ys)) / 2 / size);
     for (let i = 0; i < plots.length; i += 5) {
@@ -78,6 +90,8 @@ export function buildMesh(data: ArrayBuffer, across: number, plots: readonly num
       if (!shape.length || (plots.length && taken(shape[0], building.extent))) continue;
       // Low decks full of holes are mapped too roughly to trust, so they count as solid, and get opened up when someone's underneath.
       raise(heights, high < 6 ? shape.slice(0, 1) : shape, building.extent, high);
+      // People can walk under anything that starts above their heads.
+      if (low < 2.5) fillIn(walls, shape, building.extent);
       // Statues and kiosks are mapped as tiny buildings, which look odd with windows.
       const xs = shape[0].map((v) => v.x), ys = shape[0].map((v) => v.y), small = high < 20 && place(Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) / building.extent, 0)[0] < 9;
       blocks.push({ shape, low, high, colour: small ? [150, 146, 136] : rgb(p.colour), small });
@@ -120,15 +134,22 @@ export function buildMesh(data: ArrayBuffer, across: number, plots: readonly num
     for (const k of earcut(flat, holes)) faces.push(roof[k]);
   }
 
-  const wet: number[] = [];
-  for (let i = 0; water && i < water.length; i++) {
-    const f = water.feature(i);
-    if (f.type !== 3 || f.properties.brunnel === 'tunnel') continue;
-    for (const shape of shapes(f.loadGeometry().map(open))) {
-      const pts = shape.flatMap((r) => r.map((p) => place(p.x / water.extent, p.y / water.extent)));
+  const wet: number[] = [], grass: number[] = [];
+  const spread = (out: number[], rings: Ring[], extent: number) => {
+    for (const shape of shapes(rings.map(open))) {
+      const pts = shape.flatMap((r) => r.map((p) => place(p.x / extent, p.y / extent)));
       const holes = shape.slice(1).map((_, k) => shape.slice(0, k + 1).reduce((s, r) => s + r.length, 0));
-      for (const k of earcut(pts.flat(), holes)) wet.push(pts[k][0], pts[k][1]);
+      for (const k of earcut(pts.flat(), holes)) out.push(pts[k][0], pts[k][1]);
     }
+  };
+  for (let i = 0; water && i < water.length; i++) { const f = water.feature(i); if (f.type === 3 && f.properties.brunnel !== 'tunnel') spread(wet, f.loadGeometry(), water.extent); }
+  for (let i = 0; landcover && i < landcover.length; i++) { const f = landcover.feature(i); if (f.type === 3 && ['grass', 'wood'].includes(String(f.properties.class))) spread(grass, f.loadGeometry(), landcover.extent); }
+  // Streets come once for their shape, and again in longer pieces for their names.
+  const roads: Mesh['roads'] = [];
+  for (const layer of [transportation, names]) for (let i = 0; layer && i < layer.length; i++) {
+    const f = layer.feature(i), p = f.properties, kind = String(p.class), name = layer === names ? String(p['name:en'] ?? p.name ?? '') : undefined;
+    if (f.type !== 2 || name === '' || p.brunnel === 'tunnel' || p.indoor || ['rail', 'transit', 'ferry', 'aerialway', 'raceway'].includes(kind) || p.subclass === 'steps') continue;
+    for (const line of f.loadGeometry()) roads.push({ kind, ...(name ? { name } : {}), line: Float32Array.from(line.flatMap((q) => place(q.x / layer.extent, q.y / layer.extent))) });
   }
 
   // OpenStreetMap doesn't send its trees with these tiles, so parks get some of their own, in the same places every time.
@@ -147,5 +168,5 @@ export function buildMesh(data: ArrayBuffer, across: number, plots: readonly num
       }
     }
   }
-  return { corners: buffer, count: n, faces: Uint32Array.from(faces), water: Float32Array.from(wet), trees: Float32Array.from(trees), heights };
+  return { corners: buffer, count: n, faces: Uint32Array.from(faces), water: Float32Array.from(wet), trees: Float32Array.from(trees), heights, walls, grass: Float32Array.from(grass), roads };
 }

@@ -9,7 +9,9 @@ import { sunAt } from '../sun';
 import type { Wearing } from '../hats';
 import { body, PROP_NUMBERS, props } from './props';
 import { limbs, type Bits, type Pose } from './scenes';
-import { buildMesh, SQUARES, STRIDE, type Mesh } from './mesh';
+import { STREETS } from './inset';
+import { nearestOpen } from './streetwise';
+import { buildMesh, SQUARES, STRIDE, WALLS, type Mesh } from './mesh';
 import { models, type Model } from './models';
 import { BITS_FRAG, BITS_VERT, BUILDING_FRAG, BUILDING_VERT, FIGURE_FRAG, FIGURE_VERT, PARTS, PROP_FRAG, PROP_VERT, SHADOW_FRAG, SIGN_FRAG, SIGN_VERT, TREE_FRAG, TREE_VERT, WATER_FRAG, WATER_VERT } from './shaders';
 
@@ -100,6 +102,8 @@ export class City implements CustomLayerInterface {
   private tiles = new Map<string, Tile | null>();
   /** How tall everything is, kept after a tile is let go because it's small. */
   private heights = new Map<string, Uint8Array>();
+  /** What's on the ground in each tile, for the little map and for keeping people out of buildings. */
+  private plans = new Map<string, { corner: [number, number]; walls: Uint8Array; water: Float32Array; grass: Float32Array; roads: { wide: number; name?: string; line: Float32Array; box: [number, number, number, number] }[] }>();
   private stands: { m: Model; at: [number, number]; vao: WebGLVertexArrayObject; n: number }[] = [];
   private coming = new Map<string, Promise<void>>();
   private programs: Record<'building' | 'shadow' | 'water' | 'tree' | 'treeShadow' | 'sign' | 'figure' | 'prop' | 'bits', Program> | null = null;
@@ -127,7 +131,7 @@ export class City implements CustomLayerInterface {
     this.light = lightAt(this.sun.height);
   }
   /** Metres east and south of the middle. */
-  private local(p: LatLng): [number, number] {
+  local(p: LatLng): [number, number] {
     const m = flat(p);
     return [(m.x - this.origin.x) / this.unit, (m.y - this.origin.y) / this.unit];
   }
@@ -225,6 +229,11 @@ export class City implements CustomLayerInterface {
       const mesh = await build(await this.fetchTile(Z, x, y), this.across, plots), { gl } = this;
       if (this.gone) return;
       this.heights.set(key, mesh.heights);
+      this.plans.set(key, { corner, walls: mesh.walls, water: mesh.water, grass: mesh.grass, roads: mesh.roads.map(({ kind, name, line }) => {
+        const box: [number, number, number, number] = [Infinity, Infinity, -Infinity, -Infinity];
+        for (let i = 0; i < line.length; i += 2) { const x = (line[i] += corner[0]), y = (line[i + 1] += corner[1]); box[0] = Math.min(box[0], x); box[1] = Math.min(box[1], y); box[2] = Math.max(box[2], x); box[3] = Math.max(box[3], y); }
+        return { wide: STREETS[kind] ?? 8, name, line, box };
+      }) });
       const buffers: WebGLBuffer[] = [], add = (d: AllowSharedBufferSource, target?: number) => { const b = this.buffer(d, target); buffers.push(b); return b; };
       const vao = gl.createVertexArray()!;
       gl.bindVertexArray(vao); add(mesh.corners); add(mesh.faces as Uint32Array<ArrayBuffer>, gl.ELEMENT_ARRAY_BUFFER);
@@ -261,6 +270,39 @@ export class City implements CustomLayerInterface {
     }
     return h ? h[Math.floor((ty % 1) * SQUARES) * SQUARES + Math.floor((tx % 1) * SQUARES)] * 2 : 0;
   }
+  /** Whether somewhere, in metres from the middle, is inside a building. */
+  isWall(x: number, y: number): boolean {
+    for (const { at, m } of this.stands) {
+      if (!m.solid || Math.abs(x - at[0]) > m.half || Math.abs(y - at[1]) > m.half) continue;
+      const { cell, n: wide, high } = m.solid;
+      if (high[Math.floor((y - at[1]) / cell + wide / 2) * wide + Math.floor((x - at[0]) / cell + wide / 2)]) return true;
+    }
+    const tx = Math.floor(((x * this.unit + this.origin.x) * 2 ** Z)), ty = Math.floor(((y * this.unit + this.origin.y) * 2 ** Z)), plan = this.plans.get(`${tx}/${ty}`);
+    if (!plan) return false;
+    const k = WALLS / this.across, n = Math.min(WALLS - 1, Math.max(0, Math.floor((y - plan.corner[1]) * k))) * WALLS + Math.min(WALLS - 1, Math.max(0, Math.floor((x - plan.corner[0]) * k)));
+    return (plan.walls[n >> 3] & (1 << (n & 7))) !== 0;
+  }
+  /** The nearest place that isn't inside anything. */
+  outside(p: LatLng): LatLng { const [x, y] = this.local(p), q = nearestOpen((a, b) => this.isWall(a, b), x, y); return q && (q.x !== x || q.y !== y) ? this.place(q.x, q.y) : p; }
+  private around(x: number, y: number, reach: number) { const { across } = this; return [...this.plans.values()].filter(({ corner: [a, b] }) => a < x + reach && a + across > x - reach && b < y + reach && b + across > y - reach); }
+  /** How many of the tiles round somewhere have come. */
+  ready(x: number, y: number, reach: number): number { return this.around(x, y, reach).length; }
+  grounds(x: number, y: number, reach: number) { return this.around(x, y, reach).map(({ corner, water, grass }) => ({ corner, water, grass })); }
+  private lines(x: number, y: number, reach: number) { return this.around(x, y, reach).flatMap((t) => t.roads.filter(({ box: [a, b, c, d] }) => a < x + reach && c > x - reach && b < y + reach && d > y - reach)); }
+  roads(x: number, y: number, reach: number) { return this.lines(x, y, reach).filter((r) => !r.name); }
+  names(x: number, y: number, reach: number): { wide: number; name: string; line: Float32Array }[] { return this.lines(x, y, reach).flatMap(({ wide, name, line }) => (name ? [{ wide, name, line }] : [])); }
+  /** The street someone is on, or '' if they aren't near one. It doesn't change its mind unless another is clearly closer. */
+  streetAt(p: LatLng, was = ''): string {
+    const [x, y] = this.local(p);
+    let best = { m: 24, name: '' };
+    for (const { name, line, wide } of this.names(x, y, 40)) for (let i = 0; i + 3 < line.length; i += 2) {
+      const ax = line[i], ay = line[i + 1], dx = line[i + 2] - ax, dy = line[i + 3] - ay, t = Math.min(1, Math.max(0, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1))), m = Math.hypot(ax + dx * t - x, ay + dy * t - y) - wide / 4 - (name === was ? 5 : 0);
+      if (m < best.m) best = { m, name };
+    }
+    return best.name;
+  }
+  /** Back from metres to a place. */
+  place(x: number, y: number): LatLng { const u = x * this.unit + this.origin.x, v = y * this.unit + this.origin.y; return { lat: (Math.atan(Math.sinh(Math.PI * (1 - 2 * v))) * 180) / Math.PI, lng: u * 360 - 180 }; }
   tall(p: LatLng): number { return this.heightAt(...this.local(p)); }
   /** How many metres of building are between a camera pointing at one place, and somewhere this far off the ground. */
   hidden(centre: LatLng, camera: { away: number; pitch: number; bearing: number }, p: LatLng = centre, up = 1.5): number {

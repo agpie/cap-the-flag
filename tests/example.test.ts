@@ -29,6 +29,14 @@ describe('made-up games', () => {
       expect(rings.map((x) => x.n), 'every zone, in order').toEqual(r.zones.map((_, n) => n).filter((n) => r.moments.some((m) => ['zone', 'endgame'].includes(m.kind) && Math.abs(m.at - r.zones[n].begin) < 2_000)));
       for (const { a, b, n, one } of rings) { if (one) { expect(a).toBeGreaterThanOrEqual(r.zones[n].begin); expect(b).toBeLessThanOrEqual(r.zones[n].end); } expect(b - a, `zone ${n} has time to move`).toBeGreaterThan(20_000); }
       shots.forEach((s, i) => { const on = s.rings && shots[i + 1]; if (on) expect(!!on.rings, 'two in a row are one clip').toBe(false); });
+      // A race, a meeting and a showdown all say what they are before anyone moves, and aren't shown starting on their own as well.
+      for (const p of line.pieces) if (p.shot?.began !== undefined) {
+        expect(p.shot.intro?.title, p.shot.kind).toBeTruthy();
+        expect(line.gameAt(p.start + 2_000)).toBe(line.gameAt(p.start));
+        expect(shots.some((s) => ['together', 'racing', 'showdown'].includes(s.kind) && s.key === p.shot!.began)).toBe(false);
+        // Nobody can tell who will win a showdown until just before they do.
+        if (p.shot.kind === 'found') { expect(p.shot.who.length).toBeGreaterThan(1); expect(line.cameraAt(line.keyOf(p) - 2_600).zoom).toBeLessThan(17.5); }
+      }
       // However many close in, it's one circle that only ever shrinks.
       for (const p of line.pieces) if (p.shot?.rings) {
         const sizes = Array.from({ length: 60 }, (_, k) => line.wallAt(p.start + ((p.ms - 1) * k) / 59));
@@ -45,7 +53,7 @@ describe('made-up games', () => {
       // Nobody turns back into a dot after a build-up, and the camera is there before anything happens.
       for (const p of line.pieces) if (p.shot && !p.shot.setup) {
         if (p.hard && p.style !== 'snap') expect(figured(line.cameraAt(p.start + 200).zoom), `${p.shot.kind} ${p.style} starts close up`).toBeGreaterThan(0.95);
-        if (['caught', 'close', 'trap', 'found', 'lost', 'race', 'meet', 'pass', 'escaped'].includes(p.shot.kind) && p.shot.key > p.shot.from) expect(figured(line.cameraAt(line.keyOf(p) - 1_600).zoom), `${p.shot.kind} ${p.style} gets there early`).toBeGreaterThan(0.95);
+        if (['caught', 'close', 'trap', 'found', 'lost', 'race', 'meet', 'pass', 'escaped'].includes(p.shot.kind) && p.shot.key > p.shot.from && !(p.shot.kind === 'found' && p.shot.began !== undefined)) expect(figured(line.cameraAt(line.keyOf(p) - 1_600).zoom), `${p.shot.kind} ${p.style} gets there early`).toBeGreaterThan(0.95);
       }
       for (const p of line.pieces) if (p.style === 'reveal') {
         const path = Array.from({ length: 100 }, (_, k) => line.cameraAt(p.start + (p.ms * k) / 99)), lap = lapOf(r, p.shot!);

@@ -401,8 +401,11 @@ function invent(kind: 'zombies' | 'classic', kit: Kit, random: () => number): Ma
         const spot = somewhere(a.node, 60, 260);
         wander(a, t + between(70, 130) * SEC, spot ?? undefined);
         zombie(a, a.t, { do: 'reach', n });
-        others(a.t, a);
-        t = a.t;
+        // The other one is looking just as hard.
+        const try_ = somewhere(b.node, 60, 260);
+        if (try_ !== null) { riding = true; go(b, try_, Math.max(a.t, b.t + 20 * SEC), HURRY); riding = false; }
+        others(Math.max(a.t, b.t), a, b);
+        t = Math.max(a.t, b.t);
         t = chase(later(1.5, 3), b, true);
       }
     }
