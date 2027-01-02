@@ -166,6 +166,46 @@ export class Timeline {
     this.ms = start;
     this.frame(size);
   }
+  /** Who a clip can't do without at this moment, if it's close up. Whoever matters most comes last. */
+  private stars(x: Piece, film: number): number[] {
+    const { shot } = x;
+    if (!shot || this.calm || !shot.who.length || ['opening', 'reveal', 'ring', 'closing', 'map', 'trek', 'snap', 'above'].includes(x.style)) return [];
+    const [a, b] = shot.who;
+    if (x.style === 'stalk') return b === undefined ? [a] : [b];
+    if (x.style === 'line' || x.style === 'facing') return [b, a];
+    // Someone following a chaser stays with the chaser until they've caught up.
+    if (x.style === 'hunter' && film < x.start + x.ms * arriveAt(shot) * 0.6) return [shot.who.at(-1)!];
+    return [a];
+  }
+  /** Keeps whoever it's about well inside the picture, however sharply they turn. */
+  private follow() {
+    const { w, h } = this.size, { path } = this, n = path.length;
+    const at = path.map((_, i) => { const film = i * EVERY_MS, now = this.pieceAt(film), x = !now.shot && film - now.start < 700 ? this.pieces[this.pieces.indexOf(now) - 1] : now; return path[i].zoom > PEOPLE_FROM ? { who: this.stars(x, film), game: this.gameAt(film) } : null; });
+    // Gently at first, and then whatever is left over, so that nothing is ever out of sight.
+    for (const [side, up, down, soft] of [[0.24, 0.24, 0.2, 7], [0.26, 0.26, 0.22, 4], [0.32, 0.31, 0.26, 2], [0.36, 0.35, 0.3, 1]] as const) {
+      const push = path.map((c, i): [number, number] => {
+        const now = at[i];
+        if (!now) return [0, 0];
+        let east = 0, north = 0;
+        for (const who of now.who) {
+          const p = whereAt(this.r.routes[who], now.game);
+          if (!p || p.gap) continue;
+          const metres = (78_271.517 * Math.cos(c.lat * RAD)) / 2 ** c.zoom, away = 1.5 * h * metres, turn = c.bearing * RAD, tilt = c.pitch * RAD, sin = Math.sin(tilt), cos = Math.cos(tilt);
+          const dx = (p.lng - c.lng) * Math.cos(c.lat * RAD) * 111_195 - east, dy = (p.lat - c.lat) * 111_195 - north, across = dx * Math.cos(turn) - dy * Math.sin(turn), ahead = dx * Math.sin(turn) + dy * Math.cos(turn);
+          // How far up or down the ground it can be and still be in the middle part of the screen.
+          const reach = (share: number) => { const y = share * h * metres, under = cos * away - y * sin; return under <= 0.05 * away * cos ? Infinity : (y * away) / under; };
+          const to = Math.min(reach(up), Math.max(reach(-down), ahead)), wide = ((away + to * sin) / away) * side * w * metres, over = Math.min(wide, Math.max(-wide, across)), fx = ahead - to, sx = across - over, much = figured(c.zoom);
+          east += (sx * Math.cos(turn) + fx * Math.sin(turn)) * much; north += (-sx * Math.sin(turn) + fx * Math.cos(turn)) * much;
+        }
+        return [east, north];
+      });
+      path.forEach((c, i) => {
+        let east = 0, north = 0, all = 0;
+        for (let k = Math.max(0, i - soft + 1); k < Math.min(n, i + soft); k++) { if (this.parts[k] !== this.parts[i]) continue; const weight = soft - Math.abs(k - i); east += push[k][0] * weight; north += push[k][1] * weight; all += weight; }
+        if (east || north) { c.lat += north / all / 111_195; c.lng += east / all / (111_195 * Math.cos(c.lat * RAD)); }
+      });
+    }
+  }
   /** Following someone only works if it's known where they went. */
   private suits(shot: Shot, style: Style): boolean {
     // Once there's only one runner left, it stays down in the street with them.
@@ -200,6 +240,7 @@ export class Timeline {
       for (const { w, x } of near) for (const key of ['lat', 'lng', 'zoom', 'pitch', 'bearing'] as const) sum[key] += (raw[x][key] * w) / all;
       return sum;
     });
+    this.follow();
     if (!this.hidden) return;
     const shut = this.path.map((c, i) => (c.zoom > PEOPLE_FROM ? this.covered(c, i * EVERY_MS) : []));
     // Walls sink a moment before they'd be in the way, for each person they'd hide.

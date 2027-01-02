@@ -250,6 +250,8 @@ function order(r: Replay, list: Pick[]): (Pick & { meanwhile?: boolean })[] {
     const over = left.slice(0, k);
     // Anything for everyone stays put, and so does the order people were caught in.
     if (over.some((p) => !p.who.length || share(p, left[k]) || (p.kind === 'caught' && left[k].kind === 'caught')) || k === left.length - 1) continue;
+    // Once it's been said who was caught, or how many are left, going back would give away what's about to happen to whoever is still running there.
+    if (left[k].kind === 'caught' || left[k].kind === 'alone' || over.some((p) => p.kind === 'caught')) continue;
     out.push(left.splice(k, 1)[0]);
   }
   return out;

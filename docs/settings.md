@@ -156,7 +156,7 @@ Every number the game uses. Coins and times for single cards and challenges are 
 | A zone closing in | 9.5 seconds, and 1 more for each extra one if nothing happened in between. Every one is shown, and only once |
 | The camera gets there | 2.6 seconds before it happens |
 | The last runner on their own | 1 clip, or 2 if they last over 9 minutes. 8.5 seconds each |
-| The small map in the corner | 250 m across, whenever people are big enough to see |
+| The small map in the corner | 250 m across, whenever people are big enough to see. It shrinks to 40% of its size under the black bars |
 | A race, a meeting or a showdown waits before anyone moves | 2.4 seconds |
 | Anyone who’d be inside a building is moved | To the nearest street, up to 50 m |
 | Routes are rounded off | Over about 8 m, and at most 6 seconds either side |
@@ -169,7 +169,7 @@ Every number the game uses. Coins and times for single cards and challenges are 
 | A photo from a shared challenge in Zombies | Makes its clip 4.5 seconds longer |
 | Time to say yes to taking that photo | 3 minutes |
 | Longest caption | 60 letters |
-| Going back to show someone else | Up to 6 minutes in the first third of the game, then 3½. Never while the zone is moving |
+| Going back to show someone else | Up to 6 minutes in the first third of the game, then 3½. Never while the zone is moving, and never to before a catch that’s been shown |
 | Camera angles tried for each clip, to cut through as few buildings as possible | 24 ways round, 3 distances and 3 heights, turning either way or hardly at all |
 | Buildings are cut away | Only when they hide a player who’s on screen as a figure, and never while players are dots. Anything level with them or behind them stays whole |
 | Music: opening, journeys, chases, endgame, last screen | 60, 84, 118, 60 and 60 beats a minute |

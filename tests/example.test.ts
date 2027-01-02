@@ -18,6 +18,7 @@ describe('made-up games', () => {
   it('follow a race, a long trip and the exits opening from start to finish, and show every photo', { timeout: 60_000 }, () => {
     const all = (['zombies', 'classic'] as const).flatMap((kind) => [1, 2, 3, 4, 5, 6, 7, 8].map((n) => madeUpGame(kind, { ...kit, photo: () => 'aGVsbG8=', selfie: () => 'aGVsbG8=' }, dice(n * 7_919)).replay));
     const films = all.map((r) => ({ r, shots: cut(r) })), of = (kind: string) => films.flatMap(({ r, shots }) => shots.filter((s) => s.kind === kind).map((s) => ({ r, s })));
+    const lost: string[] = [];
     for (const { r, shots } of films) {
       for (const m of r.moments) if (m.snaps) expect(shots.some((s) => s.key === m.at && s.photos === m.snaps), 'every photo is shown').toBe(true);
       const flag = shots.findIndex((s) => s.kind === 'flag' && /exits/.test(s.words));
@@ -29,6 +30,16 @@ describe('made-up games', () => {
       expect(rings.map((x) => x.n), 'every zone, in order').toEqual(r.zones.map((_, n) => n).filter((n) => r.moments.some((m) => ['zone', 'endgame'].includes(m.kind) && Math.abs(m.at - r.zones[n].begin) < 2_000)));
       for (const { a, b, n, one } of rings) { if (one) { expect(a).toBeGreaterThanOrEqual(r.zones[n].begin); expect(b).toBeLessThanOrEqual(r.zones[n].end); } expect(b - a, `zone ${n} has time to move`).toBeGreaterThan(20_000); }
       shots.forEach((s, i) => { const on = s.rings && shots[i + 1]; if (on) expect(!!on.rings, 'two in a row are one clip').toBe(false); });
+      // Nobody it's about is ever lost from a close-up, however they turn.
+      for (const p of line.pieces) if (p.shot?.who.length && !p.shot.beats && !['snap', 'above', 'duel', 'hunter'].includes(p.style)) for (let t = p.start + 200; t < p.start + p.ms - 100; t += 100) {
+        const c = line.cameraAt(t), who = whereAt(r.routes[p.shot.who[p.style === 'stalk' ? 1 : 0]], line.gameAt(t));
+        if (figured(c.zoom) < 1 || !who || who.gap) continue;
+        const RAD = Math.PI / 180, metres = (78_271.517 * Math.cos(c.lat * RAD)) / 2 ** c.zoom, away = 1_200 * metres, dx = (who.lng - c.lng) * Math.cos(c.lat * RAD) * 111_195, dy = (who.lat - c.lat) * 111_195, turn = c.bearing * RAD, tilt = c.pitch * RAD;
+        const across = dx * Math.cos(turn) - dy * Math.sin(turn), ahead = dx * Math.sin(turn) + dy * Math.cos(turn), depth = away + ahead * Math.sin(tilt), x = (across * away) / depth / metres, y = (ahead * Math.cos(tilt) * away) / depth / metres;
+        if (Math.abs(x) > 390 * 0.42 || Math.abs(y) > 800 * 0.42) lost.push(`${p.shot.kind} ${p.style} ${Math.round(t - p.start)}/${p.ms} ${Math.round(x)},${Math.round(y)}`);
+      }
+      // Once it says who was caught or how many are left, it never goes back to before that.
+      shots.forEach((s, i) => { const said = Math.max(...shots.slice(0, i).filter((o) => ['caught', 'alone'].includes(o.kind)).map((o) => o.key), -Infinity); if (!s.beats && !s.rings) expect(s.key, `${s.kind} goes back too far`).toBeGreaterThanOrEqual(said); });
       // A race, a meeting and a showdown all say what they are before anyone moves, and aren't shown starting on their own as well.
       for (const p of line.pieces) if (p.shot?.began !== undefined) {
         expect(p.shot.intro?.title, p.shot.kind).toBeTruthy();
@@ -77,6 +88,7 @@ describe('made-up games', () => {
       if (r.game === 'classic') expect(pins.filter((x) => x.art === 'exit').length).toBeGreaterThanOrEqual(r.exits.length);
       expect(new Set(inksOf(r)).size).toBe(r.players.length);
     }
+    expect(lost).toEqual([]);
     expect(of('race').length).toBeGreaterThan(1);
     for (const { s } of of('race')) { expect(s.from).toBeLessThan(s.key - 60_000); expect(s.fact).toMatch(/ went .*m, and .*m$/); }
     expect(of('far').length + of('ride').length).toBeGreaterThan(2);
