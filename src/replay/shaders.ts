@@ -59,9 +59,13 @@ uniform mat4 uView;
 uniform float uGrow, uFlip;
 uniform vec3 uShadow;
 uniform vec2 uShift;
+// Which way it's turned, how much bigger it is, and how high up. Only bus stops and buses use this.
+uniform vec4 uTurn;
 out vec3 vAt; out float vAlong; flat out vec2 vBlock; flat out vec3 vFace; flat out vec4 vColour;
 void main() {
-  vec3 aAt = aCorner.xyz * .05 + vec3(uShift, 0.);
+  mat2 spin = mat2(uTurn.x, uTurn.y, -uTurn.y, uTurn.x);
+  vec3 aAt = aCorner.xyz * .05 * uTurn.z;
+  aAt = vec3(spin * aAt.xy + uShift, aAt.z + uTurn.w);
   vec4 aBlock = vec4(aCorner.w * .05, aKind.x * .05, 0., aKind.y / 65535.);
   // The city rises out of the ground at the very start.
   float rise = clamp(uGrow * 1.9 - aBlock.w * .9, 0., 1.);
@@ -69,7 +73,7 @@ void main() {
   // Some buildings are mapped twice, one inside the other, so each is a slightly different size.
   aAt += aFace * aBlock.w * .5;
   vec3 p = vec3(aAt.xy, aAt.z * rise);
-  vAt = p; vAlong = aBlock.x; vBlock = aBlock.yw; vFace = aFace; vColour = aColour;
+  vAt = p; vAlong = aBlock.x; vBlock = aBlock.yw; vFace = vec3(spin * aFace.xy, aFace.z); vColour = aColour;
   // For a shadow, slide each corner along the sunlight until it meets the ground.
   if (uShadow.z > 0.) p = vec3(p.xy - uShadow.xy * p.z, .05);
   gl_Position = deep(uView * vec4(p.xy, p.z * uFlip, 1.));
@@ -101,6 +105,8 @@ void main() {
   if (z > open) discard;
   // Bridges and landmarks are in their own plain colours, and have two sides to everything.
   bool plain = vColour.a > .3 && vColour.a < .8;
+  // Glass in a bus shelter is see-through, by leaving out most of its dots.
+  if (plain && vColour.a > .6 && mod(gl_FragCoord.x + 2. * gl_FragCoord.y, 4.) > .9) discard;
   if (plain && dot(N, V) < 0.) N = -N;
   // What's left is filled in, like a slice through a model.
   if (dot(N, V) < 0. && N.z < .5) { o = vec4(film(haze(mix(uHorizon, uZenith, .4) * .32 + uSunColour * max(uSun.z, 0.) * .14, far)), 1.); return; }
@@ -114,7 +120,7 @@ void main() {
   if (plain) base = pow(vColour.rgb, vec3(2.2)) * (.9 + .15 * noise(vAt.xy * .7 + z * 1.3));
   float rough = .88, metal = 0.; vec3 light = vec3(0);
 
-  if (plain) light += vec3(1., .6, .28) * base * .35 * uNight;
+  if (plain) light += vec3(1., .6, .28) * base * .35 * uNight + (base + .02) * vAlong * (.12 + 1.5 * uNight);
   else if (N.z < .5) {
     // Windows, as a pattern of floors and bays, with reveals that catch the light.
     float floorH = glass ? 3.9 : 3.25, bay = glass ? 1.9 : 2.3 + 1.1 * fract(seed * 13.3);

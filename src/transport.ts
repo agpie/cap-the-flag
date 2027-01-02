@@ -235,6 +235,24 @@ export class Network {
     return best && { route: best.route, stops: best.stops, bus: best.bus, from: best.from, to: best.to };
   }
 
+  /** Every ride of up to this many stops from one stop, as the stops along it. */
+  ridesFrom(stop: number, most: number): ((LatLng & { name: string })[] & { route: string })[] {
+    return (this.routesAt.get(stop) ?? []).flatMap(({ bus, at }) => { const { route, stops } = this.data.buses[bus]; return Array.from({ length: Math.min(most, stops.length - 1 - at) }, (_, n) => Object.assign(stops.slice(at, at + n + 2).map((s) => this.stops[s]), { route })); });
+  }
+  /** The stops where someone got on and off a bus, from its number, how many stops they went, and roughly where they were. Null if it doesn't go that way. */
+  busEnds(route: string, a: LatLng, b: LatLng, stops: number, within = 110): [LatLng & { name: string; letter: string }, LatLng & { name: string; letter: string }] | null {
+    let best: { m: number; from: number; to: number } | null = null;
+    for (const bus of this.data.buses) {
+      if (bus.route !== route) continue;
+      const near = (p: LatLng) => bus.stops.flatMap((s, at) => { const m = distanceM(this.stops[s], p); return m < within ? [{ s, at, m }] : []; }), ons = near(a), offs = near(b);
+      for (const on of ons) for (const off of offs) {
+        const m = on.m + off.m + Math.abs(off.at - on.at - stops) * 60;
+        if (off.at > on.at && (!best || m < best.m)) best = { m, from: on.s, to: off.s };
+      }
+    }
+    return best && [this.stops[best.from], this.stops[best.to]];
+  }
+
   insideZone(p: LatLng): boolean { return inLoop(this.edge, p); }
 }
 

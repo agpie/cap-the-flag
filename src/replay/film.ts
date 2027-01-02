@@ -8,15 +8,16 @@ import { flatPaint, in3d, TILES } from '../map-style';
 import { archetypes } from './archetypes';
 import { Atlas } from './atlas';
 import { badgesOf, type Badge } from './awards';
-import { City, paint, type Burst, type Figure, type Lit, type Post } from './city';
+import { beside, BUS, BUS_SCALE, type Stood, type StopAt } from './buses';
+import { City, paint, type Burst, type Bus, type Figure, type Lit, type Post } from './city';
 import { closeCalls, cut, sideAt, type Beat, type Shot } from './cut';
-import type { Replay } from './types';
+import type { Replay, Trip } from './types';
 import { Inset } from './inset';
 import { seenAt, whereAt, type Step } from './route';
 import { keepOut } from './streetwise';
 import { roadAt, underBridge } from './models';
 import { act, confetti, type Act } from './scenes';
-import { beatAt, figured, HOLD_MS, lapOf, lineUp, PEOPLE_FROM, recallAt, SHUTTER, SNAP, snapAt, Timeline, type Piece } from './timeline';
+import { beatAt, BUS_GO, BUS_THERE, figured, HOLD_MS, lapOf, lineUp, PEOPLE_FROM, recallAt, SHUTTER, SNAP, snapAt, Timeline, type Piece } from './timeline';
 import { hatPicture, type Hat, type Wearing } from '../hats';
 import { wordsOn } from '../lines';
 import { Soundtrack } from './music';
@@ -29,7 +30,7 @@ const LOOK: Record<Shot['kind'], [colour: string, art: Icon, label: string]> = {
   exits: ['#0f6b34', 'exit', 'Exits'], trap: ['#8a5200', 'warn', 'Trap'], curse: ['#6b2fa0', 'deadzone', 'Curse'], handicap: ['#c4161c', 'deck', 'Cursed challenge'], power: ['#00706b', 'plus', 'Power-up'],
   zone: ['#c4161c', 'zone', 'Zone'], endgame: ['#c4161c', 'zone', 'The end is near'], together: ['#00706b', 'pin', 'Rendezvous'], meet: ['#00706b', 'pin', 'Rendezvous'], racing: ['#0f6b34', 'flag', 'Race'], holding: ['#8a5200', 'swap', 'Hot potato'], race: ['#0f6b34', 'flag', 'Race'], potato: ['#8a5200', 'swap', 'Hot potato'], pass: ['#8a5200', 'swap', 'Hot potato'],
   showdown: ['#0f6b34', 'help', 'Showdown'], found: ['#0f6b34', 'tick', 'Showdown'], lost: ['#c4161c', 'help', 'Showdown'], challenge: ['#1b3fa0', 'deck', 'Challenge'], stray: ['#c4161c', 'leave', 'Off the map'],
-  ride: ['#1b3fa0', 'map', 'Journey'], far: ['#1b3fa0', 'map', 'Furthest away'], close: ['#ffc21a', 'capture', 'So close'], journey: ['#10162b', 'map', 'Meanwhile'], alone: ['#c2410c', 'white', 'The last runner'], trek: ['#c2410c', 'map', 'The head start'],
+  bus: ['#dc241f', 'bus', 'Bus'], ride: ['#1b3fa0', 'map', 'Journey'], far: ['#1b3fa0', 'map', 'Furthest away'], close: ['#ffc21a', 'capture', 'So close'], journey: ['#10162b', 'map', 'Meanwhile'], alone: ['#c2410c', 'white', 'The last runner'], trek: ['#c2410c', 'map', 'The head start'],
 };
 /** Saying these any earlier would give them away. */
 const SURPRISE: ReadonlySet<Shot['kind']> = new Set(['caught', 'escaped', 'survived', 'trap', 'lost', 'potato', 'race', 'found', 'pass', 'close', 'meet']);
@@ -45,10 +46,10 @@ const TALL_HATS: ReadonlySet<Hat> = new Set(['top', 'cone', 'wizard', 'party', '
 const HAT_TOP: Record<Hat, number> = { bobble: 1.14, cap: 1.08, duck: 1.26, top: 1.22, cone: 1.3, crown: 1.16, wizard: 1.38, beret: 1.1, propeller: 1.13, party: 1.3, chef: 1.22 };
 /** A rosette, with sixteen gentle points. */
 const ROSE = `M${Array.from({ length: 32 }, (_, i) => { const r = i % 2 ? 43 : 49.5, a = (i * Math.PI) / 16; return `${(50 + r * Math.cos(a)).toFixed(1)} ${(50 + r * Math.sin(a)).toFixed(1)}`; }).join('L')}z`;
-const clamp = (v: number) => Math.min(1, Math.max(0, v));
+const clamp = (v: number) => Math.min(1, Math.max(0, v)), ease = (p: number) => p * p * (3 - 2 * p);
 const TINT: Partial<Record<Shot['kind'], [number, number, number]>> = { start: [0.25, 0.45, 1], challenge: [0.25, 0.45, 1], race: [0.1, 1, 0.4], meet: [0.1, 0.85, 0.75], caught: [1, 0.1, 0.06], escaped: [0.1, 1, 0.4] };
 
-export interface FilmHost { sounds: Sounds; closed(): void }
+export interface FilmHost { sounds: Sounds; /** Every real bus stop. */ stops?(): Promise<readonly StopAt[]>; closed(): void }
 
 export class Film {
   readonly el = make('section', 'film');
@@ -375,9 +376,11 @@ export class Film {
         if (!got.ok) throw new Error(String(got.status));
         return got.arrayBuffer();
       });
+      const stops = this.host.stops?.().then((list) => this.city?.stops(list)).catch((e) => console.warn('No bus stops:', e));
       map.on('style.load', () => { this.addCity(); this.addZone(); });
       map.on('render', () => this.draw());
       for (const what of ['dragstart', 'zoomstart', 'rotatestart', 'pitchstart'] as const) map.on(what, (e: { originalEvent?: unknown }) => { if (e.originalEvent) { this.free = true; this.back.hidden = false; } });
+      await Promise.race([stops, new Promise((done) => setTimeout(done, 4_000))]);
       await this.warmUp(map);
     } catch (e) { console.warn('No map for the replay:', e); }
     if (this.dead) return;
@@ -398,6 +401,9 @@ export class Film {
       await Promise.race([Promise.all([this.r.start, ...close].map((c) => city.prepare(c, 350))), new Promise((done) => setTimeout(done, 6_000))]);
       if (this.dead) return;
       this.steer();
+      const saved = new Map<number, LatLng | null>();
+      this.line.kerbs = ({ trip }) => this.stopsOf(trip!).map((k) => k && (Math.atan2(k.way[0], -k.way[1]) * 180) / Math.PI) as [number | null, number | null];
+      this.line.shown = (who, film) => this.riderAt(who, film, saved);
       this.line.look((c, eye, p, up) => city.hidden(c, eye, p, up));
     }
     for (const [i, at] of stops.entries()) {
@@ -555,6 +561,52 @@ export class Film {
   private street = 0;
   private spots: (LatLng | undefined)[] = [];
   private beams: Lit[] = [];
+  /** Who is on a bus at the moment. */
+  private aboard: (Bus | undefined)[] = [];
+  /** Where a bus is, and which way it's pointing: at the kerb by each stop, and in the left-hand lane in between. */
+  private busAt(t: Trip, at: number, film: number, x: Piece): Bus | null {
+    const city = this.city!, route = this.r.routes[t.who], S = BUS_SCALE, p = (film - x.start) / x.ms, star = x.shot?.trip === t, now = whereAt(route, at);
+    const phase = !star ? 'on' : p < BUS_GO ? 'before' : p >= BUS_THERE ? 'after' : 'on';
+    if (!now || (!star && (at < t.from || at >= t.to)) || (star && p < 0.02)) return null;
+    const [first, last] = this.stopsOf(t), behind = -(BUS.long / 2 - BUS.door) * S, [x0, y0] = city.local(now);
+    const open = (k: Stood, way: number, most: number) => { let d = 0; while (d < most && !city.isWall(...beside(k, behind + way * (d + 9), k.lane))) d += 3; return d; };
+    const done = (k: Stood, s: number): Bus => { const [u, v] = beside(k, behind + s, k.lane); return { x: u, y: v, way: k.way, route: t.route ?? '', big: 1, ground: 0 }; };
+    if (phase === 'before') { if (!first) return null; const far = open(first, -1, 42), v = clamp((p - 0.02) / 0.15); return done(first, -far * (1 - v) ** 2); }
+    if (phase === 'after') { if (!last) return null; const far = open(last, 1, 70), v = clamp((p - 0.92) / 0.08); return done(last, 0.3 * far * v * v); }
+    let way: [number, number] = first?.way ?? [1, 0];
+    for (const s of [3, 7, 15, 40]) { const a = whereAt(route, Math.max(t.from, at - s * 1_000)), b = whereAt(route, Math.min(t.to, at + s * 1_000)); if (a && b && distanceM(a, b) > 4) { const [ax, ay] = city.local(a), [bx, by] = city.local(b), l = Math.hypot(bx - ax, by - ay); way = [(bx - ax) / l, (by - ay) / l]; break; } }
+    let out: Bus = { x: x0 + way[1] * 2.3, y: y0 - way[0] * 2.3, way, route: t.route ?? '', big: 1, ground: 0 };
+    // Away from one stop and up to the next without jumping across the road.
+    for (const [k, when] of [[first, t.from], [last, t.to]] as const) {
+      const from = k && whereAt(route, when), gone = from ? distanceM(from, now) : Infinity, near = 1 - ease(clamp((gone - 4) / 42));
+      if (!k || near <= 0) continue;
+      const stopped = done(k, (k === first ? 1 : -1) * Math.min(gone, 46)), mix = (a: number, b: number) => a + (b - a) * near, u = mix(out.way[0], stopped.way[0]), v = mix(out.way[1], stopped.way[1]), l = Math.hypot(u, v) || 1;
+      out = { ...out, x: mix(out.x, stopped.x), y: mix(out.y, stopped.y), way: [u / l, v / l] };
+    }
+    return out;
+  }
+  /** Where someone is really drawn in a clip about a bus. */
+  private riderAt(who: number, film: number, saved: Map<number, LatLng | null>): LatLng | null {
+    const x = this.line.pieceAt(film), key = Math.round(film / 50);
+    if (x.shot?.trip?.who !== who) return null;
+    let p = saved.get(key);
+    if (p === undefined) { const b = this.boarding(x, film, who) ? null : this.busAt(x.shot.trip, this.line.gameAt(film), film, x); saved.set(key, (p = b ? this.city!.place(b.x, b.y) : this.boarding(x, film, who)?.spot ?? null)); }
+    return p;
+  }
+  private stopsOf(t: Trip): [Stood | null, Stood | null] {
+    const at = (when: number, k: 0 | 1) => { const p = t.ends?.[k] ?? whereAt(this.r.routes[t.who], when); return p ? this.city!.stopNear(p, 45) : null; };
+    return [at(t.from, 0), at(t.to, 1)];
+  }
+  /** Someone waiting for a bus, getting on it, or getting off at the other end. */
+  private boarding(x: Piece, film: number, i: number): { spot: LatLng; facing: number; walk: number; solid: number } | null {
+    const t = x.shot?.trip, p = (film - x.start) / x.ms;
+    if (!t || t.who !== i || (p >= BUS_GO && p < BUS_THERE)) return null;
+    const [first, last] = this.stopsOf(t), k = p < BUS_GO ? first : last;
+    if (!k) return null;
+    const to = (s: number, w: number) => this.city!.place(...beside(k, s, w)), wait = [-1.5, this.city!.isWall(...beside(k, -1.5, -1.5)) ? 0.1 : -0.9] as const, door = [0.1, k.lane - (BUS.wide / 2) * BUS_SCALE + 0.2] as const, along = (Math.atan2(k.way[0], -k.way[1]) * 180) / Math.PI;
+    const q = p < BUS_GO ? clamp((p - 0.215) / 0.07) : 1 - clamp((p - 0.765) / 0.07), inn = q > 0 && q < 1;
+    return { spot: to(wait[0] + (door[0] - wait[0]) * q, wait[1] + (door[1] - wait[1]) * q), facing: inn ? along + (p < BUS_GO ? 68 : -112) : p < BUS_GO ? along + 150 : along - 25, walk: inn ? 1 : 0, solid: clamp((1 - q) / 0.15) };
+  }
   /** Which way everyone last faced, for when they're standing still. */
   private faced: number[] = [];
   /** Who does something special in this clip, and when it began. */
@@ -581,14 +633,24 @@ export class Film {
   /** Little people in place of the dots, once the camera is down in the street. */
   private stagePeople(film: number, at: number, zoom: number) {
     const city = this.city!, { r } = this, solid = figured(zoom), people: Figure[] = [], bursts: Burst[] = [], posts: Post[] = [];
-    this.beams = []; this.spots = []; this.street = solid;
-    Object.assign(city, { people, bursts, posts });
+    this.beams = []; this.spots = []; this.street = solid; this.aboard = [];
+    const c = this.map!.getCenter(), pixel = (78_271.517 * Math.cos((c.lat * Math.PI) / 180)) / 2 ** zoom, now_ = this.line.pieceAt(film), buses: Bus[] = [];
+    if (city.flatness < 1) for (const t of r.trips) {
+      const b = t.mode === 'bus' ? this.busAt(t, at, film, now_) : null;
+      if (!b) continue;
+      const here = city.place(b.x, b.y), p = (film - now_.start) / now_.ms;
+      Object.assign(b, { ground: roadAt(here), big: Math.max(1, (44 * pixel) / (BUS.long * BUS_SCALE)) }); buses.push(b);
+      // Waiting for it, or already off it.
+      if (now_.shot?.trip === t && (p < BUS_GO || p >= BUS_THERE)) continue;
+      this.aboard[t.who] = b; this.spots[t.who] = here; this.heads[t.who] = { ...here, up: b.ground + BUS.high * BUS_SCALE * b.big + 0.3 };
+    }
+    Object.assign(city, { people, bursts, posts, buses });
     if (!solid) return;
-    const c = this.map!.getCenter(), pixel = (78_271.517 * Math.cos((c.lat * Math.PI) / 180)) / 2 ** zoom, high = Math.max(TALL_M, LEAST_PX * pixel), big = high / TALL_M;
+    const high = Math.max(TALL_M, LEAST_PX * pixel), big = high / TALL_M;
     const x = this.line.pieceAt(film), acts = this.acting(film), { shot } = x, camera = this.map!.getBearing() + 180, soon = this.line.gameAt(film + 120);
     r.players.forEach((_, i) => {
       const seen = seenAt(r.routes[i], at), now = seen ?? (shot?.kind === 'start' ? whereAt(r.routes[i], at) : null), faint = shot?.kind === 'start' ? 1 : seen?.solid ?? 0;
-      if (!now) return;
+      if (!now || this.aboard[i]) return;
       const a = whereAt(r.routes[i], at - 9_000), b = whereAt(r.routes[i], at + 9_000), next = whereAt(r.routes[i], Math.max(at, soon));
       if (a && b && distanceM(a, b) > 4) this.faced[i] = bearingDeg(a, b);
       // Everyone has their own spot when they're together, so nobody stands inside anyone else.
@@ -606,16 +668,19 @@ export class Film {
       // Beside the flag, looking up at it.
       const posing = x.style === 'snap' && i === shot!.who[0] && film < this.line.keyOf(x);
       if (posing) spot = clear(travel(shot!.place!, snapAt(x) - 90, 3), shot!.place!);
+      const bus = this.boarding(x, film, i);
+      if (bus) spot = bus.spot;
       const ground = roadAt(spot);
       this.spots[i] = spot;
       const mine = acts.find((a) => a.who === i), step = next && faint === 1 ? distanceM(now, next) : 0;
-      const walk = x.style === 'opening' && film < x.start + x.ms * 0.42 ? 0 : Math.min(1, step / 0.25), stride = (film / 1000) * 9 + i * 1.9;
+      const walk = bus ? bus.walk : x.style === 'opening' && film < x.start + x.ms * 0.42 ? 0 : Math.min(1, step / 0.25), stride = (film / 1000) * 9 + i * 1.9;
       const pose = { lift: Math.abs(Math.cos(stride)) * 0.12 * walk, spin: 0, roll: 0, tip: -0.13 * walk, squash: 1, arms: 0, gait: walk, stride };
       let facing = this.faced[i] ?? camera, phone = false;
       if (walk < 0.5 || mine) facing = camera + (i % 3 - 1) * 22;
       // Side on, it's easier to see someone's shoulders drop.
       if (mine?.what === 'caught') facing = camera + 62 * (i % 2 ? 1 : -1);
       if (posing) facing = snapAt(x) + 118;
+      if (bus) facing = bus.facing;
       if (mine && mine.since < 7) {
         const doing: Act = act(mine.what, this.calm ? 1 : mine.since);
         if (!this.calm) Object.assign(pose, doing.pose);
@@ -625,7 +690,7 @@ export class Film {
         if (doing.posts) for (let k = 0; k < doing.posts.n; k++) posts.push({ ...travel(spot, (k * 360) / doing.posts.n, 1.7 * big), ground, ink: doing.posts.ink, high: 2.1 * big * doing.posts.up });
         if (doing.beam) this.beams.push({ ...spot, r: 7 * big, colour: doing.beam.ink, power: doing.beam.power, beam: true, narrow: 1.5 * big });
       }
-      people.push({ ...spot, ...pose, ground, high, chaser: sideAt(r, i, at) === 'chaser', facing, solid: solid * faint, hat: r.players[i].hat, phone });
+      people.push({ ...spot, ...pose, ground, high, chaser: sideAt(r, i, at) === 'chaser', facing, solid: solid * faint * (bus?.solid ?? 1), hat: r.players[i].hat, phone });
       this.heads[i] = { ...spot, up: ground + high * (r.players[i].hat ? 1.08 + (TALL_HATS.has(r.players[i].hat!.hat) ? 0.3 : 0.14) : 1.08) + pose.lift * big };
     });
   }
@@ -635,7 +700,9 @@ export class Film {
     if (!shot) once('fly', x.start, () => noises.fly(x.ms / 1000));
     if (x.hard && shot) once('cut', x.start, () => noises.thud(0.55));
     if (x.style === 'snap') { once('snap', x.start + x.ms * SHUTTER, () => noises.shutter()); once('flag', key, () => noises.cloth()); }
-    if (shot?.beats && x.style !== 'recall') { const { beat, i } = beatAt(x, film); noises.under(beat.mode === 'walk' || beat.mode === 'rest' ? '' : beat.mode); const from = x.start + shot.beats.slice(0, i).reduce((n, b) => n + b.ms, 0); if (beat.mode === 'bus' || beat.mode === 'train') once(`beat${i}`, from, () => (beat.mode === 'bus' ? noises.bell() : noises.doors())); } else noises.under('');
+    if (shot?.beats && x.style !== 'recall') { const { beat, i } = beatAt(x, film); noises.under(beat.mode === 'walk' || beat.mode === 'rest' ? '' : beat.mode); const from = x.start + shot.beats.slice(0, i).reduce((n, b) => n + b.ms, 0); if (beat.mode === 'bus' || beat.mode === 'train') once(`beat${i}`, from, () => (beat.mode === 'bus' ? noises.bell() : noises.doors())); }
+    else if (x.style === 'ride') { const p = (film - x.start) / x.ms; noises.under((p > 0.02 && p < 0.16) || (p > BUS_GO && p < BUS_THERE) || p > 0.92 ? 'bus' : ''); for (const [what, at] of [['on', 0.17], ['off', BUS_THERE]] as const) once(what, x.start + x.ms * at, () => noises.air()); once('bell', x.start + x.ms * (BUS_THERE - 0.09), () => noises.bell()); }
+    else noises.under('');
     // A heartbeat, quicker each time.
     if (shot?.setup && ['stalk', 'prey', 'above', 'shoulder'].includes(x.style)) for (let t = 150, k = 0; t < x.ms; t += Math.max(520, 980 - 90 * k++)) once(`heart${k}`, x.start + t, () => noises.heart(0.5 + (0.5 * t) / x.ms));
     if (shot?.photos?.length && x.style !== 'snap') once('photo', this.photoFrom(x), () => noises.shutter());
@@ -851,11 +918,12 @@ export class Film {
     const people = r.players.map((p, i) => ({ p, i, now: whereAt(r.routes[i], at), side: sideAt(r, i, at), star: !shot || shot.who.includes(i) || !shot.who.length }));
     if (shot?.beats) { const now = x.style === 'recall' ? recallAt(x, film) : { ...beatAt(x, film), at }; if (now) this.drawTrek(c, see, shot, now.beat, now.i, now.at); }
     if (x.style === 'duel') this.drawDuel(c, see, x, at, street);
+    if (x.style === 'ride') this.drawRide(c, see, shot!.trip!, at);
     if (x.style === 'wait') mark(shot!.place!, '#8a5200', 'warn', 1.15, 1);
     if (x.style === 'above' && people[shot!.who[0]]?.now && people[shot!.who[1]]?.now) this.measure(c, see, people[shot!.who[1]].now!, people[shot!.who[0]].now!);
     const back = this.line.gameAt(Math.max(0, film - 2_600));
     for (const { i, side, now, star } of people) {
-      if (!now || (star && (shot?.beats || x.style === 'duel' || (x.style === 'snap' && street > 0.3)))) continue;
+      if (!now || (star && (shot?.beats || x.style === 'duel' || x.style === 'ride' || (x.style === 'snap' && street > 0.3)))) continue;
       const colour = side === 'runner' ? '#ff6a1f' : '#3f6fff';
       const from = Math.min(back, at - 60_000), pts: { x: number; y: number; gap: boolean; at: number }[] = [];
       const push = (q: LatLng, gap: boolean, when: number) => { const s = see(q), last = pts.at(-1); if (!s) pts.length = 0; else if (!last || gap || when === at || Math.hypot(s.x - last.x, s.y - last.y) > 5) pts.push({ ...s, gap, at: when }); };
@@ -914,12 +982,12 @@ export class Film {
     const names: { x: number; y: number; words: string; colour: string }[] = [], spots: { x: number; y: number }[] = [];
     for (const { p, i, side, now, star } of [...people].sort((a, b) => Number(a.star) - Number(b.star))) {
       const s = now && see(now);
-      const head = street > 0.5 && this.heads[i] ? this.city!.project(this.heads[i], this.heads[i].up) : null;
+      const head = (street > 0.5 || this.aboard[i]) && this.heads[i] ? this.city!.project(this.heads[i], this.heads[i].up) : null;
       // Side by side rather than on top of each other, such as when someone is caught.
       if (s && star && !head && shot?.kind !== 'start') { while (spots.some((o) => Math.hypot(o.x - s.x, o.y - s.y) < 26)) s.x += 27; spots.push({ x: s.x, y: s.y }); }
       if (!s || s.x < -30 || s.y < -30 || s.x > w + 30 || s.y > h + 30) continue;
       const size = star ? 11 : 7.5, colour = side === 'runner' ? '#c2410c' : '#1b3fa0';
-      c.globalAlpha = (star ? 1 : 0.8) * (1 - street);
+      c.globalAlpha = this.aboard[i] ? 0 : (star ? 1 : 0.8) * (1 - street);
       c.shadowColor = '#0006'; c.shadowBlur = 8; c.shadowOffsetY = 3;
       c.fillStyle = '#fff'; c.beginPath();
       if (side === 'runner') c.roundRect(s.x - size - 3, s.y - size - 3, size * 2 + 6, size * 2 + 6, 7); else c.arc(s.x, s.y, size + 3, 0, Math.PI * 2);
@@ -990,6 +1058,16 @@ export class Film {
       for (const [ink, wide] of [['#fff', 10.5], ['#ff6a1f', 6.5]] as const) { c.globalAlpha = 1 - 0.75 * street; c.strokeStyle = ink; c.lineWidth = wide; c.beginPath(); pts.forEach((p, n) => (n ? c.lineTo(p.x, p.y) : c.moveTo(p.x, p.y))); c.stroke(); }
       if (pts[0]) { c.fillStyle = '#fff'; c.strokeStyle = '#10162b'; c.lineWidth = 3; c.beginPath(); c.arc(pts[0].x, pts[0].y, 5.5, 0, Math.PI * 2); c.fill(); c.stroke(); }
     });
+    c.globalAlpha = 1;
+  }
+  /** Where a bus has been, in red, as far as the back of it. */
+  private drawRide(c: CanvasRenderingContext2D, see: (p: LatLng) => { x: number; y: number } | null, t: Trip, at: number) {
+    const route = this.r.routes[t.who], now = whereAt(route, Math.min(at, t.to)), back = (this.aboard[t.who]?.big ?? 1) * 8, faint = 1 - this.street;
+    if (at <= t.from || !now) return;
+    const pts = [whereAt(route, t.from), ...route.filter((s) => s.at > t.from && s.at < at && s.at < t.to)].flatMap((p) => { const s = p && distanceM(p, now) > back && see(p); return s ? [s] : []; });
+    c.lineCap = 'round'; c.lineJoin = 'round'; c.globalAlpha = faint;
+    if (pts.length > 1) for (const [ink, wide] of [['#fff', 10.5], ['#dc241f', 6.5]] as const) { c.strokeStyle = ink; c.lineWidth = wide; c.beginPath(); pts.forEach((p, n) => (n ? c.lineTo(p.x, p.y) : c.moveTo(p.x, p.y))); c.stroke(); }
+    for (const end of t.ends ?? []) { const s = see(end); if (s) { c.fillStyle = '#fff'; c.strokeStyle = '#dc241f'; c.lineWidth = 4; c.beginPath(); c.arc(s.x, s.y, 6, 0, Math.PI * 2); c.fill(); c.stroke(); } }
     c.globalAlpha = 1;
   }
   private hatOn(c: CanvasRenderingContext2D, w: Wearing, x: number, foot: number, wide: number) {

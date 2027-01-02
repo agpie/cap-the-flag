@@ -18,7 +18,7 @@ describe('made-up games', () => {
   it('follow a race, a long trip and the exits opening from start to finish, and show every photo', { timeout: 60_000 }, () => {
     const all = (['zombies', 'classic'] as const).flatMap((kind) => [1, 2, 3, 4, 5, 6, 7, 8, ...(kind === 'zombies' ? [11] : [])].map((n) => madeUpGame(kind, { ...kit, photo: () => 'aGVsbG8=', selfie: () => 'aGVsbG8=' }, dice(n * 7_919)).replay));
     const films = all.map((r) => ({ r, shots: cut(r) })), of = (kind: string) => films.flatMap(({ r, shots }) => shots.filter((s) => s.kind === kind).map((s) => ({ r, s })));
-    const lost: string[] = []; let ties = 0;
+    const lost: string[] = []; let ties = 0, buses = 0;
     for (const { r, shots } of films) {
       for (const m of r.moments) if (m.snaps) expect(shots.some((s) => s.key === m.at && s.photos === m.snaps), 'every photo is shown').toBe(true);
       const flag = shots.findIndex((s) => s.kind === 'flag' && /exits/.test(s.words));
@@ -33,6 +33,15 @@ describe('made-up games', () => {
       shots.forEach((s, i) => { const on = s.rings && shots[i + 1]; if (on) expect(!!on.rings, 'two in a row are one clip').toBe(false); });
       // Every catch is in, and every showdown shows who won it and then who lost it.
       for (const m of r.moments) if (m.kind === 'caught') expect(shots.some((s) => s.kind === 'caught' && s.key === m.at && s.who[0] === m.who[0]), `${m.title} is shown`).toBe(true);
+      // So is anyone taking a bus in the endgame, from waiting for it until they're off it again.
+      const last = r.moments.find((m) => m.kind === 'endgame')?.at ?? Infinity;
+      for (const b of r.trips) if (r.game === 'zombies' && b.mode === 'bus' && b.from >= last) {
+        buses++;
+        const s = shots.find((x) => x.kind === 'bus' && x.key === b.from && x.who[0] === b.who)!;
+        expect(s, 'a bus in the endgame is shown').toBeTruthy();
+        expect(s.from).toBeLessThan(b.from); expect(s.to).toBeGreaterThanOrEqual(b.to); expect(b.to).toBeGreaterThan(b.from);
+        expect(s.title).toMatch(/ takes the [A-Z]*\d+$/);
+      }
       for (const m of r.moments) if (m.kind === 'lost') {
         const k = shots.findIndex((s) => s.kind === 'lost' && s.key === m.at);
         expect(k).toBeGreaterThan(0);
@@ -101,6 +110,7 @@ describe('made-up games', () => {
     }
     expect(lost).toEqual([]);
     expect(ties, 'nobody wins a showdown now and then').toBeGreaterThan(0);
+    expect(buses, 'someone takes one').toBeGreaterThan(0);
     expect(of('race').length).toBeGreaterThan(1);
     for (const { s } of of('race')) { expect(s.from).toBeLessThan(s.key - 60_000); expect(s.fact).toMatch(/ went .*m, and .*m$/); }
     expect(of('far').length + of('ride').length).toBeGreaterThan(2);

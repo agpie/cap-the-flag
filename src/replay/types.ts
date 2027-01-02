@@ -6,7 +6,7 @@ import type { Step } from './route';
 
 export type MomentKind =
   | 'caught' | 'escaped' | 'survived' | 'flag' | 'exits' | 'trap' | 'curse' | 'handicap' | 'power' | 'zone' | 'endgame'
-  | 'together' | 'meet' | 'racing' | 'race' | 'holding' | 'potato' | 'pass' | 'showdown' | 'found' | 'lost' | 'challenge' | 'stray';
+  | 'together' | 'meet' | 'racing' | 'race' | 'holding' | 'potato' | 'pass' | 'showdown' | 'found' | 'lost' | 'challenge' | 'stray' | 'bus';
 /** Times are in milliseconds, counted from when the chase began. */
 export interface Moment { at: number; kind: MomentKind; /** People, by their place in the list. */ who: number[]; title: string; words?: string; place?: LatLng; /** Somewhere well known nearby. */ near?: string; /** Who played a card, and what it was called. */ by?: number; card?: string; scene?: Scene; /** When a race or a meeting was set, for one that's over. */ began?: number; snaps?: Snap[] }
 /** A photo, with whatever was written under it. `by` is who took it. */
@@ -36,7 +36,8 @@ export interface Ride { mode: 'train' | 'bus'; from: number; to: number; words: 
 /** One bus, or one train line. `stations` are only known for trains. */
 export interface Part { name: string; colour: string; words: string; from: number; to: number; stations?: (LatLng & { name: string })[] }
 /** A ride someone paid for. Changing trains on the way makes another part. */
-export interface Trip { who: number; mode: 'train' | 'bus'; from: number; to: number; parts: Part[]; /** In coins. Not known for chasers, who don't pay, and whose trains are only guessed from where they went in and came out. */ cost?: number }
+export interface Trip { who: number; mode: 'train' | 'bus'; from: number; to: number; parts: Part[]; /** In coins. Not known for chasers, who don't pay, and whose trains are only guessed from where they went in and came out. */ cost?: number; /** The stops where a bus picked them up and put them down, if they're known. */ ends?: [BusEnd, BusEnd]; /** What's on the front of it. */ route?: string }
+export interface BusEnd extends LatLng { name: string; letter?: string }
 export interface Circle extends LatLng { r: number }
 export interface Replay {
   /** When the chase began. */
