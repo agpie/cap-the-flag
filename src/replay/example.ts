@@ -291,6 +291,27 @@ function invent(kind: 'zombies' | 'classic', kit: Kit, random: () => number): Ma
     // It slows them down for a while.
     stand(c, when + between(60, 150) * SEC);
   };
+  /** A few stops on a real bus, with the last circle closing in. */
+  const hop = (when: number, p: Person) => {
+    when = begin(when);
+    // Their streets are for walking, so it's only somewhere that those go the same way as the road.
+    const direct = (w: LatLng[]) => w.slice(1).every((s, i) => { const path = streets.path(streets.nearest(w[i]), streets.nearest(s)); return !!path && path.m < distanceM(w[i], s) * 1.35 + 30; });
+    const ways = net.stops.flatMap((s, i) => (distanceM(s, p.steps.at(-1)!) < 600 ? net.ridesFrom(i, 4).filter((w) => distanceM(s, w.at(-1)!) > 330 && fits(w.at(-1)!, 0.97) && !w.route.startsWith('N') && direct(w)) : []));
+    // With stops close together, it can't stray far from the road that the real one takes.
+    const gap = (w: LatLng[]) => Math.max(...w.slice(1).map((s, i) => distanceM(s, w[i]))), way = shuffle(ways).sort((a, b) => gap(a) - gap(b))[0];
+    if (!way) return false;
+    apart([p], 90, p.t, () => walkUp(p, when, streets.nearest(way[0])));
+    stand(p, p.t + between(30, 70) * SEC);
+    const from = p.t;
+    riding = true;
+    for (const stop of way.slice(1)) { go(p, streets.nearest(stop), undefined, 4.4); if (stop !== way.at(-1)) stand(p, p.t + between(10, 18) * SEC); }
+    riding = false;
+    const stops = way.length - 1;
+    say(p, p.t, { type: 'trip', game: G, trip: `e${messages.length}`, mode: 'bus', label: `Bus ${way.route}, ${stops} ${stops === 1 ? 'stop' : 'stops'}`, cost: stops * 120, undone: false, at: from, sent: p.t });
+    const off = somewhere(p.node, 40, 200); if (off !== null) go(p, off);
+    others(p.t, p);
+    return true;
+  };
   const power = (when: number, p: Person) => {
     when = begin(when);
     const id = draw('power-up');
@@ -389,6 +410,8 @@ function invent(kind: 'zombies' | 'classic', kit: Kit, random: () => number): Ma
       if (k % 2) t = chase(later(3, 5), anyone(), false); else (small.pop() ?? dare)(later(3, 4), anyone());
       t = Math.max(t, ...people.map((p) => p.t)); zoneTo(t);
     }
+    // Now and then, someone pays for a bus with the last circle closing in.
+    if (isEndgame(game(t), t) && random() < 0.6 && hop(t + 20 * SEC, anyone())) t = Math.max(t, ...people.map((p) => p.t));
     const g = game(t), last = zoneNext(g, t) ?? zoneNow(g, t);
     if (last && isEndgame(g, t)) {
       let n: number | null = null;
@@ -467,6 +490,6 @@ function invent(kind: 'zombies' | 'classic', kit: Kit, random: () => number): Ma
 
   const over = game(), end = over.end?.at ?? t;
   const photos = messages.flatMap((m) => (m.body.type === 'photo' ? [{ flag: m.body.flag, jpeg: m.body.jpeg }] : []));
-  return { game: over, messages, replay: makeReplay({ game: over, messages, routes: new Map(people.map((p) => [p.id, thin(p.steps.filter((s) => s.at <= end + MIN), 3)])), flags, photos, thing: kit.thing, near: kit.near, rail: (label, cost) => net.rail(label, cost), guess: (a, b) => net.guess(a, b), snaps, now: end + SEC }) };
+  return { game: over, messages, replay: makeReplay({ game: over, messages, routes: new Map(people.map((p) => [p.id, thin(p.steps.filter((s) => s.at <= end + MIN), 3)])), flags, photos, thing: kit.thing, near: kit.near, ends: (route, a, b, n) => net.busEnds(route, a, b, n), rail: (label, cost) => net.rail(label, cost), guess: (a, b) => net.guess(a, b), snaps, now: end + SEC }) };
 }
 

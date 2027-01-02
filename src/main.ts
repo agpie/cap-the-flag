@@ -257,7 +257,8 @@ const keeper = new Keeper($('keep'), {
   near: (p) => nearTo(p, network?.stations),
   rail: (label, cost) => network?.rail(label, cost) ?? [],
   guess: (a, b) => network?.guess(a, b) ?? [],
-  watch: (r) => { const film = new Film(r, { sounds, closed: () => {} }); void film.open(); if (import.meta.env.DEV) Object.assign(window, { film }); },
+  ends: (route, a, b, stops) => network?.busEnds(route, a, b, stops) ?? null,
+  watch: (r) => { const film = new Film(r, { sounds, stops: everyStop, closed: () => {} }); void film.open(); if (import.meta.env.DEV) Object.assign(window, { film }); },
 });
 
 function onMyFix(fix: Fix) {
@@ -547,6 +548,8 @@ function pickNetwork() {
   network = networks.get(wide) ?? null;
   if (!network && session) void getNetwork(wide);
 }
+/** Every bus stop in Zones 1 and 2, for replays. */
+const everyStop = async () => { const all = networks.get(true) ?? (await loadNetwork(true)); networks.set(true, all); return all.stops; };
 async function getNetwork(wide = false) {
   if (fetching.has(wide)) return;
   fetching.add(wide);
@@ -3783,7 +3786,7 @@ for (const kind of ['zombies', 'classic'] as const) $(`made-up-${kind}`).addEven
     const seed = import.meta.env.DEV ? Number(params.get('seed')) : 0;
     let s = seed;
     const { replay: r } = madeUpGame(kind, { net, ground: streets && readGround(streets), walks, things: Object.keys(THINGS), thing: (id) => THINGS[id]?.name ?? 'something nearby', near: (p) => nearTo(p, net.stations), photo: pretendPhoto, selfie: pretendSelfie }, seed ? () => { s = (s * 1_664_525 + 1_013_904_223) % 4_294_967_296; return s / 4_294_967_296; } : Math.random);
-    const film = new Film(r, { sounds, closed: () => {} });
+    const film = new Film(r, { sounds, stops: everyStop, closed: () => {} });
     if (import.meta.env.DEV) Object.assign(window, { film });
     void film.open();
   } catch (err) { console.warn('No made-up game:', err); $('made-up-note').textContent = 'That needs the internet. Check your connection and try again.'; }

@@ -11,8 +11,9 @@ import { body, PROP_NUMBERS, props } from './props';
 import { limbs, type Bits, type Pose } from './scenes';
 import { STREETS } from './inset';
 import { nearestOpen } from './streetwise';
+import { beside, BUS, BUS_SCALE, busParts, FINE, SHELTER, standStop, type Part, type Stood, type StopAt } from './buses';
 import { buildMesh, SQUARES, STRIDE, WALLS, type Mesh } from './mesh';
-import { models, type Model } from './models';
+import { models, roadAt, type Model } from './models';
 import { BITS_FRAG, BITS_VERT, BUILDING_FRAG, BUILDING_VERT, FIGURE_FRAG, FIGURE_VERT, PARTS, PROP_FRAG, PROP_VERT, SHADOW_FRAG, SIGN_FRAG, SIGN_VERT, TREE_FRAG, TREE_VERT, WATER_FRAG, WATER_VERT } from './shaders';
 
 type V3 = [number, number, number];
@@ -22,6 +23,8 @@ export interface Lit extends LatLng { r: number; colour: V3; power: number; beam
 export interface Figure extends LatLng, Pose { /** How high the ground is, such as on a bridge. */ ground: number; high: number; chaser: boolean; facing: number; solid: number; hat?: Wearing | null; phone?: boolean }
 /** Something flying about: where, how long ago it began in seconds, and how big. */
 export interface Burst extends LatLng, Bits { ground: number; age: number; big: number }
+/** A bus on the road. It can be drawn bigger than it is, to be seen from high up. */
+export interface Bus { x: number; y: number; way: [number, number]; route: string; big: number; ground: number }
 export interface Post extends LatLng { ground: number; high: number; ink: V3 }
 interface Tile { vao: WebGLVertexArrayObject; faces: number; wet: WebGLVertexArrayObject | null; drops: number; wood: WebGLVertexArrayObject | null; trees: number; /** Its top left corner, and when it was last in view. */ corner: [number, number]; used: number; buffers: WebGLBuffer[] }
 interface Program { p: WebGLProgram; at: Map<string, WebGLUniformLocation | null> }
@@ -87,7 +90,7 @@ export class City implements CustomLayerInterface {
   under = false;
   watching: LatLng;
   places: Lit[] = [];
-  people: Figure[] = []; bursts: Burst[] = []; posts: Post[] = [];
+  people: Figure[] = []; bursts: Burst[] = []; posts: Post[] = []; buses: Bus[] = [];
   /** 0 is the city, and 1 is only the flat map. */
   flatness = 0;
   /** The edge of the zone, as a wall of light. */
@@ -106,6 +109,12 @@ export class City implements CustomLayerInterface {
   private plans = new Map<string, { corner: [number, number]; walls: Uint8Array; water: Float32Array; grass: Float32Array; roads: { wide: number; name?: string; line: Float32Array; box: [number, number, number, number] }[] }>();
   private stands: { m: Model; at: [number, number]; vao: WebGLVertexArrayObject; n: number }[] = [];
   private coming = new Map<string, Promise<void>>();
+  /** Every bus stop there is, and the ones that are standing so far. */
+  private stopList: readonly StopAt[] = [];
+  private stood = new Map<string, Stood[]>();
+  /** Each square metre with a shelter on it. */
+  private sheltered = new Set<number>();
+  private parts!: { vao: WebGLVertexArrayObject; where: ReturnType<typeof busParts>['where'] };
   private programs: Record<'building' | 'shadow' | 'water' | 'tree' | 'treeShadow' | 'sign' | 'figure' | 'prop' | 'bits', Program> | null = null;
   private ball!: { buffer: WebGLBuffer; faces: WebGLBuffer; n: number };
   private body!: { vao: WebGLVertexArrayObject; n: number };
@@ -205,6 +214,36 @@ export class City implements CustomLayerInterface {
       gl.bindVertexArray(null);
       return { m, at: this.local(m.middle), vao, n: m.faces.length };
     });
+    const { corners, faces, where } = busParts(), vao = gl.createVertexArray()!;
+    gl.bindVertexArray(vao); this.buffer(corners); this.buffer(faces, gl.ELEMENT_ARRAY_BUFFER); this.corners(); gl.bindVertexArray(null);
+    this.parts = { vao, where };
+  }
+
+  // ---------- Bus stops and buses ----------
+
+  /** Where every real bus stop is. They go up as the streets around them arrive. */
+  stops(list: readonly StopAt[]) { this.stopList = list; for (const key of this.plans.keys()) this.standStops(key); }
+  private standStops(key: string) {
+    const plan = this.plans.get(key);
+    if (!plan || !this.stopList.length || this.stood.has(key)) return;
+    const [a, b] = plan.corner, size = this.across, out: Stood[] = [], cell = (x: number, y: number) => Math.floor(x) * 200_000 + Math.floor(y);
+    for (const stop of this.stopList) {
+      const [x, y] = this.local(stop);
+      if (x < a || y < b || x >= a + size || y >= b + size) continue;
+      const k = standStop(x, y, stop.letter ?? '', this.roads(x, y, 30), (u, v) => this.isWall(u, v));
+      // Some are listed twice, a few steps apart.
+      if (!k || out.some((o) => Math.hypot(o.x - k.x, o.y - k.y) < 5)) continue;
+      out.push(k);
+      if (k.shelter) for (let s = SHELTER.from; s <= SHELTER.to; s += 0.5) for (let w = SHELTER.back; w <= SHELTER.front - 0.3; w += 0.5) this.sheltered.add(cell(...beside(k, s * BUS_SCALE, w * BUS_SCALE)));
+    }
+    this.stood.set(key, out);
+  }
+  /** The closest stop to a place, if there is one near enough. */
+  stopNear(p: LatLng, within: number): Stood | null {
+    const [x, y] = this.local(p);
+    let best: Stood | null = null, m = within;
+    for (const list of this.stood.values()) for (const k of list) { const d = Math.hypot(k.x - x, k.y - y); if (d < m) { m = d; best = k; } }
+    return best;
   }
 
   /** The tiles around a place, nearest first. */
@@ -234,6 +273,7 @@ export class City implements CustomLayerInterface {
         for (let i = 0; i < line.length; i += 2) { const x = (line[i] += corner[0]), y = (line[i + 1] += corner[1]); box[0] = Math.min(box[0], x); box[1] = Math.min(box[1], y); box[2] = Math.max(box[2], x); box[3] = Math.max(box[3], y); }
         return { wide: STREETS[kind] ?? 8, name, line, box };
       }) });
+      this.standStops(key);
       const buffers: WebGLBuffer[] = [], add = (d: AllowSharedBufferSource, target?: number) => { const b = this.buffer(d, target); buffers.push(b); return b; };
       const vao = gl.createVertexArray()!;
       gl.bindVertexArray(vao); add(mesh.corners); add(mesh.faces as Uint32Array<ArrayBuffer>, gl.ELEMENT_ARRAY_BUFFER);
@@ -277,6 +317,7 @@ export class City implements CustomLayerInterface {
       const { cell, n: wide, high } = m.solid;
       if (high[Math.floor((y - at[1]) / cell + wide / 2) * wide + Math.floor((x - at[0]) / cell + wide / 2)]) return true;
     }
+    if (this.sheltered.size && this.sheltered.has(Math.floor(x) * 200_000 + Math.floor(y))) return true;
     const tx = Math.floor(((x * this.unit + this.origin.x) * 2 ** Z)), ty = Math.floor(((y * this.unit + this.origin.y) * 2 ** Z)), plan = this.plans.get(`${tx}/${ty}`);
     if (!plan) return false;
     const k = WALLS / this.across, n = Math.min(WALLS - 1, Math.max(0, Math.floor((y - plan.corner[1]) * k))) * WALLS + Math.min(WALLS - 1, Math.max(0, Math.floor((x - plan.corner[0]) * k)));
@@ -361,7 +402,7 @@ export class City implements CustomLayerInterface {
     const { zenith, horizon, sun: glare, night } = this.light, lit = [...this.places].sort((a, b) => b.power - a.power), four = (list: (LatLng & { cut: number })[]) => [0, 1, 2, 3].flatMap((i) => (list[i] ? [...this.local(list[i]), list[i].cut, 0] : [0, 0, 0, 0]));
     const common = (p: Program, flat = false) => {
       const s = this.use(p);
-      s.m('uView', view); s.v2('uRange', range); s.f('uGrow', this.grow * (1 - this.flatness)); s.f('uTime', this.time); s.f('uFlip', 1); s.v3('uShadow', [0, 0, 0]);
+      s.m('uView', view); s.v2('uRange', range); s.f('uGrow', this.grow * (1 - this.flatness)); s.f('uTime', this.time); s.f('uFlip', 1); s.v3('uShadow', [0, 0, 0]); s.v4('uTurn', [1, 0, 1, 0]);
       s.v3('uEye', eye); s.f('uGap', Math.min(20, Math.max(7, away * 0.06)));
       if (flat) return s;
       s.v3('uSun', sun); s.v3('uSunColour', glare); s.v3('uZenith', zenith); s.v3('uHorizon', horizon); s.v3('uGroundLight', blend(horizon.map((v) => v * 0.28) as V3, [0.05, 0.045, 0.05], night));
@@ -374,6 +415,34 @@ export class City implements CustomLayerInterface {
     type Set = ReturnType<typeof common>;
     const stands = this.stands.filter(({ at, m }) => Math.hypot(at[0] - c[0], at[1] - c[1]) < reach + m.half && inView([at[0] - m.half, at[1] - m.half], false, m.half * 2));
     const statues = (s: Set) => { for (const { at, vao, n } of stands) { s.v2('uShift', at); this.drawn += n / 3; gl.bindVertexArray(vao); gl.drawElements(gl.TRIANGLES, n, gl.UNSIGNED_INT, 0); } };
+    const stood = away > 1_400 ? [] : [...this.stood.values()].flatMap((list) => list.filter((k) => Math.hypot(k.x - c[0], k.y - c[1]) < 480 && view[3] * k.x + view[7] * k.y + view[15] > 0)), ground = (k: Stood) => roadAt(this.place(k.x, k.y));
+    /** Bus stops and buses, without the glass if it's for shadows. */
+    const transport = (s: Set, shadows = false) => {
+      if (!stood.length && !this.buses.length) return;
+      gl.bindVertexArray(this.parts.vao);
+      const part = (name: Part) => { const at = this.parts.where.get(name); if (at) { this.drawn += at[1] / 3; gl.drawElements(gl.TRIANGLES, at[1], gl.UNSIGNED_INT, at[0] * 4); } };
+      const turn = (x: number, y: number, way: readonly [number, number], big: number, up: number) => { s.v2('uShift', [x, y]); s.v4('uTurn', [way[0], way[1], big * FINE, up]); };
+      /** Words facing along a road, or back along it, this far from the middle of whatever they're on. */
+      const write = (words: string, ink: 'w' | 'a', x: number, y: number, way: [number, number], big: number, [out, side, up]: [number, number, number], high: number, back: boolean) => {
+        const look: [number, number] = back ? [-way[0], -way[1]] : way, wide = high * 0.86, all = words.toUpperCase().slice(0, 4);
+        [...all].forEach((ch, i) => { const along = (i - (all.length - 1) / 2) * wide * (back ? -1 : 1), w = side + along, [u, v] = way; turn(x + (out * u - w * v) * big, y + (out * v + w * u) * big, look, big * high, ground_ + up * big); part(`${ink}${ch}` as Part); });
+      };
+      let ground_ = 0;
+      for (const k of stood) {
+        const far = Math.hypot(k.x - c[0], k.y - c[1]);
+        if (shadows && far > 260) continue;
+        ground_ = ground(k); turn(k.x, k.y, k.way, BUS_SCALE, ground_);
+        part('post'); if (!shadows && k.edge !== null) { const [x, y] = beside(k, 0, k.edge); turn(x, y, k.way, BUS_SCALE, ground_); part('bay'); turn(k.x, k.y, k.way, BUS_SCALE, ground_); }
+        if (k.shelter) { part('shelter'); if (!shadows) part('glass'); }
+        if (!shadows && k.letter && far < 170 && away < 500) for (const back of [false, true]) write(k.letter, 'w', k.x, k.y, k.way, BUS_SCALE, [back ? 0.04 : -0.04, -0.35, 3.12], k.letter.length > 1 ? 0.17 : 0.27, back);
+      }
+      for (const b of this.buses) {
+        const big = b.big * BUS_SCALE;
+        ground_ = b.ground; turn(b.x, b.y, b.way, big, ground_); part('bus');
+        if (!shadows) { write(b.route, 'a', b.x, b.y, b.way, big, [BUS.long / 2 + 0.03, 0, 2.57], 0.4, true); write(b.route, 'a', b.x, b.y, b.way, big, [-BUS.long / 2 - 0.03, 0.42, 1.95], 0.26, false); }
+      }
+      s.v4('uTurn', [1, 0, 1, 0]);
+    };
     const walls = (s: Set, ts: Tile[]) => { for (const t of ts) { s.v2('uShift', t.corner); this.drawn += t.faces / 3; gl.bindVertexArray(t.vao); gl.drawElements(gl.TRIANGLES, t.faces, gl.UNSIGNED_INT, 0); } };
     const water = (s: Set, ts: Tile[]) => { for (const t of ts) { s.v2('uShift', t.corner); gl.bindVertexArray(t.wet); gl.drawArrays(gl.TRIANGLES, 0, t.drops); } };
     const woods = (s: Set) => { for (const t of seen) if (t.wood) { s.v2('uShift', t.corner); gl.bindVertexArray(t.wood); gl.drawElementsInstanced(gl.TRIANGLES, this.ball.n, gl.UNSIGNED_SHORT, 0, t.trees); } };
@@ -387,7 +456,7 @@ export class City implements CustomLayerInterface {
     if (this.detail > 0 && away < 5_000 && this.flatness < 0.5) {
       const long = Math.min(6, 1 / Math.tan(height)), slide: V3 = [(sun[0] / Math.cos(height)) * long, (sun[1] / Math.cos(height)) * long, 1], tint = [...blend([0.06, 0.085, 0.16], [0, 0.01, 0.04], night), mix(0.56, 0.4, night)];
       gl.stencilFunc(gl.EQUAL, 0, 255); gl.stencilOp(gl.KEEP, gl.KEEP, gl.INCR);
-      const s = common(programs.shadow, true); s.v3('uShadow', slide); s.v4('uTint', tint); walls(s, seen.slice(0, 9)); statues(s);
+      const s = common(programs.shadow, true); s.v3('uShadow', slide); s.v4('uTint', tint); walls(s, seen.slice(0, 9)); statues(s); transport(s, true);
       if (this.detail > 1) { const q = common(programs.treeShadow, true); q.v3('uShadow', slide); q.v4('uTint', tint); woods(q); }
       gl.clear(gl.STENCIL_BUFFER_BIT);
     }
@@ -407,7 +476,7 @@ export class City implements CustomLayerInterface {
     }
     gl.disable(gl.STENCIL_TEST); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.disable(gl.BLEND);
     const solid = common(programs.building);
-    solid.list4('uWho[0]', four(this.cuts)); walls(solid, seen); if (!this.under) solid.list4('uWho[0]', four([])); statues(solid);
+    solid.list4('uWho[0]', four(this.cuts)); walls(solid, seen); if (!this.under) solid.list4('uWho[0]', four([])); statues(solid); solid.list4('uWho[0]', four([])); transport(solid);
     if (this.detail > 0) { const q = common(programs.tree); q.list4('uWho[0]', four(this.watched.map((p) => ({ ...p, cut: this.prune })))); woods(q); }
     this.folk(common, sun, height, turn, pitch);
     this.signs(lit, common);

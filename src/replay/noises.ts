@@ -47,6 +47,8 @@ export class Noises {
   fly(secs: number) { this.rush('bandpass', [[0, 240], [secs * 0.5, 900], [secs, 260]], [[0, 0.001], [secs * 0.5, 0.075], [secs, 0.001]], { q: 0.7 }); }
   scuff() { this.rush('bandpass', [[0, 900], [0.22, 2_000]], [[0, 0.02], [0.06, 0.22], [0.24, 0.001]], { q: 0.8 }); }
   cloth() { this.rush('bandpass', [[0, 500], [0.5, 1_100]], [[0, 0.01], [0.12, 0.16], [0.5, 0.001]], { q: 0.6 }); }
+  /** A bus letting its air out as the doors open. */
+  air() { this.rush('highpass', [[0, 3_400], [0.7, 1_900]], [[0, 0.001], [0.05, 0.16], [0.7, 0.001]], { q: 0.7 }); }
   bell() { for (const [hz, wait] of [[1_568, 0], [1_245, 0.16]]) this.note('sine', [[0, hz], [0.5, hz]], [[0, 0.16], [0.55, 0.001]], { wait }); }
   doors() { [659, 523, 659].forEach((hz, i) => this.note('triangle', [[0, hz], [0.2, hz]], [[0, 0.14], [0.2, 0.001]], { wait: i * 0.14 })); }
 

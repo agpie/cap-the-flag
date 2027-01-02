@@ -11,7 +11,7 @@ import type { Place } from '../places';
 import type { RailLeg } from '../transport';
 import { makeReplay } from './make';
 import { packRoute, RouteRecorder, unpackRoute, type Step } from './route';
-import type { Replay } from './types';
+import type { BusEnd, Replay } from './types';
 
 /** How long to wait for everyone's route before offering the replay without them. */
 const PATIENCE_MS = 20_000;
@@ -32,6 +32,7 @@ export interface KeeperHost {
   near(p: LatLng): string | null;
   rail(label: string, cost: number): RailLeg[];
   guess(a: LatLng, b: LatLng): RailLeg[];
+  ends(route: string, a: LatLng, b: LatLng, stops: number): [BusEnd, BusEnd] | null;
   watch(r: Replay): void;
 }
 /** A photo kept on this phone until the game is over. */
@@ -133,7 +134,7 @@ export class Keeper {
     for (const [id, r] of this.heardFrom) if (r.game === g.id && !all.has(id)) all.set(id, r.steps);
     if (![...all.values()].some((s) => s.length > 1)) return null;
     const flags = [...routes.values()].find((r) => r.flags)?.flags ?? this.host.flags() ?? [];
-    return makeReplay({ game: g, messages: this.host.room()!.messages, routes: all, flags, photos: this.host.photos(), thing: this.host.thing, near: this.host.near, rail: this.host.rail, guess: this.host.guess, snaps: this.host.room()!.messages.flatMap(({ from, body }) => (body.type === 'snap' && body.game === g.id ? [{ n: body.n, from, jpeg: body.jpeg, caption: body.caption }] : [])), now: Date.now(), me: this.host.room()!.me });
+    return makeReplay({ game: g, messages: this.host.room()!.messages, routes: all, flags, photos: this.host.photos(), thing: this.host.thing, near: this.host.near, rail: this.host.rail, guess: this.host.guess, ends: this.host.ends, snaps: this.host.room()!.messages.flatMap(({ from, body }) => (body.type === 'snap' && body.game === g.id ? [{ n: body.n, from, jpeg: body.jpeg, caption: body.caption }] : [])), now: Date.now(), me: this.host.room()!.me });
   }
 
   /** The button on the screen at the end of a game. */
