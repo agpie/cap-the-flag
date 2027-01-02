@@ -895,9 +895,11 @@ export class Film {
     }
     // A ring bursts out from the moment itself. Not in a showdown, where it would say who's going to win.
     if (shot && !shot.setup && !['start', 'ride', 'far', 'trek', 'exits', 'showdown', 'found'].includes(shot.kind) && street < 1) {
-      const since = film - this.line.keyOf(x), from = shot.who.length ? people[shot.who[0]]?.now : shot.place;
-      const s = from && see(from);
-      if (s && since >= 0 && since < 1_300) for (const late of [0, 220]) {
+      const since = film - this.line.keyOf(x), tie = shot.kind === 'lost' && shot.began !== undefined;
+      // If nobody won a showdown, everyone is given away.
+      for (const from of tie ? shot.who.map((i) => people[i]?.now) : [shot.who.length ? people[shot.who[0]]?.now : shot.place]) for (const late of tie ? [0, 220, 900, 1_120] : [0, 220]) {
+        const s = from && see(from);
+        if (!s || since < 0) continue;
         const p = (since - late) / 1_000;
         if (p <= 0 || p >= 1) continue;
         c.globalAlpha = (1 - p) * (1 - street); c.strokeStyle = LOOK[shot.kind]?.[0] ?? '#fff'; c.lineWidth = 7 * (1 - p) + 1;

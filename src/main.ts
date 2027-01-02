@@ -2954,8 +2954,8 @@ const EVENTS: Record<ZEvent['kind'], { title: string; icon: string; words: (e: Z
     title: 'Showdown', icon: '<circle cx="20" cy="20" r="15"/><circle cx="20" cy="20" r="7"/><circle cx="20" cy="20" r="1.500" fill="currentColor"/>',
     words: (e) => {
       const { name, hint } = THINGS[e.thing!] ?? { name: 'one' };
-      const time = duration(paced(game!, ZOMBIES.showdown.revealMs)).replace(/ 0 s$/, '');
-      return e.reached.includes(me()) ? 'You found one, so you’re safe.' : `Find ${name} inside the zone, any one you like, and stand next to it. Then tap the button. Whoever is last is shown to the chasers for ${time}.${hint ? ` ${hint}` : ''}`;
+      const [time, brief] = [ZOMBIES.showdown.revealMs, ZOMBIES.showdown.nobodyMs].map((ms) => duration(paced(game!, ms)).replace(/ 0 s$/, ''));
+      return e.reached.includes(me()) ? 'You found one, so you’re safe.' : `Find ${name} inside the zone, any one you like, and stand next to it. Then tap the button. Whoever is last is shown to the chasers for ${time}. If nobody finds one, everyone is shown for ${brief}.${hint ? ` ${hint}` : ''}`;
     },
   },
 };
@@ -3034,7 +3034,7 @@ function announceZombies(m: Message, before: Game | null) {
     if (e.kind === 'race') banner(e.winner === me() ? `You won the race: +${ZOMBIES.race.coins}` : e.winner ? `${nameOf(e.winner)} won the race` : 'Nobody won the race', 8_000, e.winner === me() ? 'good' : 'news');
     if (e.kind === 'rendezvous') banner(e.reached.length ? `You met up: +${ZOMBIES.rendezvous.coins} each` : 'The rendezvous is over', 8_000, e.reached.length ? 'good' : 'news');
     if (e.kind === 'potato') banner(e.losers[0] === me() ? `The hot potato cost you ${ZOMBIES.potato.coins} coins` : e.losers[0] ? `${nameOf(e.losers[0])} was left with the hot potato` : 'The hot potato is over', 8_000, e.losers[0] === me() ? 'trouble' : 'good');
-    if (e.kind === 'showdown') banner(e.losers.includes(me()) ? "You didn't find one in time. The chasers can see you!" : e.losers.length ? `${list(e.losers.map(nameOf))} lost the showdown` : 'The showdown is over', 8_000, e.losers.includes(me()) ? 'trouble' : 'good');
+    if (e.kind === 'showdown') banner(!e.reached.length && e.losers.length > 1 ? (e.losers.includes(me()) ? 'Nobody found one. The chasers can see you all for a moment!' : 'Nobody won the showdown') : e.losers.includes(me()) ? "You didn't find one in time. The chasers can see you!" : e.losers.length ? `${list(e.losers.map(nameOf))} lost the showdown` : 'The showdown is over', 8_000, e.losers.includes(me()) ? 'trouble' : 'good');
   }
 }
 /** What to say when asking for a photo, for each shared challenge. */

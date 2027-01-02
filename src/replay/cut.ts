@@ -137,7 +137,7 @@ function pick(r: Replay, m: Moment, kind: Shot['kind'] = m.kind, extra = 0): Pic
   let ms = (WORTH[kind] ?? WORTH.power)[3];
   const flag = kind === 'flag' ? r.flags.findIndex((f) => f.at === m.at) : -1, shown = r.photos.find((p) => p.flag === flag);
   // Long enough to follow both of them.
-  if (kind === 'found' && m.began !== undefined) ms = 15_500;
+  if ((kind === 'found' || kind === 'lost') && m.began !== undefined) ms = 15_500;
   const set = m.began === undefined ? undefined : r.moments.find((x) => x.at === m.began && ['together', 'racing', 'showdown'].includes(x.kind));
   // A moment to rise, and then a stop at each exit.
   if (kind === 'exits') ms = 1_500 + 1_900 * Math.max(1, r.exits.length);
@@ -236,7 +236,7 @@ function portraits(r: Replay): Pick[] {
 }
 /** Tells what one person was up to before going back for the next, where things happened at nearly the same time. */
 function order(r: Replay, list: Pick[]): (Pick & { meanwhile?: boolean })[] {
-  const out: (Pick & { meanwhile?: boolean })[] = [], left = [...list].sort((a, b) => a.key - b.key);
+  const out: (Pick & { meanwhile?: boolean })[] = [], left = [...list].sort((a, b) => a.key - b.key || Number(a.kind === 'lost') - Number(b.kind === 'lost'));
   const share = (a: Pick, b: Pick) => a.who.some((i) => b.who.includes(i));
   while (left.length) {
     const now = left.shift()!, before = out.at(-1);
@@ -363,8 +363,11 @@ export function cut(r: Replay): Shot[] {
   /** A catch hides anything smaller right beside it about the same people. Two people can each have their own moment. */
   const clash = (p: Pick) => chosen.find((c) => c.kind !== 'exits' && p.kind !== 'exits' && Math.abs(c.key - p.key) < APART && (!c.who.length || !p.who.length || c.who.some((i) => p.who.includes(i)) || Math.abs(c.key - p.key) < 5 * SEC));
   const take = (p: Pick) => { chosen.push(p); used.set(p.kind, (used.get(p.kind) ?? 0) + 1); length += p.ms + 1_600 + (['caught', 'close', 'trap', 'flag', 'escaped'].includes(p.kind) ? 4_500 : 0); };
-  /** Anyone who took a photo gets to show it, everyone has to see where the exits are, and the zone closing in breaks up the action. */
-  const must = (p: Pick) => p.kind === 'exits' || p.kind === 'zone' || p.kind === 'endgame' || p.kind === 'alone' || !!p.moment.snaps?.length;
+  // Whoever won a showdown, and then whoever lost it. They're a pair, so it's both or neither, and there's always time for the first few.
+  const ends = all.filter((p) => p.kind === 'lost'), pair = (p: Pick) => all.find((o) => o !== p && o.key === p.key && ((p.kind === 'lost' && o.kind === 'found' && o.began !== undefined) || (o.kind === 'lost' && p.kind === 'found' && p.began !== undefined)));
+  const decided = new Set(ends.slice(0, 3).flatMap((p) => [p, pair(p)]));
+  /** Every catch is shown, and how every showdown ended. Anyone who took a photo gets to show it, everyone has to see where the exits are, and the zone closing in breaks up the action. */
+  const must = (p: Pick) => p.kind === 'caught' || decided.has(p) || p.kind === 'exits' || p.kind === 'zone' || p.kind === 'endgame' || p.kind === 'alone' || !!p.moment.snaps?.length;
   const worth = (p: Pick) => Number(must(p)) * 1_000 + p.score * (p.kind === 'caught' || p.kind === 'flag' ? 0.95 : p.kind === 'close' ? 0.7 : p.kind === 'trap' ? 0.85 : 0.74) ** (used.get(p.kind) ?? 0);
   const left = all.filter((p) => !DULL.has(p.kind));
   // Leave room for anyone who hasn't been in it yet. In the classic game, someone who did nothing isn't missed.
@@ -373,7 +376,11 @@ export function cut(r: Replay): Shot[] {
     left.sort((a, b) => worth(b) - worth(a) || a.key - b.key);
     const next = left.shift()!;
     if (next.score < 200 && !must(next) && length + next.ms + missing().filter((i) => !next.who.includes(i)).length * 6_500 > room) continue;
-    if (must(next) || !clash(next)) take(next);
+    if (must(next) || !clash(next)) {
+      take(next);
+      const other = pair(next), k = other ? left.indexOf(other) : -1;
+      if (k >= 0) take(left.splice(k, 1)[0]);
+    }
   }
   for (const i of missing()) {
     const mine = left.concat(all).filter((p) => p.who.includes(i) && !DULL.has(p.kind) && !clash(p)).sort((a, b) => b.score - a.score)[0] ?? journey(r, i);
@@ -404,6 +411,8 @@ export function cut(r: Replay): Shot[] {
   for (const { score: _, moment: __, before, after, ...p } of told) {
     if (p.beats) { shots.push({ ...p, from: Math.max(0, p.key - 25 * SEC), to: p.key }); continue; }
     if (p.began !== undefined) { shots.push({ ...p, from: Math.max(p.began, p.key - 20 * MIN), to: Math.min(r.ms, p.key + after) }); continue; }
+    // The same few seconds as whoever beat them to it, but where the loser was.
+    if (p.kind === 'lost' && p.began === undefined) { shots.push({ ...p, from: Math.max(0, p.key - 16 * SEC), to: Math.min(r.ms, p.key + after) }); continue; }
     // Don't show the same minute of the same person twice.
     const mine = shots.filter((s) => (!s.meanwhile || p.who.length) && (s.kind === 'start' || (s.who.length > 0 && s.who.some((i) => p.who.includes(i)) && s.key <= p.key))).sort((a, b) => b.to - a.to)[0] ?? shots[0];
     if (!mine.beats && Math.max(p.key - before, mine.to) > p.key - 15 * SEC) mine.to = Math.max(mine.key, Math.min(mine.to, p.key - Math.min(before, 25 * SEC)));

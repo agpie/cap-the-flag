@@ -398,6 +398,14 @@ function invent(kind: 'zombies' | 'classic', kit: Kit, random: () => number): Ma
         const [a, b] = shuffle(runners());
         t = Math.max(t, ...people.map((p) => p.t));
         zombie(a, t, { do: 'event', n, kind: 'showdown', who: [a.id, b.id], place: null, thing: pick(kit.things) });
+        // Now and then, neither of them finds one.
+        if (random() < 0.2) {
+          const over = t + 5 * MIN + 4 * SEC;
+          for (const p of [a, b]) wander(p, over - 20 * SEC, somewhere(p.node, 60, 300) ?? undefined);
+          others(over);
+          zombie(a, over, { do: 'over', n });
+          t = chase(Math.max(over, ...people.map((p) => p.t)) + between(1, 2) * MIN, b, true);
+        } else {
         const spot = somewhere(a.node, 60, 260);
         wander(a, t + between(70, 130) * SEC, spot ?? undefined);
         zombie(a, a.t, { do: 'reach', n });
@@ -407,6 +415,7 @@ function invent(kind: 'zombies' | 'classic', kit: Kit, random: () => number): Ma
         others(Math.max(a.t, b.t), a, b);
         t = Math.max(a.t, b.t);
         t = chase(later(1.5, 3), b, true);
+        }
       }
     }
     while (runners().length > 1) t = chase(later(3, 5), anyone(), true);

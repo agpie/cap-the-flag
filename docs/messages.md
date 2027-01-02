@@ -469,7 +469,7 @@ Each card or event at work has a circle on the map with a time or a word under i
 | Race | You and *Sam* | Ends in, *12:00*. Distance, *600 m* | You against *Sam*. First to *Strand* gets 600 coins. Walk, never run. | The same |
 | Hot potato, if you have it | Every runner | Ends in, *12:00*. Who has it, You | You have it! Get within 100 m of another runner to pass it on. You can see where they all are. You show up gold in sweeps, and lose 400 coins if you still have it at the end. | The same |
 | Hot potato, if you don’t | Every runner | Ends in, *12:00*. Who has it, *Sam* | *Sam* has it. Stay more than 100 m away from the other runners, or you could be given it. Whoever has it at the end loses 400 coins. | The same |
-| Showdown | Every runner | Ends in, *5:00*. Find, *post box* | Find *a post box* inside the zone, any one you like, and stand next to it. Then tap the button. Whoever is last is shown to the chasers for 2 min. | 5 minutes into the endgame, then every 10 |
+| Showdown | Every runner | Ends in, *5:00*. Find, *post box* | Find *a post box* inside the zone, any one you like, and stand next to it. Then tap the button. Whoever is last is shown to the chasers for 2 min. If nobody finds one, everyone is shown for 30 s. | 5 minutes into the endgame, then every 10 |
 
 After finding one, the Showdown circle says **Safe**, and its box says “You found one, so you’re safe.” Whoever holds the hot potato has **You!** under its circle.
 
@@ -497,6 +497,8 @@ After finding one, the Showdown circle says **Safe**, and its box says “You fo
 | Found it! You’re safe. | Runner | They find something in a showdown |
 | You didn’t find one in time. The chasers can see you! | Whoever lost | A showdown ends |
 | *Sam* lost the showdown / The showdown is over | Other runners | The same |
+| Nobody found one. The chasers can see you all for a moment! | Every runner | A showdown ends, and nobody found anything |
+| Nobody won the showdown | Everyone else | The same |
 | Waiting for a good GPS signal | Runner | They tap the button with no signal |
 | It has to be inside the zone | Runner | They tap it outside the zone |
 | There isn’t one here on OpenStreetMap. Get closer, or find another. | Runner | They tap it, but there’s none within 35 m |
@@ -676,7 +678,7 @@ Short shots before some of the clips above, with the same words for a catch and 
 
 #### Shared challenges, in Zombies
 
-A race, a meeting and a showdown are each one clip. It starts with the first of these lines, with **Race**, **Rendezvous** or **Showdown** above it, and changes to the second when it’s over.
+A race, a meeting and a showdown are each one clip. It starts with the first of these lines, with **Race**, **Rendezvous** or **Showdown** above it, and changes to the second when it’s over. A showdown is followed by a clip of whoever lost it.
 
 | First line | Second line | When it shows |
 | --- | --- | --- |
@@ -691,6 +693,7 @@ A race, a meeting and a showdown are each one clip. It starts with the first of 
 | Find *a post box* | The last to find one is shown to the chasers | A showdown starts |
 | *Sam* found one | Safe for now | Someone finds one. It can end with “Near *Holborn*” |
 | *Alex* lost the showdown | Now the chasers can see them | It ends |
+| Nobody found one | Now the chasers can see *Alex and Sam* | Time ran out on everyone. The clip follows all of them |
 
 #### Anyone who isn’t in a bigger moment
 

@@ -137,13 +137,13 @@ export function skipTo(g: Game, now: number): { n: number; ms: number } | null {
   return ms > 1_000 ? { n, ms } : null;
 }
 
-/** Ends a showdown once only one runner is still looking, or when time is up. They're shown to the chasers. */
+/** Ends a showdown once only one runner is still looking, or when time is up. They're shown to the chasers, or only briefly if nobody found anything. */
 function huntOver(g: Raw, e: ZEvent, at: number, timeUp: boolean) {
   const looking = e.who.filter((id) => g.runners.includes(id) && !e.reached.includes(id));
   if (!timeUp && (looking.length > 1 || !e.reached.length)) return;
   e.over = true;
   e.losers = looking;
-  for (const id of looking) g.z.revealed[id] = at + Z.showdown.revealMs * g.zombies.pace;
+  for (const id of looking) g.z.revealed[id] = at + (e.reached.length ? Z.showdown.revealMs : Z.showdown.nobodyMs) * g.zombies.pace;
 }
 
 /** Someone caught, or gone for good. They join the chasers unless they've left. */
