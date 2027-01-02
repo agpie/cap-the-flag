@@ -8,6 +8,7 @@ import { flatPaint, in3d, TILES } from '../map-style';
 import { archetypes } from './archetypes';
 import { Atlas } from './atlas';
 import { badgesOf, type Badge } from './awards';
+import { Crown } from './crown';
 import { beside, BUS, BUS_SCALE, type Stood, type StopAt } from './buses';
 import { City, paint, type Burst, type Bus, type Figure, type Lit, type Post } from './city';
 import { closeCalls, cut, sideAt, type Beat, type Shot } from './cut';
@@ -17,7 +18,7 @@ import { seenAt, whereAt, type Step } from './route';
 import { keepOut } from './streetwise';
 import { roadAt, underBridge } from './models';
 import { act, confetti, type Act } from './scenes';
-import { beatAt, BUS_GO, BUS_THERE, figured, HOLD_MS, lapOf, lineUp, PEOPLE_FROM, recallAt, SHUTTER, SNAP, snapAt, Timeline, type Piece } from './timeline';
+import { beatAt, BUS_GO, BUS_THERE, figured, holdMs, lapOf, lineUp, PEOPLE_FROM, recallAt, SHUTTER, SNAP, snapAt, spotMs, Timeline, type Piece } from './timeline';
 import { hatPicture, type Hat, type Wearing } from '../hats';
 import { wordsOn } from '../lines';
 import { Soundtrack } from './music';
@@ -30,11 +31,11 @@ const LOOK: Record<Shot['kind'], [colour: string, art: Icon, label: string]> = {
   exits: ['#0f6b34', 'exit', 'Exits'], trap: ['#8a5200', 'warn', 'Trap'], curse: ['#6b2fa0', 'deadzone', 'Curse'], handicap: ['#c4161c', 'deck', 'Cursed challenge'], power: ['#00706b', 'plus', 'Power-up'],
   zone: ['#c4161c', 'zone', 'Zone'], endgame: ['#c4161c', 'zone', 'The end is near'], together: ['#00706b', 'pin', 'Rendezvous'], meet: ['#00706b', 'pin', 'Rendezvous'], racing: ['#0f6b34', 'flag', 'Race'], holding: ['#8a5200', 'swap', 'Hot potato'], race: ['#0f6b34', 'flag', 'Race'], potato: ['#8a5200', 'swap', 'Hot potato'], pass: ['#8a5200', 'swap', 'Hot potato'],
   showdown: ['#0f6b34', 'help', 'Showdown'], found: ['#0f6b34', 'tick', 'Showdown'], lost: ['#c4161c', 'help', 'Showdown'], challenge: ['#1b3fa0', 'deck', 'Challenge'], stray: ['#c4161c', 'leave', 'Off the map'],
-  bus: ['#dc241f', 'bus', 'Bus'], ride: ['#1b3fa0', 'map', 'Journey'], far: ['#1b3fa0', 'map', 'Furthest away'], close: ['#ffc21a', 'capture', 'So close'], journey: ['#10162b', 'map', 'Meanwhile'], alone: ['#c2410c', 'white', 'The last runner'], trek: ['#c2410c', 'map', 'The head start'],
+  bus: ['#dc241f', 'bus', 'Bus'], ride: ['#1b3fa0', 'map', 'Journey'], far: ['#1b3fa0', 'map', 'Furthest away'], close: ['#ffc21a', 'capture', 'So close'], dodge: ['#8a5200', 'warn', 'Lucky escape'], journey: ['#10162b', 'map', 'Meanwhile'], alone: ['#c2410c', 'white', 'The last runner'], trek: ['#c2410c', 'map', 'The head start'],
 };
 /** Saying these any earlier would give them away. */
-const SURPRISE: ReadonlySet<Shot['kind']> = new Set(['caught', 'escaped', 'survived', 'trap', 'lost', 'potato', 'race', 'found', 'pass', 'close', 'meet']);
-const SOUND: Partial<Record<Shot['kind'], keyof typeof CHIMES>> = { caught: 'caught', escaped: 'away', survived: 'away', flag: 'flag', trap: 'trap', exits: 'exits', endgame: 'exits', zone: 'careful', close: 'near', lost: 'failed', found: 'coins', race: 'coins' };
+const SURPRISE: ReadonlySet<Shot['kind']> = new Set(['caught', 'escaped', 'survived', 'trap', 'lost', 'potato', 'race', 'found', 'pass', 'close', 'meet', 'dodge']);
+const SOUND: Partial<Record<Shot['kind'], keyof typeof CHIMES>> = { caught: 'caught', escaped: 'away', survived: 'away', flag: 'flag', trap: 'trap', exits: 'exits', endgame: 'exits', zone: 'careful', close: 'near', dodge: 'near', lost: 'failed', found: 'coins', race: 'coins' };
 const TITLE_MS = 3_600;
 /** Figures are a bit taller than real people, and never smaller than this many pixels. */
 const TALL_M = 2.8, LEAST_PX = 38;
@@ -158,6 +159,10 @@ export class Film {
   private dots = make('nav', 'film-dots');
   /** How long the runner at the front lasted, on a little departure board that hangs over their head. */
   private board = make('button', 'film-board') as HTMLButtonElement;
+  /** Over the board of whoever lasted longest. In the classic game all the runners last just as long, so nobody gets it. */
+  private crown = new Crown();
+  private champions: ReadonlySet<number> = new Set();
+  private drop = 90;
   /** A bigger board with everyone on it, which drops down when that one is pressed. */
   private ranks = make('div', 'film-ranks');
   /** How many times the whole line of players is repeated, so that swiping past the last one carries on to the first. */
@@ -205,7 +210,8 @@ export class Film {
     foot.append(again, whole, done);
     this.board.type = 'button'; this.board.append(make('strong')); this.board.addEventListener('click', () => this.rank(true));
     this.buildRanks(to);
-    this.end.append(head, this.ranks, this.board, slides, dots, foot);
+    if (r.game === 'zombies') this.champions = new Set(ranking(r).runners.filter((x) => x.place === 1).map((x) => x.i));
+    this.end.append(head, this.ranks, this.board, this.crown.el, slides, dots, foot);
   }
   private buildRanks(to: (by: number) => void) {
     const { r, ranks, line_ } = this, { runners, chasers } = ranking(r), box = make('div', 'ranks-board'), shut = make('button', 'ranks-x') as HTMLButtonElement, n = line_.length;
@@ -302,6 +308,7 @@ export class Film {
     this.stood = performance.now();
     this.end.classList.toggle('plain', !this.city);
     this.turned = 0; this.was = -1; this.ranks.hidden = true; this.ranks.classList.remove('down'); this.board.classList.remove('away');
+    this.crown.reset();
     this.slides.scrollTo({ left: this.rounds > 1 ? this.line_.length * this.slides.clientWidth : 0, behavior: 'instant' });
     this.turnTo();
     this.noises.under('');
@@ -330,11 +337,12 @@ export class Film {
     const city = this.city!, { r } = this, ring = this.ring!, n = this.line_.length, secs = (performance.now() - this.stood) / 1000, h = this.el.clientHeight, w = this.el.clientWidth;
     const now = this.front, panel = this.slides.children[now]!.lastElementChild!.getBoundingClientRect(), room = Math.max(190, panel.top - this.el.getBoundingClientRect().top);
     // There has to be space over the tallest hat for the board, and for what it hangs from.
-    const want = { feet: room - 24, tall: Math.min((room - 24 - 88) / 1.4, w * 0.8) }, hat = r.players[this.line_[now]].hat;
+    const want = { feet: room - 24, tall: Math.min((room - 24 - 88 - (this.champions.size ? Crown.room : 0)) / 1.4, w * 0.8) }, hat = r.players[this.line_[now]].hat;
     if (this.landed.i !== now) this.landed = { i: now, at: secs };
     const was = this.stand ?? want, step = this.calm ? 1 : 0.1;
     this.stand = { feet: was.feet + (want.feet - was.feet) * step, tall: was.tall + (want.tall - was.tall) * step };
-    this.board.style.setProperty('--drop', `${Math.round(want.feet - want.tall * (hat ? HAT_TOP[hat.hat] : 1) - 14)}px`);
+    this.drop = Math.round(want.feet - want.tall * (hat ? HAT_TOP[hat.hat] : 1) - 14);
+    this.board.style.setProperty('--drop', `${this.drop}px`);
     // The camera is a little above their heads, so they look slightly shorter than they are.
     const front = travel(ring.at, ring.bearing + 180, this.ringM), zoom = Math.min(23.5, Math.log2((78_271.517 * Math.cos((front.lat * Math.PI) / 180) * this.stand.tall) / (TALL_M * 1.02))) - 0.7 * Math.exp(-secs * 1.6), low = 2 * this.stand.feet - h;
     this.map!.jumpTo({ center: [front.lng, front.lat], zoom, pitch: 80, bearing: ring.bearing + 14 * Math.exp(-secs * 1.4), padding: { left: 0, right: 0, top: Math.max(0, low), bottom: Math.max(0, -low) } });
@@ -396,7 +404,7 @@ export class Film {
     const idle = (ms: number) => new Promise<void>((done) => { const t = setTimeout(done, ms); map.once('idle', () => { clearTimeout(t); done(); }); });
     await idle(6_000);
     if (!map.isStyleLoaded()) return;
-    const stops = this.line.pieces.flatMap((p) => (p.style === 'opening' ? [p.start, p.start + p.ms * 0.36, p.start + p.ms * 0.9] : p.style === 'closing' ? [p.start, p.start + p.ms * 0.9] : p.style === 'reveal' ? lapOf(this.r, p.shot!).at.map((k) => p.start + p.ms * k) : p.style === 'recall' ? [p.start + p.ms * 0.25, p.start + p.ms * 0.8] : [p.shot ? this.line.keyOf(p) : p.start + p.ms / 2]));
+    const stops = this.line.pieces.flatMap((p) => (p.style === 'opening' ? [p.start, p.start + p.ms * 0.36, p.start + p.ms * 0.9] : p.style === 'closing' ? [p.start, p.start + p.ms * 0.9] : p.style === 'reveal' ? lapOf(this.r, p.shot!).at.map((k) => p.start + p.ms * k) : p.style === 'recall' ? [p.start + p.ms * 0.25, p.start + p.ms * 0.8] : p.shot && spotMs(p.shot) ? [p.start + 800, this.line.keyOf(p)] : [p.shot ? this.line.keyOf(p) : p.start + p.ms / 2]));
     // With the buildings in hand, it can pick angles that they don't block.
     const close = stops.map((at) => this.line.cameraAt(at)).filter((c) => c.zoom > 15.5), { city } = this;
     if (city && !city.broken) {
@@ -406,7 +414,7 @@ export class Film {
       const saved = new Map<number, LatLng | null>();
       this.line.kerbs = ({ trip }) => this.stopsOf(trip!).map((k) => k && (Math.atan2(k.way[0], -k.way[1]) * 180) / Math.PI) as [number | null, number | null];
       this.line.shown = (who, film) => this.riderAt(who, film, saved);
-      this.line.look((c, eye, p, up) => city.hidden(c, eye, p, up));
+      this.line.look((c, eye, p, up) => city.hidden(c, eye, p, up), (p) => city.street(p));
     }
     for (const [i, at] of stops.entries()) {
       if (this.dead || Date.now() > until) return;
@@ -507,6 +515,7 @@ export class Film {
 
   private step() {
     const film = Math.max(0, this.at);
+    if (!this.end.hidden) this.crown.step(this.champions.has(this.line_[this.front]) && !this.board.classList.contains('away'), this.drop - this.board.offsetHeight, performance.now(), this.calm);
     if (!this.end.hidden && this.city && this.ring) { this.inset.hide(); this.stageEnd(); this.map!.triggerRepaint(); return; }
     this.stageCity(film);
     if (this.map && !this.free) {
@@ -540,7 +549,9 @@ export class Film {
     const at = this.line.gameAt(film), x = this.line.pieceAt(film), c = this.line.cameraAt(film);
     city.time = film / 1000 + 20;
     const zoom = this.map?.getZoom() ?? c.zoom;
-    city.flatness = clamp((CITY_BY - zoom) / (CITY_BY - CITY_FROM));
+    // Races and meetings go up to a flat map, even if nobody has far to go.
+    const flat = x.shot && spotMs(x.shot) ? clamp((22 - c.pitch) / 16) : 0;
+    city.flatness = Math.max(flat, clamp((CITY_BY - zoom) / (CITY_BY - CITY_FROM)));
     this.flatten(city.flatness > 0.5);
     city.watching = c; city.red = 0.6 - 0.32 * clamp((zoom - 16.5) / 2.5); city.prune = x.shot ? clamp((zoom - 17.6) / 0.8) : 0; city.under = zoom > 17 && !roadAt(c);
     city.wall = this.line.wallAt(film).now;
@@ -701,6 +712,7 @@ export class Film {
     const x = this.line.pieceAt(film), { shot } = x, { noises, heard } = this, key = this.line.keyOf(x), once = (what: string, at: number, play: () => void) => { const id = `${x.start}${what}`; if (film >= at && film < at + 400 && !heard.has(id)) { heard.add(id); play(); } };
     if (!shot) once('fly', x.start, () => noises.fly(x.ms / 1000));
     if (x.hard && shot) once('cut', x.start, () => noises.thud(0.55));
+    if (shot && spotMs(shot)) once('spot', x.start + 980, () => noises.thud(0.7));
     if (x.style === 'snap') { once('snap', x.start + x.ms * SHUTTER, () => noises.shutter()); once('flag', key, () => noises.cloth()); }
     if (shot?.beats && x.style !== 'recall') { const { beat, i } = beatAt(x, film); noises.under(beat.mode === 'walk' || beat.mode === 'rest' ? '' : beat.mode); const from = x.start + shot.beats.slice(0, i).reduce((n, b) => n + b.ms, 0); if (beat.mode === 'bus' || beat.mode === 'train') once(`beat${i}`, from, () => (beat.mode === 'bus' ? noises.bell() : noises.doors())); }
     else if (x.style === 'ride') { const p = (film - x.start) / x.ms; noises.under((p > 0.02 && p < 0.16) || (p > BUS_GO && p < BUS_THERE) || p > 0.92 ? 'bus' : ''); for (const [what, at] of [['on', 0.17], ['off', BUS_THERE]] as const) once(what, x.start + x.ms * at, () => noises.air()); once('bell', x.start + x.ms * (BUS_THERE - 0.09), () => noises.bell()); }
@@ -838,7 +850,7 @@ export class Film {
     for (const t of r.traps) if (t.set <= at && (t.at === null || at < t.at + 180_000)) { const sprung = t.at !== null && at >= t.at; out.push({ ...t, r: t.r, colour: sprung ? [1, 0.1, 0.06] : [1, 0.6, 0.08], power: (near(t) ? Math.max(0.35, swell) : 0.3) * (1 - 0.8 * street), dome: true }); }
     const opened = this.opened(film);
     if (at >= opened) for (const e of r.exits) out.push({ ...e, r: 60, colour: [0.1, 1, 0.4], power: 0.6, beam: true });
-    if (shot?.place && !['flag', 'trap', 'bus'].includes(shot.kind)) out.push({ ...shot.place, r: 60, colour: TINT[shot.kind] ?? [0.1, 0.75, 0.7], power: (shot.kind === 'start' ? 0.4 : swell) * (1 - 0.7 * street), beam: shot.kind !== 'start' && street < 0.5 });
+    if (shot?.place && !['flag', 'trap', 'bus', 'dodge'].includes(shot.kind)) out.push({ ...shot.place, r: 60, colour: TINT[shot.kind] ?? [0.1, 0.75, 0.7], power: (shot.kind === 'start' ? 0.4 : swell) * (1 - 0.7 * street), beam: shot.kind !== 'start' && street < 0.5 });
     return out;
   }
   /** Bright things spill light, and a low sun throws rays. It's done small and blurred, so it costs very little. */
@@ -859,9 +871,21 @@ export class Film {
     const map = this.map!, empty = { type: 'FeatureCollection' as const, features: [] };
     map.addSource('zone', { type: 'geojson', data: empty });
     map.addSource('ring', { type: 'geojson', data: empty });
+    map.addSource('traps', { type: 'geojson', data: empty });
+    map.addLayer({ id: 'traps', type: 'fill', source: 'traps', paint: { 'fill-color': '#ffc21a', 'fill-opacity': this.el.classList.contains('dark') ? 0.34 : 0.4 } }, map.getLayer('city') ? 'city' : 'towers');
     map.addLayer({ id: 'zone', type: 'fill', source: 'zone', paint: { 'fill-color': '#c4161c', 'fill-opacity': 0.34 } }, map.getLayer('city') ? 'city' : 'towers');
     map.addLayer({ id: 'ring', type: 'line', source: 'ring', paint: { 'line-color': '#ff4a3d', 'line-width': 5 } }, map.getLayer('city') ? 'city' : undefined);
-    this.zoneSaid = '';
+    this.zoneSaid = this.trapsSaid = '';
+  }
+  private trapsSaid = '';
+  /** The traps that are down at the moment. One that has gone off stays for a few minutes. */
+  private trapsNow(at: number) { return this.r.traps.filter((t) => t.set <= at && (t.at === null || at < t.at + 180_000)); }
+  /** The ground inside a trap is yellow, because its edge can be off the screen. */
+  private drawTraps(at: number) {
+    const source = this.map?.getSource('traps') as GeoJSONSource | undefined, now = this.trapsNow(at), said = now.map((t) => this.r.traps.indexOf(t)).join();
+    if (!source || said === this.trapsSaid) return;
+    this.trapsSaid = said;
+    source.setData({ type: 'FeatureCollection', features: now.map((t) => ({ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [Array.from({ length: 49 }, (_, i) => { const p = travel(t, -i * 7.5, t.r); return [p.lng, p.lat]; })] } })) });
   }
   private drawZone(film: number) {
     const source = this.map?.getSource('zone') as GeoJSONSource | undefined;
@@ -878,6 +902,7 @@ export class Film {
     if (this.dead) return;
     const film = Math.max(0, this.at), at = this.line.gameAt(film), x = this.line.pieceAt(film);
     this.drawZone(film);
+    this.drawTraps(at);
     this.bloom();
     const k = Math.min(2, devicePixelRatio || 1), w = this.over.width / k, h = this.over.height / k;
     const c = this.over.getContext('2d')!;
@@ -887,24 +912,26 @@ export class Film {
     const see = this.lens(w, h);
     const { r } = this, shot = x.shot, street = this.city ? this.street : 0;
 
-    const mark = (p: LatLng, colour: string, art: Icon, big = 1, seen = 1 - street) => {
-      const s = see(p);
-      if (!s || s.x < -40 || s.y < -40 || s.x > w + 40 || s.y > h + 40) return;
+    const mark = (p: LatLng, colour: string, art: string, big = 1, seen = 1 - street, up = 0) => {
+      const at_ = see(p), s = at_ && { x: at_.x, y: at_.y - up };
+      if (!s || s.x < -40 || at_.y < -40 || s.x > w + 40 || s.y > h + 40 || seen <= 0) return;
       c.globalAlpha = seen;
       c.fillStyle = colour; c.strokeStyle = '#fff'; c.lineWidth = 3;
       c.beginPath(); c.moveTo(s.x, s.y); c.lineTo(s.x, s.y - 26 * big); c.stroke();
       c.beginPath(); c.roundRect(s.x - 15 * big, s.y - 50 * big, 30 * big, 30 * big, 7); c.fill(); c.stroke();
       this.picture(c, art, s.x, s.y - 35 * big, 20 * big); c.globalAlpha = 1;
     };
-    const circle = (p: LatLng, metres: number, colour: string) => {
+    const circle = (p: LatLng, metres: number, colour: string, seen = 1 - 0.7 * street) => {
       const pts = Array.from({ length: 36 }, (_, i) => see(travel(p, i * 10, metres)));
       if (pts.some((q) => !q)) return;
       c.beginPath(); pts.forEach((q, i) => (i ? c.lineTo(q!.x, q!.y) : c.moveTo(q!.x, q!.y))); c.closePath();
-      c.globalAlpha = this.city ? 0 : 0.25; c.fillStyle = colour; c.fill(); c.globalAlpha = 1 - 0.7 * street; c.strokeStyle = colour; c.lineWidth = 2.5; c.stroke(); c.globalAlpha = 1;
+      c.globalAlpha = this.city ? 0 : 0.25; c.fillStyle = colour; c.fill(); c.globalAlpha = seen; c.strokeStyle = colour; c.lineWidth = 2.5; c.stroke(); c.globalAlpha = 1;
     };
     const aim = this.city?.flatness !== 0 || shot?.kind === 'endgame' ? this.line.wallAt(film).aim : null;
     if (aim) { c.setLineDash([7, 7]); circle(aim, aim.r, '#c4161c'); c.setLineDash([]); }
-    if (!this.city || this.city.flatness < 0.5) for (const t of r.traps) if (t.set <= at && (t.at === null || at < t.at + 180_000)) { circle(t, t.r, t.at !== null && at >= t.at ? '#c4161c' : '#ffc21a'); mark(t, t.at !== null && at >= t.at ? '#c4161c' : '#8a5200', 'warn', 0.85); }
+    // Each has its own picture, so it's clear what someone is about to walk into.
+    const about = (t: LatLng) => !!shot?.place && ['trap', 'dodge'].includes(shot.kind) && distanceM(shot.place, t) < 2;
+    if (!this.city || this.city.flatness < 0.5) for (const t of this.trapsNow(at)) { const sprung = t.at !== null && at >= t.at; circle(t, t.r, sprung ? '#c4161c' : '#ffc21a', about(t) ? 1 : undefined); mark(t, sprung ? '#c4161c' : '#8a5200', t.icon ?? 'warn', about(t) ? 1.15 : 0.85, about(t) ? 1 : 1 - street); }
     // With the real city, flags are flags.
     if (this.at >= 0 && (!this.city || this.city.flatness > 0.5)) r.flags.forEach((f) => mark(f, f.at !== null && at >= f.at ? '#0f6b34' : '#c2410c', f.at !== null && at >= f.at ? 'tick' : 'flag'));
     const opened = this.opened(film);
@@ -914,14 +941,26 @@ export class Film {
       r.exits.forEach((e, i) => { const since = lap ? film - x.start - x.ms * lap.at[lap.exits.findIndex((o) => o.i === i)] + 1_050 : 1_000; if (since > 0) { const p = clamp(since / 320); mark(e, '#0f6b34', 'exit', (lap ? 1.45 : 1.1) * (p + 0.25 * Math.sin(Math.PI * p))); } });
     }
     if (at < 60_000) mark(r.start, '#1b3fa0', 'flag');
-    if (shot?.place && !shot.setup && !['flag', 'start', 'trap'].includes(shot.kind)) mark(shot.place, LOOK[shot.kind]?.[0] ?? '#00706b', 'pin');
+    if (shot?.place && !shot.setup && !['flag', 'start', 'trap', 'dodge'].includes(shot.kind)) {
+      const spot = spotMs(shot), since = film - x.start - 650;
+      if (!spot) mark(shot.place, LOOK[shot.kind]?.[0] ?? '#00706b', 'pin');
+      // It drops in where they all have to get to, with a bounce.
+      else if (since > 0) {
+        const fall = clamp(since / 340), hop = since > 340 ? Math.abs(Math.sin(((since - 340) / 260) * Math.PI)) * Math.exp(-(since - 340) / 190) : 0, big = 1.1 + 0.9 * (1 - clamp((since - spot * 0.55) / 1_200));
+        mark(this.line.spotOf(shot), LOOK[shot.kind][0], shot.kind === 'race' ? 'flag' : 'pin', big, film < x.start + spot * 1.4 ? fall : 1 - street, (1 - fall * fall) * 190 + hop * 34);
+      }
+    }
 
     // Trails: where everyone was over the last few seconds of film, fading out behind them.
     const people = r.players.map((p, i) => ({ p, i, now: whereAt(r.routes[i], at), side: sideAt(r, i, at), star: !shot || shot.who.includes(i) || !shot.who.length }));
     if (shot?.beats) { const now = x.style === 'recall' ? recallAt(x, film) : { ...beatAt(x, film), at }; if (now) this.drawTrek(c, see, shot, now.beat, now.i, now.at); }
     if (x.style === 'duel') this.drawDuel(c, see, x, at, street);
     if (x.style === 'ride') this.drawRide(c, see, shot!.trip!, at);
-    if (x.style === 'wait') mark(shot!.place!, '#8a5200', 'warn', 1.15, 1);
+    // How close they came to walking in.
+    if (x.style === 'edge' && shot?.place && film > this.line.keyOf(x) - 150 && film < this.line.keyOf(x) + 2_800) {
+      const on = this.spots[shot.who[0]] ?? people[shot.who[0]]?.now, trap = r.traps.find((t) => distanceM(t, shot.place!) < 2);
+      if (on && trap) { const m = distanceM(on, trap) - trap.r; if (m > 1) this.measure(c, see, on, travel(on, bearingDeg(on, trap), m)); }
+    }
     if (x.style === 'above' && people[shot!.who[0]]?.now && people[shot!.who[1]]?.now) this.measure(c, see, people[shot!.who[1]].now!, people[shot!.who[0]].now!);
     const back = this.line.gameAt(Math.max(0, film - 2_600));
     for (const { i, side, now, star } of people) {
@@ -958,9 +997,10 @@ export class Film {
     }
 
     // Before a race, a meeting or a showdown gets going, rings go out from everyone in it, and from where they have to be.
-    if (x.style === 'duel' && film - x.start < HOLD_MS + 300) for (const [k, p] of [...shot!.who.map((i) => people[i]?.now), shot!.place].entries()) {
-      const s = p && see(p), q = ((film - x.start) % 1_100) / 1_100;
-      if (!s) continue;
+    const spot_ = shot ? spotMs(shot) : 0, rung = film - x.start - (spot_ ? 1_000 : 0);
+    if (x.style === 'duel' && rung >= 0 && film - x.start < holdMs(shot!) + 300) for (const [k, p] of [...shot!.who.map((i) => people[i]?.now), spot_ ? this.line.spotOf(shot!) : shot!.place].entries()) {
+      const s = p && see(p), q = (rung % 1_100) / 1_100;
+      if (!s || (spot_ && k < shot!.who.length && street > 0)) continue;
       c.globalAlpha = (1 - q) * 0.9; c.strokeStyle = k < shot!.who.length ? '#ff6a1f' : LOOK[shot!.kind][0]; c.lineWidth = 6 * (1 - q) + 1; c.beginPath(); c.arc(s.x, s.y, 14 + 46 * q, 0, Math.PI * 2); c.stroke(); c.globalAlpha = 1;
     }
     // A ring bursts out from the moment itself. Not in a showdown, where it would say who's going to win.
@@ -1082,11 +1122,11 @@ export class Film {
     if (img.complete) c.drawImage(img, x - wide / 2, foot + 5 - wide * 0.95, wide, wide * 0.95);
   }
   private art = new Map<string, HTMLImageElement>();
-  private picture(c: CanvasRenderingContext2D, name: Icon, x: number, y: number, size: number) {
+  private picture(c: CanvasRenderingContext2D, name: string, x: number, y: number, size: number) {
     let img = this.art.get(name);
     if (!img) {
       img = new Image();
-      img.src = `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80" viewBox="0 0 40 40" color="#fff" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">${ICONS[name]}</svg>`)}`;
+      img.src = `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80" viewBox="0 0 40 40" color="#fff" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">${ICONS[name as Icon] ?? name}</svg>`)}`;
       this.art.set(name, img);
     }
     if (img.complete) c.drawImage(img, x - size / 2, y - size / 2, size, size);

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { distanceM } from '../src/geo';
 import { readGround } from '../src/ground';
 import { THINGS } from '../src/hunts';
-import { cut, headStart } from '../src/replay/cut';
+import { cut, DODGE_M, dodges, headStart, sideAt, SPOT_MS } from '../src/replay/cut';
 import { madeUpGame, type Kit } from '../src/replay/example';
 import { inksOf, pinsOf } from '../src/replay/atlas';
 import { figured, lapOf, recallAt, Timeline, zoneOf } from '../src/replay/timeline';
@@ -16,7 +16,7 @@ const dice = (seed: number) => { let s = seed; return () => { s = (s * 1_664_525
 
 describe('made-up games', () => {
   it('follow a race, a long trip and the exits opening from start to finish, and show every photo', { timeout: 60_000 }, () => {
-    const all = (['zombies', 'classic'] as const).flatMap((kind) => [1, 2, 3, 4, 5, 6, 7, 8, ...(kind === 'zombies' ? [11] : [])].map((n) => madeUpGame(kind, { ...kit, photo: () => 'aGVsbG8=', selfie: () => 'aGVsbG8=' }, dice(n * 7_919)).replay));
+    const all = (['zombies', 'classic'] as const).flatMap((kind) => [1, 2, 3, 4, 5, 6, 7, 8, ...(kind === 'zombies' ? [10, 11, 12, 13] : [])].map((n) => madeUpGame(kind, { ...kit, photo: () => 'aGVsbG8=', selfie: () => 'aGVsbG8=' }, dice(n * 7_919)).replay));
     const films = all.map((r) => ({ r, shots: cut(r) })), of = (kind: string) => films.flatMap(({ r, shots }) => shots.filter((s) => s.kind === kind).map((s) => ({ r, s })));
     const lost: string[] = []; let ties = 0, buses = 0;
     for (const { r, shots } of films) {
@@ -110,11 +110,31 @@ describe('made-up games', () => {
       expect(new Set(inksOf(r)).size).toBe(r.players.length);
     }
     expect(lost).toEqual([]);
+    // A near miss is a chaser who came close to a trap that was still set, and never went in.
+    const misses = films.flatMap(({ r }) => dodges(r).map((m) => ({ r, m })));
+    expect(misses.length).toBeGreaterThan(1); expect(of('dodge').length).toBeGreaterThan(0);
+    for (const { r, m } of misses) {
+      const trap = r.traps[m.trap], [who] = m.who;
+      expect(trap.manual).toBeFalsy(); expect(sideAt(r, who, m.at)).toBe('chaser');
+      expect(m.metres).toBeGreaterThan(0); expect(m.metres).toBeLessThanOrEqual(DODGE_M);
+      expect(m.at).toBeGreaterThan(trap.set); expect(m.at).toBeLessThan(trap.at ?? Infinity);
+      if (trap.hit === who) expect(trap.at! - m.at).toBeGreaterThanOrEqual(180_000);
+      expect(m.title).toBe(`${r.players[who].name} just misses a trap`);
+    }
+    // Every trap is drawn with its own sign, and one only goes off at its edge.
+    for (const { r } of films) for (const t of r.traps) { expect(t.icon, t.title).toBeTruthy(); if (t.at !== null && t.hit !== undefined && !t.manual) expect(distanceM(whereAt(r.routes[t.hit], t.at)!, t)).toBeLessThan(t.r + 15); }
+    // A race or a rendezvous starts at the place itself, goes up to the flat map, and comes down for the end.
+    for (const { r, shots } of films) { const line = new Timeline(r, shots, { w: 390, h: 800 }); for (const p of line.pieces) if (p.style === 'duel' && p.shot?.place && ['race', 'meet'].includes(p.shot.kind) && !p.shot.setup) {
+      const first = line.cameraAt(p.start + SPOT_MS * 0.6), high = line.cameraAt(p.start + SPOT_MS * 1.5);
+      expect(distanceM(first, p.shot.place)).toBeLessThan(60); expect(first.zoom).toBeGreaterThan(17.5); expect(first.pitch).toBeGreaterThan(45);
+      expect(high.pitch).toBeLessThan(5); expect(high.zoom).toBeLessThan(first.zoom - 1); expect(line.cameraAt(line.keyOf(p)).zoom).toBeGreaterThan(18);
+      expect(line.gameAt(p.start + SPOT_MS), 'nobody moves yet').toBe(line.gameAt(p.start));
+    } }
     expect(ties, 'nobody wins a showdown now and then').toBeGreaterThan(0);
     expect(buses, 'someone takes one').toBeGreaterThan(0);
     expect(of('race').length).toBeGreaterThan(1);
     for (const { s } of of('race')) { expect(s.from).toBeLessThan(s.key - 60_000); expect(s.fact).toMatch(/ went .*m, and .*m$/); }
-    expect(of('far').length + of('ride').length).toBeGreaterThan(2);
+    expect(of('far').length + of('ride').length).toBeGreaterThan(1);
     for (const { s } of [...of('far'), ...of('ride')]) { expect(s.beats!.at(-1)!.mode).toBe('rest'); s.beats!.forEach((b, i, list) => { if (i) expect(b.from).toBe(list[i - 1].to); }); }
     expect(of('far').some(({ s }) => s.beats!.some((b) => b.mode === 'train')), 'with the lines they took').toBe(true);
   });

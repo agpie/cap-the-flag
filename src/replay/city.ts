@@ -351,6 +351,16 @@ export class City implements CustomLayerInterface {
   }
   /** The nearest place that isn't inside anything. */
   outside(p: LatLng): LatLng { const [x, y] = this.local(p), q = nearestOpen((a, b) => this.isWall(a, b), x, y); return q && (q.x !== x || q.y !== y) ? this.place(q.x, q.y) : p; }
+  /** The middle of the nearest street, or a proper road if there's one not much further. */
+  street(p: LatLng): LatLng {
+    const [x, y] = this.local(p);
+    let best = p, least = 120;
+    for (const { wide, line } of this.roads(x, y, 110)) for (let i = 2; i < line.length; i += 2) {
+      const [ax, ay, dx, dy] = [line[i - 2], line[i - 1], line[i] - line[i - 2], line[i + 1] - line[i - 1]], t = Math.min(1, Math.max(0, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1))), u = ax + dx * t, v = ay + dy * t, cost = Math.hypot(u - x, v - y) + (wide < 9 ? 22 : 0);
+      if (cost < least && !this.isWall(u, v)) { least = cost; best = this.place(u, v); }
+    }
+    return best === p ? this.outside(p) : best;
+  }
   private around(x: number, y: number, reach: number) { const { across } = this; return [...this.plans.values()].filter(({ corner: [a, b] }) => a < x + reach && a + across > x - reach && b < y + reach && b + across > y - reach); }
   /** How many of the tiles round somewhere have come. */
   ready(x: number, y: number, reach: number): number { return this.around(x, y, reach).length; }

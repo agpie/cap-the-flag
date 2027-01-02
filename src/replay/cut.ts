@@ -17,7 +17,7 @@ export interface Shot {
   who: number[];
   /** Somewhere to keep in the picture as well. */
   place?: LatLng;
-  kind: MomentKind | 'close' | 'journey' | 'start' | 'ride' | 'far' | 'trek' | 'alone';
+  kind: MomentKind | 'close' | 'dodge' | 'journey' | 'start' | 'ride' | 'far' | 'trek' | 'alone';
   title: string; words: string;
   /** Something true about this one that sets it apart. */
   fact: string;
@@ -64,7 +64,7 @@ const WORTH: Record<Shot['kind'], [score: number, before: number, after: number,
   caught: [90, 95, 14, 11_000], escaped: [200, 110, 3, 15_000], survived: [200, 90, 3, 14_500],
   flag: [80, 45, 14, 13_500], exits: [300, 0, 40, 9_000], trap: [70, 75, 25, 12_000], close: [62, 90, 30, 10_500],
   endgame: [95, 10, 240, 14_000], zone: [300, 10, 240, 9_500], lost: [64, 70, 20, 10_000], found: [50, 75, 14, 10_000],
-  bus: [72, 12, 22, 15_500],
+  dodge: [66, 40, 24, 10_000], bus: [72, 12, 22, 15_500],
   race: [68, 85, 12, 17_500], pass: [50, 75, 14, 9_500], potato: [46, 60, 14, 9_000], meet: [50, 80, 14, 17_000], showdown: [60, 15, 60, 9_500],
   together: [22, 15, 60, 6_500], racing: [34, 10, 60, 8_000], holding: [24, 20, 50, 6_500],
   curse: [30, 12, 60, 8_000], handicap: [4, 10, 35, 4_500], power: [4, 10, 35, 4_500], challenge: [24, 50, 15, 6_000], stray: [40, 30, 15, 7_500], journey: [10, 26, 30, 7_500], alone: [150, 26, 12, 8_500], trek: [100, 0, 0, 0],
@@ -76,12 +76,17 @@ const DULL: ReadonlySet<Shot['kind']> = new Set(['power', 'handicap', 'curse', '
 const LAST_MS = 15_500;
 /** How much longer a clip is when there's a photo in it. */
 const PHOTO_MS = 4_500;
+/** How long a race or a rendezvous spends at the place they have to get to, before anything else. */
+export const SPOT_MS = 3_600;
 /** How far back in time a clip can go, to follow someone else. There's more going on early in a game. */
 const BACK_MS = 3.5 * MIN, EARLY_BACK_MS = 6 * MIN;
 /** Two moments closer together than this are one, if they're about the same people. */
 const APART = 45 * SEC;
 /** A runner and a chaser this close, without a catch, is worth seeing. */
 const CLOSE_M = 70, CAUGHT_SOON = 3 * MIN;
+
+/** A chaser this close to the edge of a trap, who never set it off, had a lucky escape. */
+export const DODGE_M = 25;
 
 /** A runner until they're caught, and a chaser from then on. */
 export const sideAt = (r: Replay, i: number, at: number): 'runner' | 'chaser' => { const p = r.players[i]; return p.side === 'chaser' || (r.game === 'zombies' && p.caught !== undefined && at >= p.caught) ? 'chaser' : 'runner'; };
@@ -121,6 +126,32 @@ export function closeCalls(r: Replay): (Moment & { metres: number })[] {
   return out;
 }
 
+/** Each time a chaser walked right by a trap without going in. They usually had no idea. */
+export function dodges(r: Replay): (Moment & { metres: number; trap: number })[] {
+  const out: (Moment & { metres: number; trap: number })[] = [], step = 4 * SEC;
+  r.traps.forEach((trap, n) => {
+    // Nobody walks into one that its owner sets off.
+    if (trap.manual) return;
+    r.players.forEach((p, i) => {
+      if (i === trap.by) return;
+      let best: { at: number; m: number } | null = null, inside = false;
+      const done = (at: number) => { if (best && !inside && !(trap.hit === i && trap.at !== null && trap.at - at < CAUGHT_SOON)) out.push({ at: best.at, kind: 'trap', who: [i], title: `${p.name} just misses a trap`, words: `${r.players[trap.by].name}’s ${trap.title} was ${best.m < 7.5 ? 'right there' : `${short(best.m)} away`}`, place: { lat: trap.lat, lng: trap.lng }, metres: best.m, trap: n }); best = null; inside = false; };
+      const end = Math.min(r.ms, trap.at ?? Infinity);
+      let at = trap.set + 20 * SEC;
+      for (; at < end; at += step) {
+        const here = whereAt(r.routes[i], at);
+        if (!here || here.gap || sideAt(r, i, at) !== 'chaser' || whereAt(r.routes[i], at - 12 * SEC)!.gap) { done(at); continue; }
+        const m = distanceM(here, trap) - trap.r;
+        if (m > DODGE_M * 3) done(at);
+        else if (m <= 0) inside = true;
+        else if (m <= DODGE_M && (!best || m < (best as { m: number }).m)) best = { at, m };
+      }
+      done(at);
+    });
+  });
+  return out;
+}
+
 /** When someone covered the most ground, for anyone who would otherwise be left out. */
 function journey(r: Replay, i: number): Pick | null {
   const steps = r.routes[i];
@@ -142,10 +173,15 @@ function pick(r: Replay, m: Moment, kind: Shot['kind'] = m.kind, extra = 0): Pic
   // Long enough to follow both of them.
   if ((kind === 'found' || kind === 'lost') && m.began !== undefined) ms = 15_500;
   const set = m.began === undefined ? undefined : r.moments.find((x) => x.at === m.began && ['together', 'racing', 'showdown'].includes(x.kind));
+  // Time to see where it is, before it goes up to watch everyone on their way.
+  if ((kind === 'race' || kind === 'meet') && m.place) ms += SPOT_MS;
   // A moment to rise, and then a stop at each exit.
   if (kind === 'exits') ms = 1_500 + 1_900 * Math.max(1, r.exits.length);
   const photos = m.snaps ?? (shown && flag >= 0 ? [{ by: m.who[0] ?? 0, jpeg: shown.jpeg, caption: r.flags[flag].name }] : undefined), extra_ = m.snaps?.length ? PHOTO_MS : 0;
-  return { key: m.at, kind, who: m.who, place: m.place, title: m.title, words: m.words ?? '', fact: '', ...(m.scene ? { scene: m.scene } : {}), ...(m.began !== undefined ? { began: m.began } : {}), ...(set ? { intro: { title: set.title, words: set.words ?? '' } } : {}), moment: m, score: score + extra, before: before * SEC, after: after * SEC, ms: ms + extra_, ...(extra_ ? { photoMs: extra_ } : {}), ...(photos?.length ? { photos } : {}) };
+  // It starts once they're back up on the street, if they'd only just got off a train.
+  let lead = before * SEC;
+  if (kind === 'trap' || kind === 'dodge') { const steps = r.routes[m.who[0]]; for (let i = 1; i < steps.length && steps[i].at < m.at; i++) if (steps[i].gap && distanceM(steps[i - 1], steps[i]) > 150) lead = Math.min(before * SEC, Math.max(5 * SEC, m.at - steps[i].at - SEC)); }
+  return { key: m.at, kind, who: m.who, place: m.place, title: m.title, words: m.words ?? '', fact: '', ...(m.scene ? { scene: m.scene } : {}), ...(m.began !== undefined ? { began: m.began } : {}), ...(set ? { intro: { title: set.title, words: set.words ?? '' } } : {}), moment: m, score: score + extra, before: lead, after: after * SEC, ms: ms + extra_, ...(extra_ ? { photoMs: extra_ } : {}), ...(photos?.length ? { photos } : {}) };
 }
 
 /** Gives each clip its own words, so that two catches never read the same. */
@@ -358,6 +394,7 @@ export function cut(r: Replay): Shot[] {
     ...portraits(r).filter((p) => (p.kind !== 'ride' || p.key > headEnd + MIN) && p.key < lone),
     ...alone(r),
     ...closeCalls(r).map((m) => pick(r, m, 'close', Math.round((CLOSE_M - m.metres) / 2.5))),
+    ...dodges(r).map((m) => pick(r, m, 'dodge', Math.round((DODGE_M - m.metres) / 2.5))),
   ].filter(filmed);
   // Long enough to see everyone, and short enough to watch twice.
   const room = Math.min(360, 150 + 20 * r.players.length) * SEC;
