@@ -126,7 +126,7 @@ export function makeReplay({ game: g, messages, routes, flags, photos, thing, ne
       if (!s.to || !s.from || s.startAt > t(end.at)) return;
       zones.push({ lat: s.to.lat, lng: s.to.lng, r: s.to.radiusM, from: { lat: s.from.lat, lng: s.from.lng, r: s.from.radiusM }, begin: Math.round(s.startAt), end: Math.round(s.endAt) });
       const last = k === stages.length - 1;
-      add(began + s.startAt, last ? 'endgame' : 'zone', [], last ? 'Endgame' : `Zone ${k + 1}`, last ? 'The last zone starts closing in' : 'The zone starts closing in');
+      add(began + s.startAt, last ? 'endgame' : 'zone', [], last ? 'Endgame' : 'The zone closes in', last ? 'The zone closes in for the last time' : `Down to ${s.to.radiusM * 2 < 1_000 ? `${Math.round(s.to.radiusM / 5) * 10} m` : `${(s.to.radiusM / 500).toFixed(1)} km`} across`);
     });
     const chasers = new Set(firstChasers);
     g.z.caught.forEach((c, k) => {

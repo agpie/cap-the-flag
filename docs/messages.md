@@ -664,9 +664,8 @@ Short shots before some of the clips above, with the same words for a catch and 
 
 | First line | Second line | When it shows |
 | --- | --- | --- |
-| Zone *2* | The zone starts closing in | A circle starts moving |
-| Endgame | The last zone starts closing in | The last one does |
-| Zones *2* and *3* / Zones *1* to *3* | The zone closes in | Nothing happened in between, so they share a clip |
+| The zone closes in | Down to *2.2 km* across | A circle starts moving. Several go together if nothing happened in between |
+| Endgame | The zone closes in for the last time | The last one does |
 | Endgame | The zone closes in for the last time | The same, when one of them is the last |
 
 #### The last runner, in Zombies

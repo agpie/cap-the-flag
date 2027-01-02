@@ -18,7 +18,7 @@ import { seenAt, whereAt, type Step } from './route';
 import { keepOut } from './streetwise';
 import { roadAt, underBridge } from './models';
 import { act, confetti, type Act } from './scenes';
-import { beatAt, BUS_GO, BUS_THERE, figured, holdMs, lapOf, lineUp, PEOPLE_FROM, recallAt, SHUTTER, SNAP, snapAt, spotMs, Timeline, type Piece } from './timeline';
+import { beatAt, BUS_GO, BUS_THERE, figured, holdMs, lapOf, lineUp, PEOPLE_BY, PEOPLE_FROM, recallAt, SHUTTER, SNAP, snapAt, spotMs, Timeline, type Piece } from './timeline';
 import { hatPicture, type Hat, type Wearing } from '../hats';
 import { wordsOn } from '../lines';
 import { Soundtrack } from './music';
@@ -757,7 +757,8 @@ export class Film {
     const beat = !shot?.beats ? null : x.style === 'recall' ? recallAt(x, film) : beatAt(x, film);
     const name = !on ? '' : intro ? `intro ${x.start}` : shot.setup || shot.kind === 'alone' ? `setup ${shot.title}` : `${x.start}${later ? 'b' : ''}${beat ? `,${beat.i}` : ''}`;
     this.intro.hidden = this.at >= 0;
-    this.el.classList.toggle('grand', (['opening', 'closing', 'finale'].includes(x.style) || !!shot?.setup) && !!this.end.hidden);
+    // The black bars are for close-ups, so they wait until the camera is down with everyone.
+    this.el.classList.toggle('grand', (['opening', 'closing', 'finale'].includes(x.style) || !!shot?.setup) && !!this.end.hidden && this.line.cameraAt(film).zoom > PEOPLE_BY);
     this.time.textContent = clock(this.line.gameAt(film));
     this.slide.value = String(film);
     this.slide.style.setProperty('--done', `${(film / this.line.ms) * 100}%`);
@@ -956,12 +957,6 @@ export class Film {
     if (shot?.beats) { const now = x.style === 'recall' ? recallAt(x, film) : { ...beatAt(x, film), at }; if (now) this.drawTrek(c, see, shot, now.beat, now.i, now.at); }
     if (x.style === 'duel') this.drawDuel(c, see, x, at, street);
     if (x.style === 'ride') this.drawRide(c, see, shot!.trip!, at);
-    // How close they came to walking in.
-    if (x.style === 'edge' && shot?.place && film > this.line.keyOf(x) - 150 && film < this.line.keyOf(x) + 2_800) {
-      const on = this.spots[shot.who[0]] ?? people[shot.who[0]]?.now, trap = r.traps.find((t) => distanceM(t, shot.place!) < 2);
-      if (on && trap) { const m = distanceM(on, trap) - trap.r; if (m > 1) this.measure(c, see, on, travel(on, bearingDeg(on, trap), m)); }
-    }
-    if (x.style === 'above' && people[shot!.who[0]]?.now && people[shot!.who[1]]?.now) this.measure(c, see, people[shot!.who[1]].now!, people[shot!.who[0]].now!);
     const back = this.line.gameAt(Math.max(0, film - 2_600));
     for (const { i, side, now, star } of people) {
       if (!now || (star && (shot?.beats || x.style === 'duel' || x.style === 'ride' || (x.style === 'snap' && street > 0.3)))) continue;
@@ -973,16 +968,7 @@ export class Film {
       for (const s of r.routes[i]) if (s.at > from && s.at < at) push(s, !!s.gap, s.at);
       push(now, now.gap, at);
       c.lineCap = 'round'; c.lineJoin = 'round';
-      for (let j = 1; j < pts.length; j++) {
-        const a = pts[j - 1], b = pts[j], age = (b.at - from) / Math.max(1, at - from);
-        c.globalAlpha = (star ? 0.95 : 0.45) * (0.15 + 0.85 * age) * (1 - 0.72 * street);
-        // Round ends on see-through lines would show as a string of beads.
-        c.lineCap = b.gap || street < 0.05 ? 'round' : 'butt';
-        c.setLineDash(b.gap ? [2, 10] : []);
-        c.strokeStyle = '#fff'; c.lineWidth = (star ? 9 : 6) * (0.4 + 0.6 * age); c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(b.x, b.y); c.stroke();
-        c.strokeStyle = colour; c.lineWidth = (star ? 5.5 : 3.5) * (0.4 + 0.6 * age); c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(b.x, b.y); c.stroke();
-      }
-      c.setLineDash([]); c.globalAlpha = 1;
+      if (pts.length > 1) this.trail(c, pts, colour, star ? 5.5 : 3.5, (star ? 0.9 : 0.45) * (1 - 0.72 * street), w, h);
     }
 
     // How far someone got, measured from the start.
@@ -1058,7 +1044,36 @@ export class Film {
       c.fillStyle = t.colour; c.beginPath(); c.roundRect(t.x - wide / 2, t.y, wide, 21, 5); c.fill();
       c.fillStyle = '#fff'; c.fillText(t.words, t.x, t.y + 4);
     }
+    // How far apart they are goes over everything else, names and all.
+    // How close they came to walking in.
+    if (x.style === 'edge' && shot?.place && film > this.line.keyOf(x) - 150 && film < this.line.keyOf(x) + 2_800) {
+      const on = this.spots[shot.who[0]] ?? people[shot.who[0]]?.now, trap = r.traps.find((t) => distanceM(t, shot.place!) < 2);
+      if (on && trap) { const m = distanceM(on, trap) - trap.r; if (m > 1) this.measure(c, see, on, travel(on, bearingDeg(on, trap), m)); }
+    }
+    if (x.style === 'above' && people[shot!.who[0]]?.now && people[shot!.who[1]]?.now) this.measure(c, see, people[shot!.who[1]].now!, people[shot!.who[0]].now!);
   }
+
+  /** Where someone has just been, as one smooth line that fades away at the far end. It's drawn solid on its own first, because see-through pieces show wherever they overlap. */
+  private trail(c: CanvasRenderingContext2D, pts: { x: number; y: number; gap: boolean }[], colour: string, wide: number, seen: number, w: number, h: number) {
+    const k = this.over.width / w, art = this.line1;
+    if (art.width !== this.over.width || art.height !== this.over.height) { art.width = this.over.width; art.height = this.over.height; }
+    const t = art.getContext('2d')!;
+    t.setTransform(k, 0, 0, k, 0, 0); t.clearRect(0, 0, w, h); t.lineJoin = t.lineCap = 'round';
+    // Each stretch above ground is one line, and anything underground is dots.
+    const runs: { gap: boolean; pts: { x: number; y: number }[] }[] = [];
+    pts.slice(1).forEach((b, j) => { const last = runs.at(-1); if (last && last.gap === b.gap) last.pts.push(b); else runs.push({ gap: b.gap, pts: [pts[j], b] }); });
+    for (const [ink, more] of [['#fff', wide * 0.64], [colour, 0]] as const) for (const run of runs) {
+      t.setLineDash(run.gap ? [0.1, 11] : []); t.strokeStyle = ink; t.lineWidth = wide + more; t.beginPath();
+      // Corners are rounded off, so it bends the way a path does.
+      run.pts.forEach((p, n) => { const next = run.pts[n + 1]; if (!n) t.moveTo(p.x, p.y); else if (next) t.quadraticCurveTo(p.x, p.y, (p.x + next.x) / 2, (p.y + next.y) / 2); else t.lineTo(p.x, p.y); });
+      t.stroke();
+    }
+    const [tail] = pts, far = Math.max(...pts.map((p) => Math.hypot(p.x - tail.x, p.y - tail.y))), fade = t.createRadialGradient(tail.x, tail.y, 0, tail.x, tail.y, Math.max(1, Math.min(140, far * 0.75)));
+    fade.addColorStop(0, '#000'); fade.addColorStop(1, '#0000');
+    t.globalCompositeOperation = 'destination-out'; t.fillStyle = fade; t.fillRect(0, 0, w, h); t.globalCompositeOperation = 'source-over';
+    c.globalAlpha = seen; c.drawImage(art, 0, 0, w, h); c.globalAlpha = 1;
+  }
+  private line1 = make('canvas', '') as HTMLCanvasElement;
 
   /** A dotted line between two people, and how far it is. */
   private measure(c: CanvasRenderingContext2D, see: (p: LatLng) => { x: number; y: number } | null, from: LatLng, to: LatLng) {

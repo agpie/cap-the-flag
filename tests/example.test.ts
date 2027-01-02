@@ -121,6 +121,8 @@ describe('made-up games', () => {
       if (trap.hit === who) expect(trap.at! - m.at).toBeGreaterThanOrEqual(180_000);
       expect(m.title).toBe(`${r.players[who].name} just misses a trap`);
     }
+    // Which zone it is only matters to the game, so no number is ever shown. And there's one exit more than there are pairs of chasers.
+    for (const { r, shots } of films) { for (const x of [...shots, ...r.moments]) expect(x.title).not.toMatch(/^Zones? \d/); if (r.game === 'classic') expect(r.exits).toHaveLength(r.players.length > 3 ? 3 : 2); }
     // Every trap is drawn with its own sign, and one only goes off at its edge.
     for (const { r } of films) for (const t of r.traps) { expect(t.icon, t.title).toBeTruthy(); if (t.at !== null && t.hit !== undefined && !t.manual) expect(distanceM(whereAt(r.routes[t.hit], t.at)!, t)).toBeLessThan(t.r + 15); }
     // A race or a rendezvous starts at the place itself, goes up to the flat map, and comes down for the end.
