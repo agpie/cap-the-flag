@@ -74,7 +74,7 @@ export const ZOMBIES = {
   race: { coins: 600 },
   potato: { coins: 400, forMs: 12 * MIN, passM: 100, /** You have to hold on to it this long first. */ holdMs: 30_000, /** How long before it can go back to whoever gave it to you. */ backMs: 2 * MIN },
   /** Once the last circle starts closing in, there's a hunt for something nearby. Whoever finds it last is shown to the chasers. */
-  showdown: { afterMs: 5 * MIN, everyMs: 10 * MIN, forMs: 5 * MIN, revealMs: 2 * MIN, /** After saying you've found one when you haven't. */ wrongMs: 15_000 },
+  showdown: { afterMs: 5 * MIN, everyMs: 10 * MIN, forMs: 5 * MIN, revealMs: 2 * MIN, /** Everyone, if nobody finds one. */ nobodyMs: 30_000, /** After saying you've found one when you haven't. */ wrongMs: 15_000 },
   /** In the endgame, how often runners see where the chasers are. The same in practice games. */
   endgamePingMs: 15_000,
   /** Then chasers see how far the nearest runner is, until they're this close. */

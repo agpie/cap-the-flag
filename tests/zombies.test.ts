@@ -78,6 +78,11 @@ describe('zombies', () => {
     expect(last.z!.revealed).toEqual({ [D]: 177 * MIN });
     const slow = play(hunt, z(A, 'reach', 100, 173 * MIN), z(X, 'over', 100, 176 * MIN), z(X, 'over', 100, 177 * MIN + 4000));
     expect(slow.z!.events[0].losers, 'everyone still looking when time is up').toEqual([B, C, D]);
+    expect(slow.z!.revealed[B]! - slow.z!.revealed[C]!).toBe(0);
+    expect(slow.z!.revealed[B]).toBe(177 * MIN + 4_000 + 2 * MIN);
+    const nobody = play(hunt, z(X, 'over', 100, 177 * MIN + 4_000));
+    expect(nobody.z!.events[0].losers).toEqual([A, B, C, D]);
+    expect(nobody.z!.revealed, 'only for a moment if nobody found one').toEqual(Object.fromEntries([A, B, C, D].map((id) => [id, 177 * MIN + 4_000 + 30_000])));
     // Down to one runner, there's nobody to beat, so nobody is shown.
     const alone = play(caught(C, 1 * MIN), caught(D, 2 * MIN), z(X, 'event', 100, 172 * MIN, { kind: 'showdown', who: [A, B], place: null, thing: 'pub' }), caught(A, 173 * MIN), z(X, 'over', 100, 178 * MIN));
     expect([alone.z!.events[0].over, alone.z!.events[0].losers, alone.z!.revealed]).toEqual([true, [], {}]);

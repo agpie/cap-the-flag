@@ -16,20 +16,31 @@ const dice = (seed: number) => { let s = seed; return () => { s = (s * 1_664_525
 
 describe('made-up games', () => {
   it('follow a race, a long trip and the exits opening from start to finish, and show every photo', { timeout: 60_000 }, () => {
-    const all = (['zombies', 'classic'] as const).flatMap((kind) => [1, 2, 3, 4, 5, 6, 7, 8].map((n) => madeUpGame(kind, { ...kit, photo: () => 'aGVsbG8=', selfie: () => 'aGVsbG8=' }, dice(n * 7_919)).replay));
+    const all = (['zombies', 'classic'] as const).flatMap((kind) => [1, 2, 3, 4, 5, 6, 7, 8, ...(kind === 'zombies' ? [11] : [])].map((n) => madeUpGame(kind, { ...kit, photo: () => 'aGVsbG8=', selfie: () => 'aGVsbG8=' }, dice(n * 7_919)).replay));
     const films = all.map((r) => ({ r, shots: cut(r) })), of = (kind: string) => films.flatMap(({ r, shots }) => shots.filter((s) => s.kind === kind).map((s) => ({ r, s })));
-    const lost: string[] = [];
+    const lost: string[] = []; let ties = 0;
     for (const { r, shots } of films) {
       for (const m of r.moments) if (m.snaps) expect(shots.some((s) => s.key === m.at && s.photos === m.snaps), 'every photo is shown').toBe(true);
       const flag = shots.findIndex((s) => s.kind === 'flag' && /exits/.test(s.words));
       if (flag >= 0) expect(shots[flag + 1].kind, 'the exits come straight after the third flag').toBe('exits');
       const line = new Timeline(r, shots, { w: 390, h: 800 });
+      if (process.env.SAY) console.log('LEN', r.game, r.players.length, Math.round(line.ms / 1000), shots.map((s) => s.kind).join(' '));
       expect(line.ms).toBeLessThan(390_000);
       // Every change to the zone is in, once, and time never goes back over one.
       const rings = shots.flatMap((s) => (s.rings ?? []).map((n) => ({ a: s.from, b: s.to, n, one: s.rings!.length === 1 })));
       expect(rings.map((x) => x.n), 'every zone, in order').toEqual(r.zones.map((_, n) => n).filter((n) => r.moments.some((m) => ['zone', 'endgame'].includes(m.kind) && Math.abs(m.at - r.zones[n].begin) < 2_000)));
       for (const { a, b, n, one } of rings) { if (one) { expect(a).toBeGreaterThanOrEqual(r.zones[n].begin); expect(b).toBeLessThanOrEqual(r.zones[n].end); } expect(b - a, `zone ${n} has time to move`).toBeGreaterThan(20_000); }
       shots.forEach((s, i) => { const on = s.rings && shots[i + 1]; if (on) expect(!!on.rings, 'two in a row are one clip').toBe(false); });
+      // Every catch is in, and every showdown shows who won it and then who lost it.
+      for (const m of r.moments) if (m.kind === 'caught') expect(shots.some((s) => s.kind === 'caught' && s.key === m.at && s.who[0] === m.who[0]), `${m.title} is shown`).toBe(true);
+      for (const m of r.moments) if (m.kind === 'lost') {
+        const k = shots.findIndex((s) => s.kind === 'lost' && s.key === m.at);
+        expect(k).toBeGreaterThan(0);
+        // When nobody won, one clip follows everyone.
+        if (m.began !== undefined) { ties++; expect(m.who.length).toBeGreaterThan(1); expect(m.title).toBe('Nobody found one'); expect(shots[k].intro?.title).toMatch(/^Find /); continue; }
+        expect(shots[k - 1]).toMatchObject({ kind: 'found', key: m.at });
+        expect(shots[k - 1].who[0]).not.toBe(m.who[0]);
+      }
       // Nobody it's about is ever lost from a close-up, however they turn.
       for (const p of line.pieces) if (p.shot?.who.length && !p.shot.beats && !['snap', 'above', 'duel', 'hunter'].includes(p.style)) for (let t = p.start + 200; t < p.start + p.ms - 100; t += 100) {
         const c = line.cameraAt(t), who = whereAt(r.routes[p.shot.who[p.style === 'stalk' ? 1 : 0]], line.gameAt(t));
@@ -64,7 +75,7 @@ describe('made-up games', () => {
       // Nobody turns back into a dot after a build-up, and the camera is there before anything happens.
       for (const p of line.pieces) if (p.shot && !p.shot.setup) {
         if (p.hard && p.style !== 'snap') expect(figured(line.cameraAt(p.start + 200).zoom), `${p.shot.kind} ${p.style} starts close up`).toBeGreaterThan(0.95);
-        if (['caught', 'close', 'trap', 'found', 'lost', 'race', 'meet', 'pass', 'escaped'].includes(p.shot.kind) && p.shot.key > p.shot.from && !(p.shot.kind === 'found' && p.shot.began !== undefined)) expect(figured(line.cameraAt(line.keyOf(p) - 1_600).zoom), `${p.shot.kind} ${p.style} gets there early`).toBeGreaterThan(0.95);
+        if (['caught', 'close', 'trap', 'found', 'lost', 'race', 'meet', 'pass', 'escaped'].includes(p.shot.kind) && p.shot.key > p.shot.from && !(['found', 'lost'].includes(p.shot.kind) && p.shot.began !== undefined)) expect(figured(line.cameraAt(line.keyOf(p) - 1_600).zoom), `${p.shot.kind} ${p.style} gets there early`).toBeGreaterThan(0.95);
       }
       for (const p of line.pieces) if (p.style === 'reveal') {
         const path = Array.from({ length: 100 }, (_, k) => line.cameraAt(p.start + (p.ms * k) / 99)), lap = lapOf(r, p.shot!);
@@ -89,6 +100,7 @@ describe('made-up games', () => {
       expect(new Set(inksOf(r)).size).toBe(r.players.length);
     }
     expect(lost).toEqual([]);
+    expect(ties, 'nobody wins a showdown now and then').toBeGreaterThan(0);
     expect(of('race').length).toBeGreaterThan(1);
     for (const { s } of of('race')) { expect(s.from).toBeLessThan(s.key - 60_000); expect(s.fact).toMatch(/ went .*m, and .*m$/); }
     expect(of('far').length + of('ride').length).toBeGreaterThan(2);

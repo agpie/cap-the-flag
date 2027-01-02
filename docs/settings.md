@@ -115,6 +115,7 @@ Every number the game uses. Coins and times for single cards and challenges are 
 | How close you have to be to it | 35 m |
 | Wait after a wrong tap | 15 seconds |
 | How long the loser is seen for | 2 minutes |
+| How long everyone is seen for, if nobody finds one | 30 seconds |
 
 ## Traps
 

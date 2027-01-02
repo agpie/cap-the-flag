@@ -59,7 +59,7 @@ const arriveAt = (shot: Shot) => { const k = keyAt(shot); return Math.max(k * 0.
 /** How long a race, a meeting or a showdown waits before anyone moves, so there's time to read what it is. */
 export const HOLD_MS = 2_400;
 /** How far through a shot its moment comes, if it isn't at the very start. Traps leave time to see what they do. */
-const keyAt = (shot: Shot) => shot.kind === 'zone' || shot.kind === 'endgame' ? 0.002 : ((shot.setup ? 0.999 : ['trap', 'potato', 'lost'].includes(shot.kind) ? 0.46 : shot.kind === 'race' || shot.kind === 'meet' || (shot.kind === 'found' && shot.began !== undefined) ? 0.76 : shot.kind === 'flag' ? 0.68 : shot.kind === 'ride' || shot.kind === 'far' ? 0.3 : 0.62) * (shot.ms - (shot.photoMs ?? 0))) / shot.ms;
+const keyAt = (shot: Shot) => shot.kind === 'zone' || shot.kind === 'endgame' ? 0.002 : ((shot.setup ? 0.999 : (shot.kind === 'found' || shot.kind === 'lost') && shot.began !== undefined ? 0.76 : ['trap', 'potato', 'lost'].includes(shot.kind) ? 0.46 : shot.kind === 'race' || shot.kind === 'meet' ? 0.76 : shot.kind === 'flag' ? 0.68 : shot.kind === 'ride' || shot.kind === 'far' ? 0.3 : 0.62) * (shot.ms - (shot.photoMs ?? 0))) / shot.ms;
 /** These come right down to the street. Flags begin there, then go up to where they look best. */
 const TIGHT: ReadonlySet<Shot['kind']> = new Set(['caught', 'escaped', 'survived', 'trap', 'meet', 'race', 'pass', 'potato', 'found', 'lost', 'close', 'stray']);
 /** As close as it comes, on an ordinary phone, and how long the opening spends with everyone at the start. */
@@ -147,7 +147,7 @@ export class Timeline {
         start += l.ms;
       });
       const won = i === shots.length - 1 && ['caught', 'escaped', 'survived'].includes(shot.kind);
-      let style: Style = won ? 'finale' : hunt(shot) ? 'duel' : [...(STYLES[shot.kind] ?? ['orbit'])].filter((s, _, list) => ((s !== before && s !== lead.at(-1)?.style) || list.length === 1) && this.suits(shot, s)).map((s) => ({ s, n: (used.get(s) ?? 0) * 1.5 + roll() * 2 })).sort((a, b) => a.n - b.n)[0]?.s ?? 'orbit';
+      let style: Style = won ? 'finale' : hunt(shot) || (shot.kind === 'lost' && shot.began !== undefined) ? 'duel' : [...(STYLES[shot.kind] ?? ['orbit'])].filter((s, _, list) => ((s !== before && s !== lead.at(-1)?.style) || list.length === 1) && this.suits(shot, s)).map((s) => ({ s, n: (used.get(s) ?? 0) * 1.5 + roll() * 2 })).sort((a, b) => a.n - b.n)[0]?.s ?? 'orbit';
       // From one end, two people who never got very close still fit in a close-up.
       const ends = shot.kind === 'close' || shot.kind === 'pass' ? shot.who.slice(0, 2).map((k) => whereAt(r.routes[k], shot.key)) : [];
       if (ends[0] && ends[1] && !ends[0].gap && !ends[1].gap && distanceM(ends[0], ends[1]) > 22) style = before === 'line' ? 'facing' : before === 'facing' || roll() < 0.6 ? 'line' : 'facing';
@@ -170,6 +170,7 @@ export class Timeline {
   private stars(x: Piece, film: number): number[] {
     const { shot } = x;
     if (!shot || this.calm || !shot.who.length || ['opening', 'reveal', 'ring', 'closing', 'map', 'trek', 'snap', 'above'].includes(x.style)) return [];
+    if (x.style === 'duel' && shot.kind === 'lost') return [];
     const [a, b] = shot.who;
     if (x.style === 'stalk') return b === undefined ? [a] : [b];
     if (x.style === 'line' || x.style === 'facing') return [b, a];
@@ -497,6 +498,8 @@ export class Timeline {
     if (x.style === 'duel') {
       const DOWN = downAt(shot), there = arriveAt(shot), seen = [0, 0.33, 0.66, 1].flatMap((t) => shot.who.flatMap((i) => whereAt(this.r.routes[i], mix(shot.from, shot.key, t)) ?? [])), q = ease(clamp((p - DOWN) / (there - DOWN)));
       const high = this.fit([...seen, ...(shot.place ? [shot.place] : [])], 16.3), at_ = whereAt(this.r.routes[shot.who[0]], shot.key) ?? this.r.start, low = this.fit(shot.who.slice(0, shot.kind === 'race' || hunt(shot) ? 1 : 2).map((i) => whereAt(this.r.routes[i], shot.key) ?? at_).filter((v) => distanceM(v, at_) < 60), close(STREET), 11), to = dive({ ...high, zoom: high.zoom + 0.1 * p }, low, q);
+      // When nobody won, it comes only as close as it can with everyone still in the picture.
+      if (shot.kind === 'lost') { const all = this.fit(shot.who.flatMap((i) => whereAt(this.r.routes[i], at) ?? []), close(18.4), 70), near_ = dive({ ...high, zoom: high.zoom + 0.1 * p }, all, q); return { ...near_, pitch: mix(high.zoom < 14.2 ? 0 : 44, 56, q), bearing: turn - way * 50 * (1 - q) + way * 10 * after }; }
       return { ...to, zoom: to.zoom - 0.5 * ease(after), pitch: mix(high.zoom < 14.2 ? 0 : 44, 73, q), bearing: turn - way * 50 * (1 - q) + way * 14 * after };
     }
     if (x.style === 'snap' && shot.place) {
