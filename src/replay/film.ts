@@ -27,7 +27,7 @@ const LOOK: Record<Shot['kind'], [colour: string, art: Icon, label: string]> = {
   exits: ['#0f6b34', 'exit', 'Exits'], trap: ['#8a5200', 'warn', 'Trap'], curse: ['#6b2fa0', 'deadzone', 'Curse'], handicap: ['#c4161c', 'deck', 'Cursed challenge'], power: ['#00706b', 'plus', 'Power-up'],
   zone: ['#c4161c', 'zone', 'Zone'], endgame: ['#c4161c', 'zone', 'The end is near'], together: ['#00706b', 'pin', 'Rendezvous'], meet: ['#00706b', 'pin', 'Rendezvous'], racing: ['#0f6b34', 'flag', 'Race'], holding: ['#8a5200', 'swap', 'Hot potato'], race: ['#0f6b34', 'flag', 'Race'], potato: ['#8a5200', 'swap', 'Hot potato'], pass: ['#8a5200', 'swap', 'Hot potato'],
   showdown: ['#0f6b34', 'help', 'Showdown'], found: ['#0f6b34', 'tick', 'Showdown'], lost: ['#c4161c', 'help', 'Showdown'], challenge: ['#1b3fa0', 'deck', 'Challenge'], stray: ['#c4161c', 'leave', 'Off the map'],
-  ride: ['#1b3fa0', 'map', 'Journey'], far: ['#1b3fa0', 'map', 'Furthest away'], close: ['#ffc21a', 'capture', 'So close'], journey: ['#10162b', 'map', 'Meanwhile'], trek: ['#c2410c', 'map', 'The head start'],
+  ride: ['#1b3fa0', 'map', 'Journey'], far: ['#1b3fa0', 'map', 'Furthest away'], close: ['#ffc21a', 'capture', 'So close'], journey: ['#10162b', 'map', 'Meanwhile'], alone: ['#c2410c', 'white', 'The last runner'], trek: ['#c2410c', 'map', 'The head start'],
 };
 /** Saying these any earlier would give them away. */
 const SURPRISE: ReadonlySet<Shot['kind']> = new Set(['caught', 'escaped', 'survived', 'trap', 'lost', 'potato', 'race', 'found', 'pass', 'close', 'meet']);
@@ -329,18 +329,15 @@ export class Film {
     if (this.landed.i !== now) this.landed = { i: now, at: secs };
     const was = this.stand ?? want, step = this.calm ? 1 : 0.1;
     this.stand = { feet: was.feet + (want.feet - was.feet) * step, tall: was.tall + (want.tall - was.tall) * step };
-    this.board.style.setProperty('--drop', `${Math.round(want.feet - want.tall * Math.max(hat ? HAT_TOP[hat.hat] : 1, r.players[this.line_[now]].won ? 1.09 : 1) - 14)}px`);
+    this.board.style.setProperty('--drop', `${Math.round(want.feet - want.tall * (hat ? HAT_TOP[hat.hat] : 1) - 14)}px`);
     // The camera is a little above their heads, so they look slightly shorter than they are.
     const front = travel(ring.at, ring.bearing + 180, this.ringM), zoom = Math.min(23.5, Math.log2((78_271.517 * Math.cos((front.lat * Math.PI) / 180) * this.stand.tall) / (TALL_M * 1.02))) - 0.7 * Math.exp(-secs * 1.6), low = 2 * this.stand.feet - h;
     this.map!.jumpTo({ center: [front.lng, front.lat], zoom, pitch: 80, bearing: ring.bearing + 14 * Math.exp(-secs * 1.4), padding: { left: 0, right: 0, top: Math.max(0, low), bottom: Math.max(0, -low) } });
-    Object.assign(city, { flatness: 0, cut: 1, prune: 1, wall: null, watching: front, posts: [], bursts: [], places: [], time: performance.now() / 1000 });
+    Object.assign(city, { flatness: 0, cuts: [{ ...front, cut: 1 }], watched: [front], prune: 1, wall: null, watching: front, posts: [], bursts: [], places: [], time: performance.now() / 1000 });
     this.flatten(false);
     city.people = this.line_.map((i, k): Figure => {
       const round = (((k - this.turned) * 360) / n), p = r.players[i], at = travel(ring.at, ring.bearing + 180 - round, this.ringM);
-      const pose = { lift: 0, spin: 0, roll: 0, tip: 0, squash: 1 + 0.012 * Math.sin(secs * 2.2 + k), arms: 0, gait: 0, stride: 0, cheer: 0 };
-      const since = secs - this.landed.at;
-      // Whoever won stands with a fist in the air, and turns right round once when they come to the front.
-      if (p.won) { pose.cheer = 1; if (!this.calm) { pose.lift = 0.05 * Math.abs(Math.sin(secs * 3.1)); if (k === now && since < 1) pose.spin = 6.283 * (1 - (1 - since) ** 3); } }
+      const pose = { lift: 0, spin: 0, roll: 0, tip: 0, squash: 1 + 0.012 * Math.sin(secs * 2.2 + k), arms: 0, gait: 0, stride: 0 };
       return { ...at, ...pose, ground: 0, high: TALL_M, chaser: p.side === 'chaser', facing: ring.bearing + 180 - round, solid: 1, hat: p.hat };
     });
     city.places.push({ ...front, r: 5, colour: [1, 0.76, 0.2], power: 0.5 });
@@ -474,10 +471,13 @@ export class Film {
     const zoom = this.map?.getZoom() ?? c.zoom;
     city.flatness = clamp((CITY_BY - zoom) / (CITY_BY - CITY_FROM));
     this.flatten(city.flatness > 0.5);
-    city.watching = c; city.cut = this.line.cutAt(film); city.red = 0.6 - 0.32 * clamp((zoom - 16.5) / 2.5); city.prune = x.shot ? clamp((zoom - 17.6) / 0.8) : 0; city.under = zoom > 17 && !roadAt(c);
+    city.watching = c; city.red = 0.6 - 0.32 * clamp((zoom - 16.5) / 2.5); city.prune = x.shot ? clamp((zoom - 17.6) / 0.8) : 0; city.under = zoom > 17 && !roadAt(c);
     city.wall = zoneOf(this.r, at);
     this.stagePeople(film, at, zoom);
-    city.places = this.lights(film, at, city.people.length ? city.people[0].solid : 0);
+    const spot = (i: number) => this.spots[i] ?? whereAt(this.r.routes[i], at);
+    city.cuts = this.line.cutsAt(film).flatMap(({ who, cut }) => { const p = spot(who); return p && cut > 0.01 ? [{ lat: p.lat, lng: p.lng, cut }] : []; });
+    city.watched = [c, ...(x.style === 'eyes' ? [] : (x.shot?.who ?? []).slice(0, 3).flatMap((i) => spot(i) ?? []))];
+    city.places = this.lights(film, at, this.street);
     city.places.push(...this.beams);
   }
   /** The ordinary map's colours when it's zoomed right out, and the real light when it isn't. */
@@ -488,6 +488,9 @@ export class Film {
     if (this.map.getLayer('zone')) this.map.setPaintProperty('zone', 'fill-opacity', flat ? 0.3 : 0.34 - 0.18 * clamp((this.map.getZoom() - 16.5) / 2.5));
   }
 
+  /** How much people are figures at the moment, and not dots, and where each of them is standing. */
+  private street = 0;
+  private spots: (LatLng | undefined)[] = [];
   private beams: Lit[] = [];
   /** Which way everyone last faced, for when they're standing still. */
   private faced: number[] = [];
@@ -503,10 +506,11 @@ export class Film {
     if (shot.scene) return all(shot.scene, shot.kind === 'trap' ? who.slice(0, 1) : who);
     switch (shot.kind) {
       case 'caught': { const last = x === pieces.at(-1), runners = who.filter((i) => this.r.players[i].side === 'runner' && !(this.r.players[i].caught! < shot.key)), by = who.filter((i) => !runners.includes(i)); return last && this.r.game === 'zombies' ? all('won', runners) : [...all('caught', runners), ...(last ? all('won', by) : all('surprise', by))]; }
-      case 'escaped': case 'survived': case 'meet': case 'found': case 'challenge': return all('won');
+      case 'escaped': case 'survived': case 'meet': case 'challenge': return all('won');
+      case 'found': return all('glad');
       case 'race': return all('won', who.filter((i) => shot.title.startsWith(name(i))));
       case 'potato': return all('blast');
-      case 'lost': return all('eye');
+      case 'lost': return all('gutted');
       case 'pass': case 'close': return all('surprise', shot.kind === 'pass' ? who.slice(1) : who.slice(0, 1));
       default: return [];
     }
@@ -514,14 +518,15 @@ export class Film {
   /** Little people in place of the dots, once the camera is down in the street. */
   private stagePeople(film: number, at: number, zoom: number) {
     const city = this.city!, { r } = this, solid = figured(zoom), people: Figure[] = [], bursts: Burst[] = [], posts: Post[] = [];
-    this.beams = [];
+    this.beams = []; this.spots = []; this.street = solid;
     Object.assign(city, { people, bursts, posts });
     if (!solid) return;
     const c = this.map!.getCenter(), pixel = (78_271.517 * Math.cos((c.lat * Math.PI) / 180)) / 2 ** zoom, high = Math.max(TALL_M, LEAST_PX * pixel), big = high / TALL_M;
     const x = this.line.pieceAt(film), acts = this.acting(film), { shot } = x, camera = this.map!.getBearing() + 180, soon = this.line.gameAt(film + 120);
     r.players.forEach((_, i) => {
       const now = whereAt(r.routes[i], at);
-      if (!now || (now.gap && shot?.kind !== 'start')) return;
+      // Nobody can see themselves.
+      if (!now || (now.gap && shot?.kind !== 'start') || (x.style === 'eyes' && i === shot!.who[0])) return;
       const a = whereAt(r.routes[i], at - 9_000), b = whereAt(r.routes[i], at + 9_000), next = whereAt(r.routes[i], Math.max(at, soon));
       if (a && b && distanceM(a, b) > 4) this.faced[i] = bearingDeg(a, b);
       // Everyone has their own spot when they're together, so nobody stands inside anyone else.
@@ -538,6 +543,7 @@ export class Film {
       const posing = x.style === 'snap' && i === shot!.who[0] && film < this.line.keyOf(x);
       if (posing) spot = travel(shot!.place!, snapAt(x) - 90, 3);
       const ground = roadAt(spot);
+      this.spots[i] = spot;
       const mine = acts.find((a) => a.who === i), step = next ? distanceM(now, next) : 0;
       const walk = x.style === 'opening' && film < x.start + x.ms * 0.42 ? 0 : Math.min(1, step / 0.25), stride = (film / 1000) * 9 + i * 1.9;
       const pose = { lift: Math.abs(Math.cos(stride)) * 0.12 * walk, spin: 0, roll: 0, tip: -0.13 * walk, squash: 1, arms: 0, gait: walk, stride };
@@ -567,9 +573,9 @@ export class Film {
     if (x.style === 'snap') { once('snap', x.start + x.ms * SHUTTER, () => noises.shutter()); once('flag', key, () => noises.cloth()); }
     if (shot?.beats && x.style !== 'recall') { const { beat, i } = beatAt(x, film); noises.under(beat.mode === 'walk' || beat.mode === 'rest' ? '' : beat.mode); const from = x.start + shot.beats.slice(0, i).reduce((n, b) => n + b.ms, 0); if (beat.mode === 'bus' || beat.mode === 'train') once(`beat${i}`, from, () => (beat.mode === 'bus' ? noises.bell() : noises.doors())); } else noises.under('');
     // A heartbeat, quicker each time.
-    if (shot?.setup && ['stalk', 'prey', 'above'].includes(x.style)) for (let t = 150, k = 0; t < x.ms; t += Math.max(520, 980 - 90 * k++)) once(`heart${k}`, x.start + t, () => noises.heart(0.5 + (0.5 * t) / x.ms));
+    if (shot?.setup && ['stalk', 'prey', 'above', 'shoulder', 'eyes'].includes(x.style)) for (let t = 150, k = 0; t < x.ms; t += Math.max(520, 980 - 90 * k++)) once(`heart${k}`, x.start + t, () => noises.heart(0.5 + (0.5 * t) / x.ms));
     if (shot?.photos?.length && x.style !== 'snap') once('photo', this.photoFrom(x), () => noises.shutter());
-    const city = this.city, solid = city?.people[0]?.solid ?? 0;
+    const city = this.city, solid = city ? this.street : 0;
     if (!city || !shot || solid < 0.6) return;
     if (shot.setup) { /* Nothing has happened yet. */ } else if (shot.scene) once('scene', key, () => noises.scene(shot.scene!));
     if (shot.kind === 'caught' && !shot.setup) once('kick', key + 3_050, () => noises.scuff());
@@ -598,11 +604,11 @@ export class Film {
 
   private words(film: number) {
     const x = this.line.pieceAt(film), { shot } = x, key = this.line.keyOf(x);
-    const on = !!shot && this.at >= 0 && (shot.setup || !SURPRISE.has(shot.kind) || shot.key <= shot.from || film >= key - 120);
+    const on = !!shot && this.at >= 0 && (shot.setup ? !!shot.title : !SURPRISE.has(shot.kind) || shot.key <= shot.from || film >= key - 120);
     // The fact comes in once there's been time to read the rest.
     const later = on && !!shot.fact && film > Math.max(x.start, SURPRISE.has(shot.kind) ? key : 0) + 2_600;
     const beat = !shot?.beats ? null : x.style === 'recall' ? recallAt(x, film) : beatAt(x, film);
-    const name = !on ? '' : shot.setup ? `setup ${shot.title}` : `${x.start}${later ? 'b' : ''}${beat ? `,${beat.i}` : ''}`;
+    const name = !on ? '' : shot.setup || shot.kind === 'alone' ? `setup ${shot.title}` : `${x.start}${later ? 'b' : ''}${beat ? `,${beat.i}` : ''}`;
     this.intro.hidden = this.at >= 0;
     this.el.classList.toggle('grand', (['opening', 'closing', 'finale'].includes(x.style) || !!shot?.setup) && !!this.end.hidden);
     this.time.textContent = clock(this.line.gameAt(film));
@@ -744,7 +750,7 @@ export class Film {
     c.clearRect(0, 0, w, h);
     if (!this.end.hidden) return;
     const see = this.lens(w, h);
-    const { r } = this, shot = x.shot, street = this.city?.people.length ? this.city.people[0].solid : 0;
+    const { r } = this, shot = x.shot, street = this.city ? this.street : 0;
 
     const mark = (p: LatLng, colour: string, art: Icon, big = 1, seen = 1 - street) => {
       const s = see(p);
@@ -831,6 +837,7 @@ export class Film {
     // Whoever it's about goes on top.
     const names: { x: number; y: number; words: string; colour: string }[] = [], spots: { x: number; y: number }[] = [];
     for (const { p, i, side, now, star } of [...people].sort((a, b) => Number(a.star) - Number(b.star))) {
+      if (x.style === 'eyes' && i === shot!.who[0]) continue;
       const s = now && see(now);
       const head = street > 0.5 && this.heads[i] ? this.city!.project(this.heads[i], this.heads[i].up) : null;
       // Side by side rather than on top of each other, such as when someone is caught.

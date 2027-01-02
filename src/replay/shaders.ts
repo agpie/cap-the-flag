@@ -79,16 +79,25 @@ export const SHADOW_FRAG = `${HEAD}uniform vec4 uTint; out vec4 o; void main() {
 
 export const BUILDING_FRAG = `${HEAD}${SKY}${PLACES}
 in vec3 vAt; in float vAlong; flat in vec2 vBlock; flat in vec3 vFace; flat in vec4 vColour;
-uniform vec2 uTarget;
-uniform float uCut, uMirror, uLit, uGap;
+uniform vec4 uWho[4];
+uniform float uMirror, uLit, uGap;
 out vec4 o;
 void main() {
   float along = vAlong, high = vBlock.x, seed = vBlock.y, z = vAt.z;
   vec3 N = normalize(vFace), eye = uMirror > 0. ? vec3(uEye.xy, -uEye.z) : uEye, toEye = eye - vAt, V = normalize(toEye);
   float far = length(toEye);
-  // Open up the city between the camera and whoever it's watching.
-  vec2 line = uTarget - uEye.xy; float t = clamp(dot(vAt.xy - uEye.xy, line) / dot(line, line), 0., 1.);
-  float off = distance(vAt.xy, uEye.xy + line * t), low = max(uEye.z * (1. - t) * .8 - 2., .35), open = 400. * pow(low / 400., uCut * smoothstep(uGap * 1.9, uGap, off) * step(t, .995));
+  // Open up the city between the camera and anyone it would hide. Whatever is level with them or behind them stays as it is.
+  float open = 400.;
+  for (int i = 0; i < 4; i++) {
+    vec4 who = uWho[i]; if (who.z <= 0.) continue;
+    vec2 line = who.xy - uEye.xy; float len = length(line), t = dot(vAt.xy - uEye.xy, line) / (len * len);
+    if (t > 1. - .8 / len) continue;
+    t = max(t, 0.);
+    // It's narrow beside them, and wider nearer the camera.
+    float gap = uGap * clamp((1. - t) * len / 26., .24, 1.);
+    float off = distance(vAt.xy, uEye.xy + line * t), low = max(uEye.z * (1. - t) * .8 - 2., .35);
+    open = min(open, 400. * pow(low / 400., who.z * smoothstep(gap * 1.9, gap, off)));
+  }
   if (z > open) discard;
   // Bridges and landmarks are in their own plain colours, and have two sides to everything.
   bool plain = vColour.a > .3 && vColour.a < .8;
@@ -148,7 +157,7 @@ void main() {
   c += sky(R, rough) * F * mix(1., 2.2, step(rough, .2)) * shut + shine(N, V, uSun, F0, rough) * uSunColour;
   c += light + glow(vAt.xy, z, 1.);
   c = haze(outside(c, vAt.xy), far);
-  if (z > open - .7 && uCut > 0. && open < 200.) c = mix(c, vec3(1.), .35);
+  if (z > open - .7 && open < 200.) c = mix(c, vec3(1.), .35);
   if (uMirror > 0.) { c *= vec3(.62, .74, .8); if (z < .3) discard; }
   o = vec4(film(c), 1.);
 }`;
@@ -186,12 +195,16 @@ void main() {
 export const TREE_VERT = `${HEAD}${DEPTH}
 layout(location = 0) in vec3 aBall;
 layout(location = 1) in vec4 aTree;
-uniform mat4 uView; uniform float uGrow, uTime; uniform vec3 uShadow, uEye; uniform vec2 uShift, uTarget; uniform float uCut, uGap;
+uniform mat4 uView; uniform float uGrow, uTime; uniform vec3 uShadow, uEye; uniform vec2 uShift; uniform vec4 uWho[4]; uniform float uGap;
 out vec3 vN, vAt; out float vSeed, vUp;
 void main() {
   // A tree that's in the way of whoever it's watching shrinks out of sight.
-  vec2 stem = aTree.xy + uShift, sight = uTarget - uEye.xy; float along = clamp(dot(stem - uEye.xy, sight) / dot(sight, sight), 0., 1.);
-  float clear = 1. - uCut * step(along, .995) * (1. - smoothstep(uGap * 1.1, uGap * 1.9, distance(stem, uEye.xy + sight * along))) * smoothstep(.85, 1.1, aTree.z / max(uEye.z * (1. - along), .1));
+  vec2 stem = aTree.xy + uShift; float clear = 1.;
+  for (int i = 0; i < 4; i++) {
+    if (uWho[i].z <= 0.) continue;
+    vec2 sight = uWho[i].xy - uEye.xy; float along = clamp(dot(stem - uEye.xy, sight) / dot(sight, sight), 0., 1.);
+    clear = min(clear, 1. - uWho[i].z * step(along, .995) * (1. - smoothstep(uGap * 1.1, uGap * 1.9, distance(stem, uEye.xy + sight * along))) * smoothstep(.85, 1.1, aTree.z / max(uEye.z * (1. - along), .1)));
+  }
   float s = aTree.w, high = aTree.z * clear * clamp(uGrow * 2. - s, 0., 1.), wide = high * (.36 + .1 * s);
   // Lumpy, so no two are quite the same.
   float lump = 1. + .22 * sin(aBall.x * 7. + s * 40.) * sin(aBall.y * 6. + s * 17.) * sin(aBall.z * 5. + s * 9.);
