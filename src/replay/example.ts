@@ -66,7 +66,7 @@ function invent(kind: 'zombies' | 'classic', kit: Kit, random: () => number): Ma
   const middle = { lat: 51.5125, lng: -0.118 };
   const setup: Setup = {
     mode: 'full', start: { ...home, name: startName }, startedAt, introMs: 0, headStartMs: HEAD, timeLimitMs: (z ? 240 : 120) * MIN, captureM: z || count > 3 ? 0 : 25, captureFillMs: 15_000, startingCoins: 1000, freeCards: 1,
-    runners: runners().map((p) => p.id), teams: [chasers().map((p) => p.id)],
+    runners: runners().map((p) => p.id), teams: !z && count > 3 ? [chasers().slice(0, 2).map((p) => p.id), chasers().slice(2).map((p) => p.id)] : [chasers().map((p) => p.id)],
     ...(z ? { zombies: { pace: 1, radiiM: radiiFor(net.edge, count), fromM: Math.ceil(reachOf(net.edge, middle)) } } : {}),
   };
   say(people[0], startedAt, { type: 'start', setup });
@@ -486,7 +486,13 @@ function invent(kind: 'zombies' | 'classic', kit: Kit, random: () => number): Ma
       if (i < 2 && spare(40) && random() < 0.6) justMiss(later(1, 2));
       if (i < 2 && spare(50)) springTrap(later(2, 3));
     });
-    const exits = shuffle(pool.filter((p) => !flags.includes(p) && distanceM(p, streets.nodes[r.node]) > 500 && distanceM(p, streets.nodes[r.node]) < 2_000)).slice(0, 4);
+    // One beyond each pair of chasers, and one more, as in a real game: beyond them too, or off to the side if there are two pairs.
+    const pairs = setup.teams, me = streets.nodes[r.node], exits: Place[] = [], spare_ = pool.filter((p) => !flags.includes(p) && distanceM(p, me) > 700 && distanceM(p, me) < 2_600);
+    const ways = pairs.map((ids) => bearingDeg(me, people.find((p) => p.id === ids[0])!.steps.at(-1)!)), off = (a: number, b: number) => Math.abs(((a - b + 540) % 360) - 180);
+    for (const way of pairs.length > 1 ? [...ways, ((ways[0] + ways[1]) / 2 + 180) % 360] : [ways[0], ways[0]]) {
+      const best = shuffle(spare_.filter((p) => !exits.includes(p))).sort((a, b) => off(bearingDeg(me, a), way) - Math.min(900, far(exits, a)) / 12 - off(bearingDeg(me, b), way) + Math.min(900, far(exits, b)) / 12)[0];
+      if (best) exits.push(best);
+    }
     const away = random() < 0.55;
     t = Math.max(t, r.t) + 5 * SEC;
     say(r, t, { type: 'exits', game: G, exits: exits.length ? exits : [pool[0]], at: t });

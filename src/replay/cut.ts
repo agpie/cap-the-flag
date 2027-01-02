@@ -379,7 +379,7 @@ function placeZones(r: Replay, shots: Shot[]): Shot[] {
     for (const x of out.slice(room.j)) if (!x.beats && !x.trip && x.began === undefined) { x.from = Math.max(x.from, Math.min(room.to, x.key - 15 * SEC)); if (x.lead && x.lead[0].from < room.to) delete x.lead; }
     const now: Shot = { ...s, from: room.from, key: room.from, to: room.to, rings: [n] }, last = out[room.j - 1];
     // Nothing happened since the last one, so they go together.
-    if (last.rings) out[room.j - 1] = { ...now, from: last.from, key: last.key, rings: [...last.rings, n], ms: last.ms + 1_000, title: now.kind === 'endgame' ? now.title : `Zones ${last.rings.length > 1 ? `${last.rings[0] + 1} to ${n + 1}` : `${n} and ${n + 1}`}`, words: now.kind === 'endgame' ? 'The zone closes in for the last time' : 'The zone closes in' };
+    if (last.rings) out[room.j - 1] = { ...now, from: last.from, key: last.key, rings: [...last.rings, n], ms: last.ms + 1_000 };
     else out.splice(room.j, 0, now);
   }
   return out;
